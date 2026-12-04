@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Process control · Objective Keystone (prototype)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="shared/ks.js"></script>
+  <script src="shared/widgets.js"></script>
+  <script src="shared/packages.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    const { esc, chip, icon, avatar, verifChip, riskChip, pkgChip, donut } = KS;
+    const $ = (id) => document.getElementById(id);
+
+    /* ---------- Data ---------- */
+    const pkgs = KS.pkgs.load();
+    let cur = pkgs.find((p) => p.id === new URLSearchParams(location.search).get('package')) || pkgs[0];
+
+    /* ---------- State ---------- */
+    const S = { selected: new Set(), f: { issuer: '', owner: '', verif: '', tag: '' }, hideEmpty: false, view: 'board', onlyAttn: new URLSearchParams(location.search).get('alerts') === '1' };
+    KS.mountShell('Process control');
+    const order = () => KS.orderStates(cur.states);
+    /* Map a desired state onto one this package actually uses */
+    const stageFor = (id) => (cur.states.find((c) => c.id === id && c.on) ? id : order()[0].id);
+
+    const visible = () => cur.docs.filter((d) => (!S.f.issuer || d.issuer === S.f.issuer) && (!S.f.owner || d.owner === S.f.owner) &&
+      (!S.f.verif || d.verif === S.f.verif) && (!S.f.tag || d.tags.includes(S.f.tag)) && (!S.onlyAttn || ATT.byDoc.has(d.id)));
+    const selDocs = () => cur.docs.filter((d) => S.selected.has(d.id));
+    const uniq = (k) => [...new Set(cur.docs.map((d) => d[k]))].sort();
+    const allTags = () => [...new Set(cur.tagCatalog.concat(cur.docs.flatMap((d) => d.tags)))].sort((a, b) => a.localeCompare(b));
+
+    const { SEV_STYLE } = KS.pkgs;
+    let ATT = { items: [], byDoc: new Map() };
+
+    /* ---------- Rendering ---------- */
+    function renderToolbar() {
+      const n = cur.docs.length;
+      const left = `
+        <div class="relative">
+          <button type="button" id="pkgBtn" aria-haspopup="listbox" aria-expanded="false" class="inline-flex items-center gap-sm px-md py-xs rounded-sm border border-light-outline-subtle bg-light-surface hover:bg-light-surface-subtle">
+            <span class="text-title-sm">${esc(cur.name)}</span>${icon('expand_more', 18, 'text-light-on-surface-variant')}</button>
+          <ul id="pkgMenu" role="listbox" aria-label="Packages" class="hidden absolute left-0 top-full mt-xs z-30 min-w-[280px] bg-light-surface border border-light-outline rounded-md shadow-lg py-xs">
+            ${pkgs.map((p) => `<li><button type="button" role="option" aria-selected="${p === cur}" data-pkg="${p.id}" class="w-full px-md py-sm flex items-center justify-between gap-md text-left hover:bg-light-surface-subtle ${p === cur ? 'bg-light-primary-container' : ''}">
+              <span class="text-body-md truncate">${esc(p.name)}</span><span class="text-body-sm text-light-on-surface-muted tabular-nums">${p.docs.length} items</span></button></li>`).join('')}</ul>
+        </div>
+        ${pkgChip(cur.status)}
+        <span class="inline-flex items-center gap-xs text-body-sm text-light-on-surface-variant tabular-nums" title="Created by Jennifer Park">${avatar('Jennifer Park', 'w-5 h-5')}Jennifer Park · ${cur.created} · ${n} ${n === 1 ? 'item' : 'items'}</span>`;
+      const vbtn = (v, ic, l) => `<button type="button" data-view="${v}" aria-label="${l}" aria-pressed="${S.view === v}" class="px-sm py-xs ${S.view === v ? 'bg-light-primary-container text-light-primary' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic)}</button>`;
+      const right = `<div class="inline-flex rounded-sm border border-light-outline-subtle overflow-hidden">${vbtn('board', 'view_kanban', 'Board view')}${vbtn('list', 'view_list', 'List view')}</div>
+        ${KS.iconBtn('saveBtn', 'save', 'Save package')}${KS.iconBtn('deleteBtn', 'delete_outline', 'Delete package', cur.id === 'roll', 'Published packages can’t be deleted')}
+        ${KS.primaryBtn('newBtn', 'New package', 'add')}`;
+      $('toolbar').innerHTML = KS.toolbarShell(left, right);
+    }
+
+    function summary() {
+      const counts = Object.keys(KS.VERIF_COLORS).map((v) => ({ v, n: cur.docs.filter((d) => d.verif === v).length, color: KS.VERIF_COLORS[v] }));
+      const card = (ic, title, meta, body) => `<article class="bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col justify-start gap-md min-w-0">
+        <div class="flex items-center justify-between"><div class="flex items-center gap-sm">${icon(ic, 18, 'text-light-on-surface-variant')}<h2 class="text-title-sm">${title}</h2></div>${meta}</div>${body}</article>`;
+      const legend = (rows) => `<dl class="flex-1 flex flex-col gap-xs min-w-0">${rows.map(([l, n, c]) => `<div class="flex items-center justify-between gap-sm text-body-sm"><dt class="flex items-center gap-xs text-light-on-surface-variant min-w-0"><span class="w-2 h-2 rounded-full shrink-0" style="background:${c}"></span><span class="truncate" title="${l}">${l}</span></dt><dd class="font-mono text-mono-sm tabular-nums">${n}</dd></div>`).join('')}</dl>`;
+      const mono = (t) => `<span class="font-mono text-mono-sm text-light-on-surface-muted tabular-nums">${t}</span>`;
+      const owners = KS.owners.map((o) => ({ ...o, n: cur.docs.filter((d) => d.owner === o.name).length })).filter((o) => o.n);
+      const bTotal = cur.breakdown.reduce((a, b) => a + b[1], 0);
+      const shownRuns = cur.runs.slice(0, 3), more = cur.moreRuns + Math.max(0, cur.runs.length - 3);
+      const runs = shownRuns.length ? shownRuns.map((r) => { const pct = Math.round(((r.items - r.running - r.left) / r.items) * 100);
+        return `<div><div class="flex items-center justify-between gap-sm text-body-sm"><span class="text-title-sm">${esc(r.name)}</span><span class="text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">${r.items} items</span></div>
+          <div class="w-full h-1.5 bg-light-surface-subtle rounded-full overflow-hidden my-xs" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div class="h-full bg-light-primary rounded-full" style="width:${pct}%"></div></div>
+          <div class="text-label-sm text-light-on-surface-muted tabular-nums">${r.running} running · ${r.left} left · ${r.min} min</div></div>`; }).join('')
+        : `<p class="text-body-sm text-light-on-surface-variant">No workflows running. Select items and choose “Run workflow”.</p>`;
+      return `<section aria-label="Package overview" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-md items-stretch">
+        ${card('verified_user', 'Verification', mono(`${cur.docs.length} total`), `<div class="flex items-center gap-md">${donut(counts, 'Verification breakdown')}${legend(counts.map((c) => [c.v, c.n, c.color]))}</div>`)}
+        ${card('group', 'Owners', mono(`${owners.length} users`), `<ul class="flex flex-col gap-sm">${owners.map((o) => `<li class="flex items-center justify-between"><div class="flex items-center gap-sm min-w-0">${avatar(o.name)}<span class="text-body-sm truncate">${o.name}</span></div><span class="text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">${o.n} docs</span></li>`).join('')}</ul>`)}
+        ${card('description', 'Breakdown', mono(`${bTotal} items`), `<div class="flex items-center gap-md">${donut(cur.breakdown.map(([, n, color]) => ({ n, color })), 'Content breakdown')}${legend(cur.breakdown)}</div>`)}
+        ${card('alt_route', 'Workflow', more ? `<span class="text-body-sm text-light-primary">+${more} more</span>` : '', `<div class="flex flex-col gap-sm">${runs}</div>`)}
+      </section>`;
+    }
+
+    function filterBar() {
+      const sel = (key, label, opts) => `<select data-filter="${key}" aria-label="${label}" class="rounded-sm border-0 bg-transparent text-body-sm text-light-on-surface-variant py-xs pl-sm pr-8 hover:bg-light-surface-subtle focus:ring-1 focus:ring-light-primary ${S.f[key] ? 'font-semibold text-light-primary' : ''}">
+        <option value="">${label}</option>${opts.map((o) => `<option value="${esc(o)}" ${S.f[key] === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+      const stub = (l) => `<button type="button" data-stub="${l} filter" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-body-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${l}${icon('expand_more', 16)}</button>`;
+      const active = Object.values(S.f).some(Boolean) || S.onlyAttn;
+      const attnBtn = `<button type="button" data-onlyattn aria-pressed="${S.onlyAttn}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-body-sm ${S.onlyAttn ? 'bg-light-primary-container text-light-primary font-semibold' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon('notification_important', 16)}Has alerts (${ATT.byDoc.size})</button>`;
+      return `<div class="bg-light-surface border border-light-outline-subtle rounded-md px-lg py-sm flex flex-wrap items-center justify-between gap-md">
+        <div class="flex flex-wrap items-center gap-xs">
+          ${attnBtn}<span class="w-px h-5 bg-light-outline-subtle mx-xs"></span>
+          ${sel('issuer', 'All issuers', uniq('issuer'))}${sel('owner', 'All owners', uniq('owner'))}${stub('All owner groups')}${stub('Any due date')}
+          ${sel('verif', 'Verification', Object.keys(KS.VERIF_COLORS))}${stub('Workflow')}${sel('tag', 'All tags', allTags())}
+          ${active ? '<button type="button" data-clearfilters class="px-sm py-xs text-body-sm text-light-primary hover:underline">Clear filters</button>' : ''}</div>
+        <div class="flex items-center gap-sm"><button type="button" role="switch" aria-checked="${S.hideEmpty}" id="hideEmpty" aria-label="Hide empty states" class="w-8 h-4 rounded-full p-0.5 flex items-center ${S.hideEmpty ? 'bg-light-primary justify-end' : 'bg-light-on-surface-variant justify-start'}"><span class="w-3 h-3 rounded-full bg-light-surface"></span></button>
+          <span class="text-body-sm text-light-on-surface-variant">Hide empty states</span></div></div>`;
+    }
+
+    function card(d) {
+      const on = S.selected.has(d.id), att = ATT.byDoc.get(d.id);
+      const flag = att ? `<p class="text-label-sm ${SEV_STYLE[att.sev].text} flex items-center gap-xs" aria-label="${SEV_STYLE[att.sev].label} priority: ${esc(att.hint)}">${icon('flag', 14)}<span>${esc(att.hint)}</span></p>` : '';
+      return `<article role="button" tabindex="0" aria-pressed="${on}" data-doc="${d.id}" ${att ? `style="box-shadow: inset 3px 0 0 ${SEV_STYLE[att.sev].bar}"` : ''} class="rounded-sm p-md flex flex-col gap-sm cursor-pointer border transition-colors duration-state-change ${on ? 'bg-light-primary-container border-light-primary' : 'bg-light-surface border-light-outline-subtle hover:border-light-outline'}">
+        ${flag}<div class="flex items-start gap-xs"><span class="${on ? 'text-light-primary' : 'text-light-on-surface-variant'} mt-0.5">${icon(on ? 'check_box' : 'check_box_outline_blank', 18)}</span>
+          <h3 class="text-title-sm flex-1 min-w-0">${esc(d.title)}</h3>
+          <button type="button" data-open="${d.id}" aria-label="Open the package for ${esc(d.title)}" class="text-light-on-surface-variant hover:text-light-primary shrink-0">${icon('arrow_forward', 16)}</button></div>
+        <p class="text-body-sm text-light-on-surface-variant">${esc(d.type)} · ${esc(d.issuer)}</p>
+        <div class="flex flex-wrap gap-xs">${verifChip(d.verif)}${d.risk ? riskChip(d.risk) : ''}${d.tags.slice(0, 1).map((t) => chip(t, 'neutral')).join('')}${d.tags.length > 1 ? `<span class="text-label-sm text-light-on-surface-muted self-center">+${d.tags.length - 1}</span>` : ''}</div>
+        <div class="flex flex-col items-start gap-xs pt-xs border-t border-light-outline-subtle"><span class="flex items-center gap-xs text-body-sm text-light-on-surface-muted">${avatar(d.owner, 'w-5 h-5')}${esc(d.owner)}</span>
+          <span class="text-body-sm text-light-on-surface-muted tabular-nums">${d.date}</span></div></article>`;
+    }
+    function column(st, docs) {
+      const id = st.id, def = KS.state(id), items = docs.filter((d) => d.stage === id), ds = KS.dueStatus(st.due);
+      const rem = KS.reminderDate(st.due, st.reminder), remTxt = rem ? `Reminder ${KS.fmtDate(rem)} · ${KS.NOTIFY.find((n) => n[0] === st.notify)[1]}` : '';
+      return `<section aria-label="${def.label}" class="flex flex-col gap-sm min-w-0">
+        <div class="bg-light-surface-subtle rounded-sm px-sm py-sm flex flex-col gap-xs border border-light-outline-subtle min-h-[64px]">
+          <div class="flex items-center justify-between gap-xs">
+            <div class="flex items-center gap-xs min-w-0">${icon(def.icon, 16, 'text-light-on-surface-variant shrink-0')}<span class="text-label-md">${def.label}</span></div>
+            <span class="inline-flex items-center justify-center min-w-[20px] h-5 px-xs rounded-full text-label-sm tabular-nums text-light-on-primary ${items.length ? 'bg-light-primary' : 'bg-light-on-surface-muted'}">${items.length}</span></div>
+          <div class="flex items-center gap-xs text-label-sm ${ds === 'overdue' ? 'text-light-error' : st.due ? 'text-light-on-surface-variant' : 'text-light-on-surface-muted'}">
+            ${icon('event', 14)}<span class="tabular-nums">${st.due ? `${ds === 'overdue' ? 'Overdue · ' : ds === 'today' ? 'Due today · ' : 'Due '}${KS.fmtDate(st.due, true)}` : 'No due date'}</span>
+            ${remTxt ? `<span title="${esc(remTxt)}" aria-label="${esc(remTxt)}" class="ml-auto text-light-primary">${icon('notifications_active', 14)}</span>` : ''}</div></div>
+        ${items.length ? items.map(card).join('') : '<div class="rounded-sm border border-dashed border-light-outline-subtle py-lg text-center text-body-sm text-light-on-surface-muted">No items</div>'}</section>`;
+    }
+    function grid(docs) {
+      const cols = order().filter((st) => !S.hideEmpty || docs.some((d) => d.stage === st.id));
+      if (!cols.length) return `<p class="py-lg text-center text-body-md text-light-on-surface-variant">All states are empty.</p>`;
+      return `<div class="grid gap-sm" style="grid-template-columns:repeat(${Math.min(cols.length, 5)},minmax(0,1fr))">${cols.map((c) => column(c, docs)).join('')}</div>`;
+    }
+    function board() {
+      const docs = visible();
+      if (!docs.length) return `<section class="bg-light-surface border border-light-outline-subtle rounded-md p-lg text-center"><p class="text-body-md text-light-on-surface-variant">No items match these filters.</p></section>`;
+      if (S.view === 'list') return list(docs);
+      return `<section aria-label="Package item status board" class="bg-light-surface border border-light-outline-subtle rounded-md p-md flex flex-col gap-md">
+        <div class="pb-sm border-b border-light-outline-subtle">${KS.stateSummary(cur.states)}</div>${grid(docs)}</section>`;
+    }
+    function list(docs) {
+      return `<section aria-label="Package items" class="bg-light-surface border border-light-outline-subtle rounded-md overflow-x-auto"><table class="w-full text-left">
+        <thead><tr class="border-b border-light-outline-subtle text-label-md text-light-on-surface-variant"><th class="p-md w-8"><span class="sr-only">Select</span></th><th class="p-md">Document</th><th class="p-md">State</th><th class="p-md">Verification</th><th class="p-md">Tags</th><th class="p-md">Owner</th><th class="p-md">Date</th></tr></thead>
+        <tbody>${docs.slice().sort((x, y) => order().findIndex((o) => o.id === x.stage) - order().findIndex((o) => o.id === y.stage)).map((d) => { const on = S.selected.has(d.id); return `<tr role="button" tabindex="0" aria-pressed="${on}" data-doc="${d.id}" class="border-b border-light-outline-subtle last:border-b-0 cursor-pointer ${on ? 'bg-light-primary-container' : 'hover:bg-light-surface-subtle'}">
+          <td class="p-md ${on ? 'text-light-primary' : 'text-light-on-surface-variant'}">${icon(on ? 'check_box' : 'check_box_outline_blank')}</td>
+          <td class="p-md"><p class="text-body-md">${esc(d.title)}</p><p class="text-body-sm text-light-on-surface-muted">${esc(d.type)} · ${esc(d.issuer)}</p></td>
+          <td class="p-md text-body-sm whitespace-nowrap">${KS.state(d.stage).label}</td><td class="p-md"><div class="flex gap-xs">${verifChip(d.verif)}${d.risk ? riskChip(d.risk) : ''}</div></td>
+          <td class="p-md"><div class="flex flex-wrap gap-xs">${d.tags.map((t) => chip(t, 'neutral')).join('')}</div></td>
+          <td class="p-md"><span class="flex items-center gap-xs text-body-sm whitespace-nowrap">${avatar(d.owner, 'w-5 h-5')}${esc(d.owner)}</span></td><td class="p-md text-body-sm tabular-nums whitespace-nowrap">${d.date}</td></tr>`; }).join('')}</tbody></table></section>`;
+    }
+
+    function renderContent(focusId) {
+      ATT = KS.pkgs.alerts(cur);
+      $('content').innerHTML = `<div class="flex flex-col gap-lg"><h2 class="text-title-md -mb-sm">Package status</h2>${summary()}${filterBar()}${board()}</div>`;
+      if (focusId) { const el = document.querySelector(`[data-doc="${focusId}"]`); if (el) el.focus(); }
+    }
+    function renderInspector() {
+      const n = S.selected.size, has = n > 0, wfs = ['PDS annual review', 'Regulatory change response', 'TMD refresh'];
+      const enabled = { add: true, remove: has, owners: has, workflow: has, verify: has, batch: has, report: true, rules: true, tags: true, 'tpl:analyse': true, 'tpl:verifyAll': true, 'tpl:compliance': true };
+      wfs.forEach((w) => (enabled['wf:' + w] = has));
+      const hints = { remove: 'Select cards first', owners: 'Select cards first', workflow: 'Select cards first', verify: 'Select cards first', batch: 'Select cards first' };
+      wfs.forEach((w) => (hints['wf:' + w] = 'Select cards first'));
+      const acting = has
+        ? `Acting on: <strong class="font-semibold text-light-on-surface">${n} selected ${n === 1 ? 'item' : 'items'}</strong> in ${esc(cur.name)} <button type="button" data-clearsel class="text-light-primary underline ml-xs">Clear</button>`
+        : `Acting on: <strong class="font-semibold text-light-on-surface">${esc(cur.name)}</strong> — select cards to target them`;
+      KS.renderInspector({ acting, enabled, hints, workflows: wfs, onAction });
+    }
+    function render() { renderToolbar(); renderContent(); renderInspector(); }
+
+    /* ---------- Actions ---------- */
+    function startWorkflow(name, docs) {
+      docs.forEach((d) => (d.stage = stageFor('in-process')));
+      let r = cur.runs.find((x) => x.name === name);
+      if (!r) { r = { name, items: 0, running: 0, left: 0, min: 0 }; cur.runs.push(r); }
+      r.items += docs.length; r.running += docs.length; r.min += docs.length * 7;
+      render(); KS.toast(`Started “${name}” on ${docs.length} ${docs.length === 1 ? 'item' : 'items'}`);
+    }
+    function runVerification(docs) {
+      if (!docs.length) return KS.toast('Nothing pending — all items are verified');
+      docs.forEach((d) => (d.stage = stageFor('verification-in-progress'))); render();
+      KS.toast(`Verification started on ${docs.length} ${docs.length === 1 ? 'item' : 'items'}`);
+      setTimeout(() => { docs.forEach((d) => { if (cur.docs.includes(d)) { d.verif = 'Verified'; d.stage = stageFor('verified'); } }); render(); KS.toast(`${docs.length} ${docs.length === 1 ? 'item' : 'items'} verified`); }, 2200);
+    }
+    function onAction(id) {
+      const sel = selDocs();
+      if (id === 'add') location.href = 'package-builder.html';
+      else if (id === 'remove') {
+        KS.dialog({ title: `Remove ${sel.length} ${sel.length === 1 ? 'item' : 'items'}?`, confirm: 'Remove', danger: true, body: 'They are removed from this package only. The documents stay in the content library.',
+          onConfirm: () => { const snap = cur.docs.slice(); cur.docs = cur.docs.filter((d) => !S.selected.has(d.id)); S.selected.clear(); render();
+            KS.toast(`Removed ${sel.length} ${sel.length === 1 ? 'item' : 'items'}`, { action: { label: 'Undo', onClick: () => { cur.docs = snap; render(); } } }); } });
+      } else if (id === 'owners') {
+        KS.dialog({ title: `Update owners (${sel.length})`, body: KS.selectField('ownerSel', 'New owner', KS.owners.map((o) => o.name), sel[0].owner) + '<div class="mt-md">' + KS.selectField('ownerType', 'Owner type', ['Not set', ...KSO.TYPES.map((t) => t.name)], 'Approver') + '</div><p class="mt-sm text-body-sm text-light-on-surface-variant">Workflow uses the owner type to route tasks, for example approval tasks go to the Approver.</p>',
+          onConfirm: (b) => { const o = b.querySelector('#ownerSel').value, t = b.querySelector('#ownerType').value; sel.forEach((d) => (d.owner = o)); render(); KS.toast(`${o} is now ${t === 'Not set' ? 'an owner' : 'the ' + t} on ${sel.length} ${sel.length === 1 ? 'item' : 'items'}`); } });
+      } else if (id === 'workflow') {
+        KS.dialog({ title: `Run workflow (${sel.length})`, confirm: 'Start workflow', body: KS.selectField('wfSel', 'Workflow', ['PDS annual review', 'Regulatory change response', 'TMD refresh']) + '<p class="mt-sm text-body-sm text-light-on-surface-variant">Selected items move to “In process”.</p>',
+          onConfirm: (b) => startWorkflow(b.querySelector('#wfSel').value, sel) });
+      } else if (id === 'verify') runVerification(sel.filter((d) => d.verif !== 'Verified'));
+      else if (id === 'batch') {
+        KS.dialog({ title: `Run batch on ${sel.length} ${sel.length === 1 ? 'item' : 'items'}?`, confirm: 'Run batch', body: 'Paused and deactivated items are skipped.',
+          onConfirm: () => { const ok = sel.filter((d) => !['Paused', 'Deactivated'].includes(d.verif)); ok.forEach((d) => (d.stage = stageFor('in-process'))); render(); KS.toast(`Batch queued for ${ok.length} items${ok.length < sel.length ? ` (${sel.length - ok.length} skipped)` : ''}`); } });
+      } else if (id === 'report') KS.toast(`Report generated: ${cur.name}.pdf`);
+      else if (id === 'rules') {
+        const counts = {}; cur.docs.forEach((d) => (counts[d.stage] = (counts[d.stage] || 0) + 1));
+        KS.stateRulesDialog({ cfg: cur.states, counts, onSave: (cfg) => {
+          cur.states = cfg;
+          const first = order()[0].id; let moved = 0;
+          cur.docs.forEach((d) => { if (!cfg.find((c) => c.id === d.stage && c.on)) { d.stage = first; moved++; } });
+          if (cur.id !== 'roll') { const all = JSON.parse(localStorage.getItem('ks.packages') || '[]'); const rec = all.find((p) => p.id === cur.id); if (rec) { rec.states = cfg; localStorage.setItem('ks.packages', JSON.stringify(all)); } }
+          render();
+          const rem = cfg.filter((c) => c.on && c.due && c.reminder !== 'none').length;
+          KS.toast(`State rules saved — ${order().length} states, ${rem} ${rem === 1 ? 'reminder' : 'reminders'} scheduled${moved ? `, ${moved} ${moved === 1 ? 'item' : 'items'} moved` : ''}`);
+        } });
+      }
+      else if (id === 'tags') {
+        KS.tagsDialog({ catalog: cur.tagCatalog, items: cur.docs.map((d) => ({ id: d.id, tags: d.tags })), selectedIds: [...S.selected], onSave: ({ catalog, assignments }) => {
+          cur.tagCatalog = catalog;
+          cur.docs.forEach((d) => { if (assignments[d.id]) d.tags = assignments[d.id]; });
+          if (S.f.tag && !allTags().includes(S.f.tag)) S.f.tag = '';
+          if (cur.id !== 'roll') {
+            const all = JSON.parse(localStorage.getItem('ks.packages') || '[]'); const rec = all.find((p) => p.id === cur.id);
+            if (rec) { rec.tagCatalog = catalog; rec.items.forEach((i) => { const d = cur.docs.find((x) => x.id === i.id); if (d) i.tags = d.tags.slice(); }); localStorage.setItem('ks.packages', JSON.stringify(all)); }
+          }
+          render();
+          KS.toast(`Tags saved — ${catalog.length} ${catalog.length === 1 ? 'tag' : 'tags'}`);
+        } });
+      } else if (id.startsWith('wf:')) startWorkflow(id.slice(3), sel);
+      else if (id === 'tpl:analyse') {
+        const c = (k, v) => cur.docs.filter((d) => d[k] === v).length, risk = cur.docs.filter((d) => d.risk).length;
+        KS.dialog({ title: 'Package analysis', confirm: null, body: `<dl class="grid grid-cols-2 gap-y-sm text-body-md tabular-nums"><dt class="text-light-on-surface-variant">Items</dt><dd>${cur.docs.length}</dd><dt class="text-light-on-surface-variant">Verified</dt><dd>${c('verif', 'Verified')}</dd><dt class="text-light-on-surface-variant">Unverified</dt><dd>${c('verif', 'Unverified')}</dd><dt class="text-light-on-surface-variant">At risk, blocked or overdue</dt><dd>${risk}</dd></dl>` });
+      } else if (id === 'tpl:verifyAll') runVerification(cur.docs.filter((d) => d.verif === 'Unverified'));
+      else if (id === 'tpl:compliance') {
+        const r = cur.docs.filter((d) => d.risk);
+        KS.toast(r.length ? `${r.length} ${r.length === 1 ? 'item is' : 'items are'} at risk, blocked or overdue` : 'Compliance check passed — no issues found');
+      }
+    }
+
+    /* ---------- Events ---------- */
+    function toggleDoc(id) { S.selected.has(id) ? S.selected.delete(id) : S.selected.add(id); renderContent(id); renderInspector(); }
+    const closeMenu = () => { const m = $('pkgMenu'); if (m) { m.classList.add('hidden'); $('pkgBtn').setAttribute('aria-expanded', 'false'); } };
+    document.addEventListener('click', (e) => {
+      const t = (s) => e.target.closest(s);
+      let el;
+      if ((el = t('[data-open]'))) { e.stopPropagation(); KS.toast(`Opening the package for “${cur.docs.find((d) => d.id === el.dataset.open).title}”`); }
+      else if ((el = t('[data-doc]'))) toggleDoc(el.dataset.doc);
+      else if (t('#pkgBtn')) { const m = $('pkgMenu'); const hide = m.classList.toggle('hidden'); $('pkgBtn').setAttribute('aria-expanded', String(!hide)); return; }
+      else if ((el = t('[data-pkg]'))) { cur = pkgs.find((p) => p.id === el.dataset.pkg); S.selected.clear(); S.f = { issuer: '', owner: '', verif: '', tag: '' }; render(); }
+      else if ((el = t('[data-view]'))) { S.view = el.dataset.view; render(); }
+      else if (t('#hideEmpty')) { S.hideEmpty = !S.hideEmpty; renderContent(); }
+      else if (t('[data-rules]')) onAction('rules');
+      else if (t('[data-clearfilters]')) { S.f = { issuer: '', owner: '', verif: '', tag: '' }; S.onlyAttn = false; renderContent(); }
+      else if (t('[data-onlyattn]')) { S.onlyAttn = !S.onlyAttn; renderContent(); }
+      else if (t('[data-clearsel]')) { S.selected.clear(); renderContent(); renderInspector(); }
+      else if (t('#newBtn')) location.href = 'package-builder.html';
+      else if (t('#saveBtn')) KS.toast(`Saved “${cur.name}”`);
+      else if (t('#deleteBtn')) {
+        KS.dialog({ title: 'Delete this package?', confirm: 'Delete', danger: true, body: `“${esc(cur.name)}” will be removed from Process control.`,
+          onConfirm: () => { const all = JSON.parse(localStorage.getItem('ks.packages') || '[]').filter((p) => p.id !== cur.id); localStorage.setItem('ks.packages', JSON.stringify(all)); pkgs.splice(pkgs.indexOf(cur), 1); cur = pkgs[0]; S.selected.clear(); render(); KS.toast('Package deleted'); } });
+      }
+      closeMenu();
+    });
+    document.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.filter; if (k) { S.f[k] = e.target.value; renderContent(); } });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeMenu();
+      const row = e.target.closest && e.target.closest('[data-doc]');
+      if (row && e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleDoc(row.dataset.doc); }
+    });
+
+    render();
+    /* Package alerts belong here. Minimise it and it waits under the bell. */
+    $('content').insertAdjacentHTML('beforebegin', '<div id="pkgWidgets" class="px-lg pt-lg bg-light-surface-wave"></div>');
+    KS.widgetGrid($('pkgWidgets'), [{ key: 'pkgalerts-pc', id: 'w-pc-alerts', span: 12, mount: (el) => KS.packageAlerts.mount(el, { key: 'pkgalerts-pc', compact: true, onOpen: (id) => {
+      cur = pkgs.find((p) => p.id === id) || cur; S.onlyAttn = true; S.selected.clear(); render(); $('content').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } }) }], { hideWhenEmpty: true });
+    if (new URLSearchParams(location.search).get('package') && cur.id !== 'roll') KS.toast(`Showing “${cur.name}”`);
+  })();
+  </script>
+</body>
+</html>

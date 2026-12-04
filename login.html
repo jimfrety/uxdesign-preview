@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign in · Objective Keystone (prototype)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface-wave text-light-on-surface font-body antialiased min-h-screen flex flex-col">
+  <header class="h-14 px-lg bg-light-surface border-b border-light-outline-subtle flex items-center shrink-0">
+    <div class="flex items-center gap-sm">
+      <div class="w-7 h-7 rounded-sm bg-brand-teal flex items-center justify-center text-light-on-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">layers</span></div>
+      <div class="flex items-baseline gap-xs"><span class="font-headline text-title-md">Objective</span><span class="text-label-md text-brand-teal uppercase tracking-wider">KEYSTONE</span></div>
+    </div>
+  </header>
+
+  <main class="flex-1 flex items-center justify-center p-lg">
+    <div class="w-full max-w-5xl grid grid-cols-1 lg:grid-cols-2 gap-2xl items-center">
+      <section class="flex flex-col gap-md" aria-label="About this sign-in">
+        <p class="text-label-md text-brand-teal uppercase tracking-wider">Prototype review</p>
+        <h1 class="font-headline text-headline-lg">Review the Keystone capability</h1>
+        <p class="text-body-lg text-light-on-surface-variant max-w-md">Choose a Keystone system and sign in. The prototype then works against that system, so you can review the package builder and process control with real access.</p>
+        <ul class="flex flex-col gap-sm text-body-md text-light-on-surface-variant">
+          <li class="flex items-start gap-sm"><span class="material-symbols-outlined text-[18px] text-light-primary mt-0.5" aria-hidden="true">lock</span>Your sign-in stays on this computer, held by the local prototype server.</li>
+          <li class="flex items-start gap-sm"><span class="material-symbols-outlined text-[18px] text-light-primary mt-0.5" aria-hidden="true">visibility</span>The prototype only reads from Keystone. It does not change anything in the system.</li>
+        </ul>
+      </section>
+
+      <section class="bg-light-surface border border-light-outline-subtle rounded-md p-xl flex flex-col gap-lg" aria-labelledby="card-title">
+        <h2 id="card-title" class="text-title-lg">Sign in to Keystone</h2>
+
+        <!-- Opened as a file: there is no server to sign in through -->
+        <div id="view-offline" hidden class="flex flex-col gap-md">
+          <p class="rounded-sm px-md py-sm text-body-md bg-light-warning-container text-light-on-warning-container" role="status">Sign-in needs the prototype server. This page was opened as a file, so it can't reach one.</p>
+          <p class="text-body-md text-light-on-surface-variant">Start the server, then open the address below:</p>
+          <pre class="rounded-sm bg-light-surface-subtle border border-light-outline-subtle px-md py-sm text-mono-md overflow-x-auto">./server/start.sh</pre>
+          <a href="http://127.0.0.1:8030/login.html" class="text-label-lg text-light-primary hover:underline">http://127.0.0.1:8030/login.html</a>
+          <p class="text-body-sm text-light-on-surface-muted">Without signing in, the prototype pages still open from files and show sample data.</p>
+        </div>
+
+        <!-- Already signed in -->
+        <div id="view-signedin" hidden class="flex flex-col gap-md">
+          <div class="flex items-start gap-md rounded-sm border border-light-outline-subtle bg-light-surface-subtle px-md py-md">
+            <span class="material-symbols-outlined text-[20px] text-light-success mt-0.5" aria-hidden="true">check_circle</span>
+            <div class="min-w-0"><p class="text-title-sm" id="si-line1"></p><p class="text-body-sm text-light-on-surface-variant break-all" id="si-line2"></p></div>
+          </div>
+          <div class="flex flex-wrap items-center gap-sm">
+            <button type="button" id="si-continue" class="px-lg py-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-hover text-label-lg">Continue to the prototype</button>
+            <button type="button" id="si-switch" class="px-lg py-sm rounded-sm border border-light-outline-subtle text-light-primary hover:bg-light-primary-container text-label-lg">Switch system</button>
+          </div>
+        </div>
+
+        <!-- Sign in -->
+        <form id="login-form" hidden class="flex flex-col gap-lg" novalidate>
+          <fieldset id="system-field" class="flex flex-col gap-sm">
+            <legend class="text-label-md text-light-on-surface-variant mb-xs">Keystone system</legend>
+            <div id="system-list" role="radiogroup" aria-label="Keystone system" class="flex flex-col gap-xs"></div>
+            <div id="other-wrap" hidden>
+              <label for="env-url" class="block text-label-md text-light-on-surface-variant mb-xs">System address</label>
+              <input id="env-url" type="url" inputmode="url" autocomplete="url" placeholder="https://yourcompany.objective.com" class="w-full rounded-sm border border-light-outline bg-light-surface px-md py-sm text-body-md focus:border-light-primary focus:ring-0">
+            </div>
+          </fieldset>
+
+          <div data-phase="account" class="flex flex-col gap-md">
+            <div>
+              <label for="username" class="block text-label-md text-light-on-surface-variant mb-xs">Username or email</label>
+              <input id="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" class="w-full rounded-sm border border-light-outline bg-light-surface px-md py-sm text-body-md focus:border-light-primary focus:ring-0">
+            </div>
+            <button type="button" id="btn-continue" class="px-lg py-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-hover text-label-lg disabled:opacity-60">Continue</button>
+          </div>
+
+          <div data-phase="credentials" hidden class="flex flex-col gap-md">
+            <div class="flex items-start gap-sm rounded-sm bg-light-surface-subtle border border-light-outline-subtle px-md py-sm">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant mt-0.5" aria-hidden="true">person</span>
+              <p class="text-body-md min-w-0"><span id="who" class="text-title-sm break-all"></span><span id="where" class="block text-body-sm text-light-on-surface-variant break-all"></span></p>
+            </div>
+            <p id="start-note" class="text-body-sm text-light-on-surface-variant" aria-live="polite"></p>
+            <div>
+              <label for="auth-method" class="block text-label-md text-light-on-surface-variant mb-xs">Sign-in method</label>
+              <select id="auth-method" class="w-full rounded-sm border border-light-outline bg-light-surface px-md py-sm pr-8 text-body-md focus:border-light-primary focus:ring-0">
+                <option>Cognito Login</option><option>Username/Password</option><option>Manual Bearer Token</option>
+              </select>
+            </div>
+            <div data-auth="Cognito Login|Username/Password">
+              <label for="password" class="block text-label-md text-light-on-surface-variant mb-xs">Password</label>
+              <input id="password" type="password" autocomplete="current-password" class="w-full rounded-sm border border-light-outline bg-light-surface px-md py-sm text-body-md focus:border-light-primary focus:ring-0">
+            </div>
+            <details data-auth="Cognito Login" class="text-body-sm">
+              <summary class="cursor-pointer text-light-primary">Cognito environment</summary>
+              <label for="cognito-env" class="sr-only">Cognito environment</label>
+              <select id="cognito-env" class="mt-sm w-full rounded-sm border border-light-outline bg-light-surface px-md py-sm pr-8 text-body-md focus:border-light-primary focus:ring-0">
+                <option>Auto-detect</option><option>dev</option><option>preprod</option><option>uat</option><option>apacprod</option><option>ukprod</option><option>usprod</option>
+              </select>
+            </details>
+            <p data-auth="Cognito Login" class="text-body-sm text-light-on-surface-muted">If your account uses MFA, you'll be asked for the code after the password is accepted.</p>
+            <div data-auth="Manual Bearer Token">
+              <label for="manual-token" class="block text-label-md text-light-on-surface-variant mb-xs">Bearer token or cookie</label>
+              <input id="manual-token" type="password" autocomplete="off" placeholder="Bearer eyJ… or Cookie: JSESSIONIDV5=…" class="w-full rounded-sm border border-light-outline bg-light-surface px-md py-sm text-body-md focus:border-light-primary focus:ring-0">
+            </div>
+            <div class="flex items-center gap-sm">
+              <button type="button" id="btn-back" class="px-lg py-sm rounded-sm border border-light-outline-subtle text-light-on-surface hover:bg-light-surface-subtle text-label-lg">Back</button>
+              <button type="submit" id="btn-signin" class="flex-1 px-lg py-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-hover text-label-lg disabled:opacity-60">Sign in</button>
+            </div>
+          </div>
+
+          <div data-phase="mfa" hidden class="flex flex-col gap-md">
+            <div class="flex items-start gap-sm rounded-sm bg-light-surface-subtle border border-light-outline-subtle px-md py-sm">
+              <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant mt-0.5" aria-hidden="true">shield_person</span>
+              <p class="text-body-md"><span class="text-title-sm">Multi-factor code</span><span id="mfa-copy" class="block text-body-sm text-light-on-surface-variant"></span></p>
+            </div>
+            <div>
+              <label for="mfa-code" class="block text-label-md text-light-on-surface-variant mb-xs">Code</label>
+              <input id="mfa-code" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" placeholder="Enter code" class="w-48 rounded-sm border border-light-outline bg-light-surface px-md py-sm text-mono-md tracking-widest focus:border-light-primary focus:ring-0">
+            </div>
+            <div class="flex items-center gap-sm">
+              <button type="button" id="btn-mfa-cancel" class="px-lg py-sm rounded-sm border border-light-outline-subtle text-light-on-surface hover:bg-light-surface-subtle text-label-lg">Cancel</button>
+              <button type="button" id="btn-mfa" class="flex-1 px-lg py-sm rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-hover text-label-lg disabled:opacity-60">Verify</button>
+            </div>
+          </div>
+
+          <p id="login-error" hidden role="alert" class="rounded-sm px-md py-sm text-body-sm bg-light-error-container text-light-on-error-container"></p>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script>
+  (function () {
+    'use strict';
+    const $ = (id) => document.getElementById(id);
+    const RECENT_KEY = 'ks.recentSystems';
+    const OTHER = '__other__';
+    const served = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
+    const state = { systems: [], selected: '', challengeId: null, discovered: null, busy: false };
+
+    /* Only follow a same-site page after sign-in */
+    const nextUrl = () => {
+      const n = new URLSearchParams(location.search).get('next') || '';
+      return /^[A-Za-z0-9_\-./]+\.html(\?[A-Za-z0-9_=&%.\-]*)?$/.test(n) && !n.startsWith('//') ? n : 'process-control.html';
+    };
+    const go = () => location.replace(nextUrl());
+
+    const api = async (path, opts) => {
+      const o = opts || {};
+      let res;
+      try {
+        res = await fetch(path, { method: o.method || 'GET', credentials: 'same-origin', headers: o.body ? { 'Content-Type': 'application/json' } : {}, body: o.body ? JSON.stringify(o.body) : undefined });
+      } catch (e) { throw new Error('Could not reach the prototype server. Is it running?'); }
+      let data = null;
+      try { data = await res.json(); } catch (e) { data = null; }
+      if (!res.ok) throw new Error((data && (data.detail && (data.detail.message || data.detail))) || `Request failed (${res.status})`);
+      return data;
+    };
+
+    const showError = (msg) => { const e = $('login-error'); e.textContent = msg || ''; e.hidden = !msg; };
+    const busy = (btn, on, label) => {
+      if (on) { btn.dataset.label = btn.textContent; btn.textContent = label; btn.disabled = true; }
+      else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; }
+    };
+    const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch (e) { return []; } };
+    const remember = (url) => { localStorage.setItem(RECENT_KEY, JSON.stringify([url].concat(recent().filter((u) => u !== url)).slice(0, 5))); };
+    const host = (u) => { try { return new URL(u).host; } catch (e) { return u; } };
+
+    /* ---------- System picker ---------- */
+    function renderSystems() {
+      const known = new Set(state.systems.map((s) => s.url));
+      const rows = state.systems.map((s) => ({ value: s.url, title: s.name, sub: host(s.url) }))
+        .concat(recent().filter((u) => !known.has(u)).map((u) => ({ value: u, title: host(u), sub: 'Recent' })))
+        .concat([{ value: OTHER, title: 'Another Keystone system', sub: 'Enter its address' }]);
+      $('system-list').innerHTML = rows.map((r) => {
+        const on = state.selected === r.value;
+        return `<button type="button" role="radio" aria-checked="${on}" data-system="${r.value}"
+          class="w-full text-left flex items-center gap-md px-md py-sm rounded-sm border ${on ? 'border-light-primary bg-light-primary-container' : 'border-light-outline-subtle hover:bg-light-surface-subtle'}">
+          <span class="material-symbols-outlined text-[20px] ${on ? 'text-light-primary' : 'text-light-on-surface-variant'}" aria-hidden="true">${on ? 'radio_button_checked' : 'radio_button_unchecked'}</span>
+          <span class="min-w-0"><span class="block text-title-sm">${r.title.replace(/[<>&]/g, '')}</span><span class="block text-body-sm text-light-on-surface-variant truncate">${r.sub.replace(/[<>&]/g, '')}</span></span></button>`;
+      }).join('');
+      $('other-wrap').hidden = state.selected !== OTHER;
+    }
+    const envUrl = () => (state.selected === OTHER ? $('env-url').value.trim() : state.selected);
+
+    function setPhase(phase) {
+      document.querySelectorAll('[data-phase]').forEach((n) => { n.hidden = n.dataset.phase !== phase; });
+      $('system-field').disabled = phase !== 'account';
+      $('system-field').classList.toggle('opacity-60', phase !== 'account');
+      const focus = { account: 'username', credentials: $('auth-method').value === 'Manual Bearer Token' ? 'manual-token' : 'password', mfa: 'mfa-code' }[phase];
+      const el = $(focus); if (el) el.focus();
+    }
+    function syncAuthFields() {
+      const m = $('auth-method').value;
+      document.querySelectorAll('[data-auth]').forEach((n) => { n.hidden = !n.dataset.auth.split('|').includes(m); });
+    }
+
+    /* ---------- Steps ---------- */
+    async function doContinue() {
+      showError('');
+      const url = envUrl(), username = $('username').value.trim();
+      if (!state.selected) return showError('Choose a Keystone system.');
+      if (!url) return showError('Enter the system address.');
+      if (!username) return showError('Username is required.');
+      const btn = $('btn-continue');
+      busy(btn, true, 'Checking…');
+      try {
+        const r = await api('/api/login/start', { method: 'POST', body: { env_url: url, username } });
+        state.discovered = r;
+        $('auth-method').value = r.authMethod;
+        $('who').textContent = r.loginUsername || username;
+        $('where').textContent = `${host(url)}`;
+        const note = $('start-note');
+        note.textContent = r.message || '';
+        const href = r.redirect || r.keystoneLogin;
+        if (href) {
+          const a = document.createElement('a');
+          a.href = href; a.target = '_blank'; a.rel = 'noopener'; a.className = 'ml-xs text-light-primary hover:underline';
+          a.textContent = r.redirect ? 'Continue in Keystone' : 'Open Keystone sign-in';
+          note.append(a);
+        }
+        syncAuthFields();
+        setPhase('credentials');
+      } catch (e) { showError(e.message); }
+      finally { busy(btn, false); }
+    }
+
+    function finish(r) {
+      if (r.mfa_required) {
+        state.challengeId = r.challenge_id;
+        $('mfa-copy').textContent = r.mfa_type === 'SMS' ? 'Enter the code sent to your phone.' : 'Enter the code from your authenticator app.';
+        $('mfa-code').value = '';
+        showError('');
+        setPhase('mfa');
+        return;
+      }
+      state.challengeId = null;
+      $('password').value = ''; $('manual-token').value = '';
+      remember(envUrl());
+      go();
+    }
+
+    async function doSignIn(e) {
+      e.preventDefault();
+      showError('');
+      const btn = $('btn-signin'), method = $('auth-method').value, typed = $('username').value.trim();
+      const d = state.discovered || {};
+      const useDiscovered = d.loginUsername && method === d.authMethod;
+      busy(btn, true, 'Signing in…');
+      try {
+        const r = await api('/api/login', { method: 'POST', body: {
+          env_url: envUrl(), auth_method: method, cognito_env: $('cognito-env').value,
+          username: useDiscovered ? d.loginUsername : typed, password: $('password').value, manual_token: $('manual-token').value, mfa_code: null } });
+        finish(r);
+      } catch (err) { showError(err.message); }
+      finally { busy(btn, false); }
+    }
+
+    async function doMfa() {
+      showError('');
+      const btn = $('btn-mfa'), code = $('mfa-code').value.replace(/[\s-]/g, '');
+      if (!code) return showError('Enter the code.');
+      if (!/^[A-Za-z0-9]{4,16}$/.test(code)) return showError('The code should be letters and numbers only, with no spaces. Check it and try again.');
+      busy(btn, true, 'Verifying…');
+      try { finish(await api('/api/login/mfa', { method: 'POST', body: { challenge_id: state.challengeId, mfa_code: code } })); }
+      catch (err) { showError(err.message); }
+      finally { busy(btn, false); }
+    }
+
+    /* ---------- Events ---------- */
+    $('system-list').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-system]'); if (!b) return;
+      state.selected = b.dataset.system; renderSystems();
+      if (state.selected === OTHER) $('env-url').focus(); else $('username').focus();
+    });
+    $('btn-continue').addEventListener('click', doContinue);
+    $('username').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doContinue(); } });
+    $('env-url').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('username').focus(); } });
+    $('auth-method').addEventListener('change', () => { syncAuthFields(); setPhase('credentials'); });
+    $('btn-back').addEventListener('click', () => { showError(''); $('password').value = ''; setPhase('account'); });
+    $('login-form').addEventListener('submit', doSignIn);
+    $('btn-mfa').addEventListener('click', doMfa);
+    $('mfa-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doMfa(); } });
+    $('btn-mfa-cancel').addEventListener('click', () => { state.challengeId = null; showError(''); setPhase('credentials'); });
+    $('si-continue').addEventListener('click', go);
+    $('si-switch').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); showForm(); });
+
+    function showForm() {
+      $('view-signedin').hidden = true; $('login-form').hidden = false;
+      if (!state.selected && state.systems.length) state.selected = state.systems[0].url;
+      renderSystems(); syncAuthFields(); setPhase('account');
+    }
+
+    /* ---------- Start ---------- */
+    (async function start() {
+      if (!served) { $('view-offline').hidden = false; return; }
+      try {
+        const cfg = await api('/api/config');
+        state.systems = cfg.instances || [];
+      } catch (e) { $('view-offline').hidden = false; return; }
+      try {
+        const me = await api('/api/me');
+        $('si-line1').textContent = `Signed in as ${me.username || 'your account'}`;
+        $('si-line2').textContent = `${me.system} · ${me.env_url}`;
+        $('view-signedin').hidden = false;
+        return;
+      } catch (e) { /* not signed in */ }
+      showForm();
+    })();
+  })();
+  </script>
+</body>
+</html>

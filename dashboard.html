@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard · Objective Keystone (prototype)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }
+    .line-clamp-2 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="shared/ks.js"></script>
+  <script src="shared/widgets.js"></script>
+  <script src="shared/owners.js"></script>
+  <script src="shared/packages.js"></script>
+  <script src="shared/my-work.js"></script>
+  <script src="shared/recent-docs.js"></script>
+  <script src="shared/verifications.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    KS.mountShell('Dashboard', { bare: true });
+    document.getElementById('bareMain').innerHTML = `
+      <div class="flex-1 min-h-0 overflow-y-auto bg-light-surface-wave">
+        <div class="px-xl pt-lg pb-md bg-light-surface border-b border-light-outline-subtle">
+          <h1 class="font-headline text-headline-lg">Dashboard</h1>
+          <p class="text-body-sm text-light-on-surface-variant mt-xs">What needs your attention, and where you were working.</p>
+        </div>
+        <div id="widgets" class="p-lg"></div>
+      </div>`;
+    /* Widgets share one frame (shared/widgets.js) and sit in a 12-column grid. Add a widget by adding a line here. */
+    KS.widgetGrid(document.getElementById('widgets'), [
+      { key: 'attn', id: 'w-mywork', span: 8, mount: KS.myWork.mount },
+      { key: 'recent', id: 'w-recent', span: 4, mount: KS.recentDocs.mount },
+      { key: 'pkgalerts', id: 'w-pkgalerts', span: 8, mount: KS.packageAlerts.mount },
+      { key: 'verifs', id: 'w-verifs', span: 4, mount: KS.verifications.mount },
+    ]);
+  })();
+  </script>
+</body>
+</html>

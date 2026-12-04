@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Package builder · Objective Keystone (prototype)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }
+    .ks-flash { box-shadow: 0 0 0 3px #E0F3FE, 0 0 0 4px #3560C1; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="shared/ks.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    const { esc, chip, icon, avatar, verifChip, pkgChip } = KS;
+    const TODAY = '3 Dec 2026';
+
+    /* ---------- Data ---------- */
+    const POOL = [
+      { id: '7021033', title: 'Climate Disclosure Report 2025', type: 'Report', issuer: 'Meridian Super', path: '\\Root\\Main Folder\\00. Evidence Library\\', modified: '14 Aug 2026', owner: 'Priya Nair', verif: 'Verified' },
+      { id: '7031188', title: 'Privacy Statement — PDS (2027 refresh)', type: 'Clause bank', issuer: 'Northbridge AM', path: '\\Root\\Main Folder\\02. Clause Banks\\Privacy\\Working\\', modified: '14 Aug 2026', owner: 'Priya Nair', verif: 'Unverified' },
+      { id: '3432131', title: 'Warnings clause bank.docx', type: 'Clause bank', issuer: 'Meridian Super', path: '\\Root\\Main Folder\\02. Clause Banks\\Regulated Warnings\\', modified: '12 Aug 2026', owner: 'Jennifer Park', verif: 'Verified' },
+      { id: '4796505', title: 'TMD target market clause bank', type: 'Clause bank', issuer: 'Atlas Wealth', path: '\\Root\\Main Folder\\02. Clause Banks\\TMD Clause Bank\\', modified: '11 Aug 2026', owner: 'Sarah Chen', verif: 'Verified' },
+      { id: '7020545', title: 'Statement of advice master shell', type: 'Document', issuer: 'Atlas Wealth', path: '\\Root\\Main Folder\\Document Archive & Custom\\', modified: '7 Aug 2026', owner: 'Michael Torres', verif: 'Verified' },
+      { id: '7010101', title: 'Growth Fund — Short Form PDS', type: 'PDS', issuer: 'Meridian Super', path: '\\Root\\Main Folder\\01. Product Disclosure\\', modified: '7 Jul 2026', owner: 'Jennifer Park', verif: 'Verified' },
+      { id: '7010202', title: 'Balanced Fund — Target Market Determination', type: 'TMD', issuer: 'Atlas Wealth', path: '\\Root\\Main Folder\\03. TMDs\\', modified: '5 Jul 2026', owner: 'Sarah Chen', verif: 'Verified' },
+      { id: '3432200', title: 'Fees and costs clause bank', type: 'Clause bank', issuer: 'Meridian Super', path: '\\Root\\Main Folder\\02. Clause Banks\\Fees\\', modified: '3 Jul 2026', owner: 'Michael Torres', verif: 'Unverified' },
+      { id: '4796511', title: 'Distribution conditions clause bank', type: 'Clause bank', issuer: 'Northbridge AM', path: '\\Root\\Main Folder\\02. Clause Banks\\TMD Clause Bank\\', modified: '1 Jul 2026', owner: 'Sarah Chen', verif: 'Verified' },
+    ];
+    const RECENT = [
+      { id: 'r1', title: 'Growth Fund — Short Form PDS', owner: 'Jennifer Park', n: 9, updated: '7 Jul 2026', status: 'Published' },
+      { id: 'r2', title: 'Balanced Fund — Target Market Determination', owner: 'Sarah Chen', n: 7, updated: '5 Jul 2026', status: 'Ready' },
+      { id: 'r3', title: 'Sustainable Fund — Climate Disclosure Report', owner: 'Priya Nair', n: 8, updated: '5 Jul 2026', status: 'In progress' },
+      { id: 'r4', title: 'PDS Annual Review Package', owner: 'Jennifer Park', n: 8, updated: '8 Jul 2026', status: 'In progress' },
+    ];
+
+    /* ---------- State ---------- */
+    const S = { name: 'Untitled package', status: 'Draft', items: [], selected: new Set(), tab: 'current', query: '', pkgId: null, states: KS.defaultStates(), tagCatalog: [] };
+    const $ = (id) => document.getElementById(id);
+    const inPkg = (id) => S.items.some((i) => i.id === id);
+    const iconFor = (d) => (d.type === 'Clause bank' ? 'article' : 'description');
+
+    KS.mountShell('Package builder');
+
+    /* ---------- Rendering ---------- */
+    function renderToolbar() {
+      const n = S.items.length;
+      const left = `
+        <div class="relative">
+          <input id="pkgName" type="text" value="${esc(S.name)}" aria-label="Package name" class="w-60 rounded-sm border border-light-outline-subtle bg-light-surface pl-md pr-xl py-xs text-title-sm text-light-on-surface focus:border-light-primary focus:ring-0">
+          <span class="pointer-events-none absolute right-sm top-1/2 -translate-y-1/2 text-light-on-surface-variant">${icon('edit', 16)}</span>
+        </div>
+        ${pkgChip(S.status)}
+        <span class="inline-flex items-center gap-xs text-body-sm text-light-on-surface-variant tabular-nums" title="Created by Jennifer Park">${avatar('Jennifer Park', 'w-5 h-5')}Jennifer Park · ${TODAY} · ${n} ${n === 1 ? 'item' : 'items'}</span>`;
+      const right = `${KS.iconBtn('saveBtn', 'save', 'Save draft')}${KS.iconBtn('deleteBtn', 'delete_outline', 'Delete draft')}
+        ${KS.primaryBtn('primaryBtn', S.status === 'Ready' ? 'View in process control' : 'Create new package', S.status === 'Ready' ? 'arrow_forward' : '')}`;
+      $('toolbar').innerHTML = KS.toolbarShell(left, right);
+    }
+
+    function libraryRow(d) {
+      const added = inPkg(d.id);
+      return `<li draggable="true" data-lib="${d.id}" class="py-sm flex items-center justify-between gap-md cursor-grab">
+        <div class="flex items-start gap-sm min-w-0">${icon(iconFor(d), 18, 'text-light-on-surface-variant mt-0.5 shrink-0')}
+          <div class="min-w-0"><p class="text-body-md text-light-on-surface truncate">${esc(d.title)}</p>
+            <p class="text-body-sm text-light-on-surface-muted truncate"><span class="font-mono text-mono-sm">${d.id}</span> · ${esc(d.path)} · Modified ${d.modified}</p></div></div>
+        <div class="flex items-center gap-xs shrink-0">${verifChip(d.verif)}
+          <button type="button" data-info="${d.id}" aria-label="About ${esc(d.title)}" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('info')}</button>
+          <button type="button" data-add="${d.id}" aria-label="${added ? 'Remove' : 'Add'} ${esc(d.title)} ${added ? 'from' : 'to'} package" aria-pressed="${added}"
+            class="p-xs rounded-sm ${added ? 'text-light-success hover:bg-light-success-container' : 'text-light-primary hover:bg-light-primary-container'}">${icon(added ? 'check_circle' : 'add')}</button></div></li>`;
+    }
+
+    function itemRow(i) {
+      const sel = S.selected.has(i.id);
+      return `<li class="py-sm flex items-start gap-md ${sel ? 'bg-light-primary-container/40' : ''}">
+        <button type="button" role="checkbox" aria-checked="${sel}" data-sel="${i.id}" aria-label="Select ${esc(i.title)}" class="mt-0.5 ${sel ? 'text-light-primary' : 'text-light-on-surface-variant'}">${icon(sel ? 'check_box' : 'check_box_outline_blank')}</button>
+        ${icon(iconFor(i), 18, 'text-light-on-surface-variant shrink-0 mt-0.5')}
+        <div class="min-w-0 flex-1"><p class="text-body-md text-light-on-surface">${esc(i.title)}</p>
+          <div class="mt-xs flex flex-wrap items-center gap-xs">${verifChip(i.verif)}${(i.tags || []).map((t) => chip(t, 'neutral')).join('')}
+            <span class="text-body-sm text-light-on-surface-muted"><span class="font-mono text-mono-sm">${i.id}</span> · ${esc(i.type)}</span></div></div>
+        <span class="mt-0.5">${avatar(i.owner)}</span>
+        <button type="button" data-remove="${i.id}" aria-label="Remove ${esc(i.title)}" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close')}</button></li>`;
+    }
+
+    function renderContent() {
+      const q = S.query.trim().toLowerCase();
+      const lib = q ? POOL.filter((d) => `${d.title} ${d.path} ${d.verif} ${d.owner} ${d.id} ${d.type}`.toLowerCase().includes(q)) : POOL.slice(0, 5);
+      const shown = S.tab === 'selected' ? S.items.filter((i) => S.selected.has(i.id)) : S.items;
+      const verified = S.items.filter((i) => i.verif === 'Verified').length;
+      const empty = S.items.length === 0;
+      const paneBody = empty
+        ? `<div id="drop" class="flex-1 min-h-[360px] rounded-md border-2 border-dashed border-light-outline py-2xl px-lg text-center flex flex-col items-center justify-center gap-sm">
+            ${icon('inventory_2', 28, 'text-light-on-surface-muted')}
+            <h3 class="text-title-sm text-light-on-surface">No items in this package yet</h3>
+            <p class="text-body-md text-light-on-surface-variant max-w-xs text-pretty">Drag items here, clone a recent package or add items from the Content library.</p>
+            <button type="button" data-action-add class="mt-sm inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline-subtle bg-light-surface text-light-primary hover:bg-light-primary-container">${icon('add', 16)}<span class="text-label-md">Add items</span></button></div>`
+        : `<div id="drop" class="rounded-md border-2 border-transparent">
+            ${shown.length ? `<ul class="divide-y divide-light-outline-subtle">${shown.map(itemRow).join('')}</ul>` : `<p class="py-2xl text-center text-body-md text-light-on-surface-variant">No items selected.</p>`}</div>
+            <p class="text-body-sm text-light-on-surface-variant tabular-nums border-t border-light-outline-subtle pt-sm">${S.items.length} items · ${verified} verified · ${S.items.length - verified} need verification</p>`;
+      const tabBtn = (id, label, n) => `<button role="tab" data-tab="${id}" aria-selected="${S.tab === id}" class="pb-sm border-b-2 ${S.tab === id ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}"><span class="text-label-md">${label} (${n})</span></button>`;
+      $('content').innerHTML = `
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
+        <section aria-label="Content library" class="lg:col-span-7 bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-lg">
+          <div class="flex items-center justify-between"><h2 class="text-title-md">Content library</h2>
+            <button type="button" data-stub="Expanded library" aria-label="Expand content library" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('open_in_full')}</button></div>
+          <div class="flex items-center gap-sm"><div class="flex-1 relative">${icon('auto_awesome', 18, 'text-light-primary absolute left-md top-1/2 -translate-y-1/2')}
+            <input id="q" type="search" value="${esc(S.query)}" placeholder="Ask in plain English — e.g. 'clause banks with pending changes'" aria-label="Search the content library" class="w-full pl-10 pr-md py-sm rounded-sm bg-light-surface-subtle border border-light-outline text-body-sm placeholder:text-light-on-surface-muted focus:border-light-primary focus:ring-0"></div>
+            <button type="button" data-stub="Folder browser" aria-label="Browse folders" class="p-sm rounded-sm border border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('folder')}</button></div>
+          <div class="flex flex-wrap items-center gap-sm">${['5 documents', '18 contents', '1 file', '6 proposed changes', '756 snapshots'].map((t) => chip(t, 'neutral')).join('')}</div>
+          <div class="flex flex-col gap-sm"><h3 class="text-title-sm">Recent packages</h3>
+            <ul class="divide-y divide-light-outline-subtle border-t border-light-outline-subtle">
+              ${RECENT.map((p) => `<li class="py-sm flex items-center justify-between gap-md"><div class="flex items-start gap-sm min-w-0">${icon('folder', 18, 'text-light-on-surface-variant mt-0.5 shrink-0')}
+                <div class="min-w-0"><p class="text-body-md truncate">${esc(p.title)}</p><p class="text-body-sm text-light-on-surface-muted tabular-nums">${p.owner} · ${p.n} items · Updated ${p.updated}</p></div></div>
+                <div class="flex items-center gap-sm shrink-0">${pkgChip(p.status)}<button type="button" data-clone="${p.id}" aria-label="Clone ${esc(p.title)}" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('content_copy')}</button></div></li>`).join('')}
+            </ul></div>
+          <div class="flex flex-col gap-sm"><h3 class="text-title-sm">${q ? `Results for “${esc(S.query)}”` : 'Recently modified content'}</h3>
+            ${lib.length ? `<ul class="divide-y divide-light-outline-subtle border-t border-light-outline-subtle">${lib.map(libraryRow).join('')}</ul>` : `<p class="py-lg text-body-md text-light-on-surface-variant border-t border-light-outline-subtle">No content matches your search. Try “verified” or “clause bank”.</p>`}</div>
+        </section>
+        <section aria-label="Package items" class="lg:col-span-5 bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md">
+          <div class="flex items-center justify-between"><h2 class="text-title-md truncate">${esc(S.name || 'Untitled package')}</h2>
+            <button type="button" data-stub="Expanded package" aria-label="Expand package" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('open_in_full')}</button></div>
+          <div class="flex items-center justify-between border-b border-light-outline-subtle">
+            <div role="tablist" aria-label="Package views" class="flex items-center gap-lg">${tabBtn('current', 'Current', S.items.length)}${tabBtn('selected', 'Selected', S.selected.size)}</div>
+            <div class="flex items-center gap-md pb-sm"><button type="button" data-selall class="text-label-sm ${empty ? 'text-light-on-surface-muted' : 'text-light-primary hover:underline'}" ${empty ? 'disabled' : ''}>Select all</button>
+              <button type="button" data-deselall class="text-label-sm ${S.selected.size ? 'text-light-primary hover:underline' : 'text-light-on-surface-muted'}" ${S.selected.size ? '' : 'disabled'}>Deselect all</button></div></div>
+          <div class="pb-sm border-b border-light-outline-subtle">${KS.stateSummary(S.states)}</div>
+          ${paneBody}
+        </section>
+      </div>`;
+    }
+
+    function renderInspector() {
+      const n = S.selected.size, has = S.items.length > 0;
+      const wfs = ['PDS annual review', 'Regulatory change response', 'TMD refresh'];
+      const lock = 'Run this from Process control once the package is created';
+      const enabled = { add: true, remove: n > 0, owners: n > 0, workflow: false, verify: false, batch: false, report: has, rules: true, tags: true,
+        'tpl:analyse': has, 'tpl:verifyAll': has, 'tpl:compliance': has };
+      wfs.forEach((w) => (enabled['wf:' + w] = false));
+      const hints = { remove: 'Select items first', owners: 'Select items first', report: 'Add items first', workflow: lock, verify: lock, batch: lock };
+      wfs.forEach((w) => (hints['wf:' + w] = lock));
+      KS.renderInspector({ acting: `Acting on: <strong class="font-semibold text-light-on-surface">${esc(S.name || 'Untitled package')}</strong>${n ? ` · ${n} selected` : ''}`, enabled, hints, workflows: wfs, onAction });
+    }
+
+    function render() { renderToolbar(); renderContent(); renderInspector(); }
+    function touch() { if (S.status === 'Ready') { S.status = 'Draft'; } }
+
+    /* ---------- Mutations ---------- */
+    function addItem(id) {
+      const d = POOL.find((x) => x.id === id);
+      if (!d || inPkg(id)) return;
+      S.items.push({ ...d, tags: [] }); touch();
+    }
+    function removeItems(ids) {
+      const snap = S.items.map((i) => ({ ...i }));
+      S.items = S.items.filter((i) => !ids.includes(i.id));
+      ids.forEach((id) => S.selected.delete(id)); touch(); render();
+      KS.toast(`Removed ${ids.length} ${ids.length === 1 ? 'item' : 'items'}`, { action: { label: 'Undo', onClick: () => { S.items = snap; render(); } } });
+    }
+
+    /* ---------- Actions (shared inspector) ---------- */
+    function onAction(id) {
+      const sel = S.items.filter((i) => S.selected.has(i.id));
+      if (id === 'add') { const q = $('q'); q.scrollIntoView({ behavior: 'smooth', block: 'center' }); q.focus(); q.classList.add('ks-flash'); setTimeout(() => q.classList.remove('ks-flash'), 1200); }
+      else if (id === 'remove') removeItems(sel.map((i) => i.id));
+      else if (id === 'owners') {
+        KS.dialog({ title: `Update owners (${sel.length})`, body: KS.selectField('ownerSel', 'New owner', KS.owners.map((o) => o.name), sel[0].owner),
+          onConfirm: (box) => { const o = box.querySelector('#ownerSel').value; sel.forEach((i) => (i.owner = o)); touch(); render(); KS.toast(`Owner updated to ${o} on ${sel.length} items`); } });
+      } else if (id === 'tags') {
+        KS.tagsDialog({ catalog: S.tagCatalog, items: S.items.map((i) => ({ id: i.id, tags: i.tags || [] })), selectedIds: [...S.selected], onSave: ({ catalog, assignments }) => {
+          S.tagCatalog = catalog;
+          S.items.forEach((i) => { if (assignments[i.id]) i.tags = assignments[i.id]; });
+          touch(); render();
+          KS.toast(`Tags saved — ${catalog.length} ${catalog.length === 1 ? 'tag' : 'tags'}`);
+        } });
+      } else if (id === 'report') KS.toast(`Report generated: ${S.name || 'Untitled package'}.pdf`);
+      else if (id === 'rules') {
+        KS.stateRulesDialog({ cfg: S.states, onSave: (cfg) => {
+          S.states = cfg; touch(); render();
+          const rem = cfg.filter((c) => c.on && c.due && c.reminder !== 'none').length, n = cfg.filter((c) => c.on).length;
+          KS.toast(`State rules saved — ${n} ${n === 1 ? 'state' : 'states'}, ${rem} ${rem === 1 ? 'reminder' : 'reminders'} scheduled`);
+        } });
+      }
+      else if (id === 'tpl:analyse') {
+        const v = S.items.filter((i) => i.verif === 'Verified').length, o = new Set(S.items.map((i) => i.owner)).size;
+        KS.dialog({ title: 'Package analysis', confirm: null, body: `<dl class="grid grid-cols-2 gap-y-sm text-body-md tabular-nums"><dt class="text-light-on-surface-variant">Items</dt><dd>${S.items.length}</dd><dt class="text-light-on-surface-variant">Verified</dt><dd>${v}</dd><dt class="text-light-on-surface-variant">Need verification</dt><dd>${S.items.length - v}</dd><dt class="text-light-on-surface-variant">Owners</dt><dd>${o}</dd></dl>` });
+      } else if (id === 'tpl:verifyAll') {
+        const pend = S.items.filter((i) => i.verif !== 'Verified'); pend.forEach((i) => (i.verif = 'Verified')); touch(); render();
+        KS.toast(pend.length ? `Verified ${pend.length} pending ${pend.length === 1 ? 'item' : 'items'}` : 'Nothing pending — all items are verified');
+      } else if (id === 'tpl:compliance') {
+        const bad = S.items.filter((i) => i.verif !== 'Verified').length;
+        KS.toast(bad ? `${bad} ${bad === 1 ? 'item needs' : 'items need'} verification before this package is compliant` : 'Compliance check passed — no issues found');
+      }
+    }
+
+    /* ---------- Events ---------- */
+    document.addEventListener('click', (e) => {
+      const t = (s) => e.target.closest(s);
+      let el;
+      if ((el = t('[data-add]'))) { const id = el.dataset.add; if (inPkg(id)) removeItems([id]); else { addItem(id); render(); KS.toast('Added to package'); } }
+      else if ((el = t('[data-info]'))) { const d = POOL.find((x) => x.id === el.dataset.info);
+        KS.dialog({ title: d.title, confirm: null, body: `<dl class="grid grid-cols-[110px_1fr] gap-y-sm text-body-md"><dt class="text-light-on-surface-variant">ID</dt><dd class="font-mono text-mono-md">${d.id}</dd><dt class="text-light-on-surface-variant">Type</dt><dd>${esc(d.type)}</dd><dt class="text-light-on-surface-variant">Issuer</dt><dd>${esc(d.issuer)}</dd><dt class="text-light-on-surface-variant">Location</dt><dd class="break-all">${esc(d.path)}</dd><dt class="text-light-on-surface-variant">Modified</dt><dd>${d.modified} by ${esc(d.owner)}</dd><dt class="text-light-on-surface-variant">Verification</dt><dd>${verifChip(d.verif)}</dd></dl>` }); }
+      else if ((el = t('[data-clone]'))) {
+        const p = RECENT.find((r) => r.id === el.dataset.clone);
+        const apply = () => { S.items = POOL.slice(0, p.n).map((d) => ({ ...d, tags: [] })); S.name = `${p.title} (copy)`; S.selected.clear(); S.status = 'Draft'; S.pkgId = null; render(); KS.toast(`Cloned “${p.title}” — ${p.n} items`); };
+        if (S.items.length) KS.dialog({ title: 'Replace current items?', confirm: 'Replace', body: `Cloning “${esc(p.title)}” replaces the ${S.items.length} items in this package.`, onConfirm: apply }); else apply();
+      }
+      else if ((el = t('[data-sel]'))) { const id = el.dataset.sel; S.selected.has(id) ? S.selected.delete(id) : S.selected.add(id); renderContent(); renderInspector(); }
+      else if ((el = t('[data-remove]'))) removeItems([el.dataset.remove]);
+      else if ((el = t('[data-tab]'))) { S.tab = el.dataset.tab; renderContent(); }
+      else if (t('[data-selall]')) { S.items.forEach((i) => S.selected.add(i.id)); renderContent(); renderInspector(); }
+      else if (t('[data-deselall]')) { S.selected.clear(); renderContent(); renderInspector(); }
+      else if (t('[data-action-add]')) onAction('add');
+      else if (t('[data-rules]')) onAction('rules');
+      else if (t('#saveBtn')) KS.toast(`Draft saved at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`);
+      else if (t('#deleteBtn')) {
+        KS.dialog({ title: 'Delete this draft?', confirm: 'Delete', danger: true, body: 'This clears the package name and all items. This can’t be undone.',
+          onConfirm: () => { Object.assign(S, { name: 'Untitled package', status: 'Draft', items: [], pkgId: null, tab: 'current', states: KS.defaultStates(), tagCatalog: [] }); S.selected.clear(); render(); KS.toast('Draft deleted'); } });
+      }
+      else if (t('#primaryBtn')) {
+        if (S.status === 'Ready') { location.href = `process-control.html?package=${S.pkgId}`; return; }
+        if (!S.items.length) { KS.toast('Add at least one item before creating the package'); return; }
+        const all = JSON.parse(localStorage.getItem('ks.packages') || '[]');
+        S.pkgId = S.pkgId || 'pkg' + Date.now();
+        const rec = { id: S.pkgId, name: S.name.trim() || 'Untitled package', created: TODAY, states: S.states.map((c) => ({ ...c })), tagCatalog: S.tagCatalog.slice(), items: S.items.map((i) => ({ ...i, tags: (i.tags || []).slice() })) };
+        const at = all.findIndex((p) => p.id === S.pkgId); at >= 0 ? (all[at] = rec) : all.push(rec);
+        localStorage.setItem('ks.packages', JSON.stringify(all));
+        S.status = 'Ready'; render();
+        KS.toast(`Created “${rec.name}” with ${rec.items.length} items`, { action: { label: 'View in process control', onClick: () => (location.href = `process-control.html?package=${S.pkgId}`) } });
+      }
+    });
+    document.addEventListener('input', (e) => {
+      if (e.target.id === 'pkgName') { const was = S.status; S.name = e.target.value; touch();
+        if (was !== S.status) { const pos = e.target.selectionStart; renderToolbar(); const nm = $('pkgName'); nm.focus(); nm.setSelectionRange(pos, pos); }
+        document.querySelector('#content h2.truncate').textContent = S.name || 'Untitled package'; renderInspector(); }
+      else if (e.target.id === 'q') { S.query = e.target.value; const pos = e.target.selectionStart; renderContent(); const q = $('q'); q.focus(); q.setSelectionRange(pos, pos); }
+    });
+    // Drag a library row into the package
+    document.addEventListener('dragstart', (e) => { const li = e.target.closest && e.target.closest('[data-lib]'); if (li) { e.dataTransfer.setData('text/plain', li.dataset.lib); e.dataTransfer.effectAllowed = 'copy'; } });
+    document.addEventListener('dragover', (e) => { const z = e.target.closest && e.target.closest('#drop'); if (z) { e.preventDefault(); z.classList.add('border-light-primary', 'bg-light-primary-container/30'); } });
+    document.addEventListener('dragleave', (e) => { const z = e.target.closest && e.target.closest('#drop'); if (z) z.classList.remove('border-light-primary', 'bg-light-primary-container/30'); });
+    document.addEventListener('drop', (e) => { const z = e.target.closest && e.target.closest('#drop'); if (!z) return; e.preventDefault(); const id = e.dataTransfer.getData('text/plain'); if (id && !inPkg(id)) { addItem(id); render(); KS.toast('Added to package'); } });
+
+    render();
+  })();
+  </script>
+</body>
+</html>

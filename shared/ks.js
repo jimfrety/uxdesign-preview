@@ -1,0 +1,543 @@
+/* Keystone prototype – shared shell, components and helpers (vanilla JS). */
+(function () {
+  'use strict';
+
+  const esc = (s) =>
+    String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const KS = (window.KS = { esc });
+
+  /* ---------- Data helpers ---------- */
+  KS.owners = [
+    { name: 'Jennifer Park', initials: 'JP', cls: 'bg-light-success text-light-on-success' },
+    { name: 'Sarah Chen', initials: 'SC', cls: 'bg-light-on-surface-variant text-light-on-primary' },
+    { name: 'Michael Torres', initials: 'MT', cls: 'bg-brand-teal text-light-on-primary' },
+    { name: 'Priya Nair', initials: 'PN', cls: 'bg-accent-purple text-light-on-primary' },
+  ];
+  KS.avatar = (name, size = 'w-6 h-6') => {
+    const o = KS.owners.find((x) => x.name === name) || { initials: '?', cls: 'bg-light-surface-subtle text-light-on-surface' };
+    return `<span title="${esc(name)}" class="${size} rounded-full ${o.cls} flex items-center justify-center text-label-sm shrink-0">${o.initials}</span>`;
+  };
+  KS.icon = (name, size = 18, extra = '') =>
+    `<span class="material-symbols-outlined ${extra}" style="font-size:${size}px" aria-hidden="true">${name}</span>`;
+
+  /* One chip palette for the whole product */
+  const CHIP = {
+    success: 'bg-light-success-container text-light-on-success-container',
+    warning: 'bg-light-warning-container text-light-on-warning-container',
+    info: 'bg-light-info-container text-light-on-info-container',
+    error: 'bg-light-error-container text-light-on-error-container',
+    purple: 'bg-[#F0E4FD] text-[#5B1E96]',
+    paused: 'bg-[#E3EAF0] text-[#3F5361]',
+    neutral: 'bg-light-surface-subtle border border-light-outline-subtle text-light-on-surface-variant',
+    outline: 'border border-light-outline text-light-on-surface-variant',
+  };
+  KS.chip = (label, kind = 'neutral') =>
+    `<span class="inline-flex items-center px-sm py-xs rounded-sm text-label-sm whitespace-nowrap ${CHIP[kind]}">${esc(label)}</span>`;
+  const VERIF = { Verified: 'success', Unverified: 'warning', Paused: 'paused', Deactivated: 'neutral', 'Not set': 'outline' };
+  const PKG = { Published: 'purple', Ready: 'success', 'In progress': 'info', Draft: 'neutral' };
+  const RISK = { 'At risk': 'warning', Overdue: 'error', Blocked: 'error' };
+  KS.verifChip = (v) => KS.chip(v, VERIF[v] || 'neutral');
+  KS.pkgChip = (v) => KS.chip(v, PKG[v] || 'neutral');
+  KS.riskChip = (v) => KS.chip(v, RISK[v] || 'warning');
+  KS.VERIF_COLORS = { Verified: '#2A7D2A', Unverified: '#F3AD2E', Paused: '#546E7A', Deactivated: '#9E9E9E', 'Not set': '#D1D1D1' };
+
+  KS.donut = (parts, label, size = 'w-14 h-14') => {
+    const C = 2 * Math.PI * 14;
+    const total = parts.reduce((a, p) => a + p.n, 0) || 1;
+    let off = 0;
+    const arcs = parts
+      .filter((p) => p.n)
+      .map((p) => {
+        const len = (p.n / total) * C;
+        const el = `<circle cx="18" cy="18" r="14" fill="none" stroke="${p.color}" stroke-width="4" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 18 18)"></circle>`;
+        off += len;
+        return el;
+      })
+      .join('');
+    return `<svg viewBox="0 0 36 36" class="${size} shrink-0" role="img" aria-label="${esc(label)}"><circle cx="18" cy="18" r="14" fill="none" stroke="#E0E0E0" stroke-width="4"></circle>${arcs}</svg>`;
+  };
+
+  /* ---------- Toast ---------- */
+  KS.toast = (msg, opts = {}) => {
+    let host = document.getElementById('toast-host');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'toast-host';
+      host.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-sm pointer-events-none';
+      document.body.appendChild(host);
+    }
+    const t = document.createElement('div');
+    t.setAttribute('role', 'status');
+    t.className = 'pointer-events-auto flex items-center gap-lg rounded-md bg-light-on-surface text-light-surface px-lg py-sm text-body-sm shadow-lg';
+    t.innerHTML = `<span>${esc(msg)}</span>`;
+    if (opts.action) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'font-semibold text-[#B2C5FF] hover:underline';
+      b.textContent = opts.action.label;
+      b.addEventListener('click', () => { t.remove(); opts.action.onClick(); });
+      t.appendChild(b);
+    }
+    host.appendChild(t);
+    while (host.children.length > 3) host.firstElementChild.remove();
+    setTimeout(() => t.remove(), opts.duration || 4500);
+  };
+
+  /* ---------- Dialog ---------- */
+  KS.dialog = ({ title, body, confirm = 'Apply', cancel = 'Cancel', danger = false, size = 'max-w-md', onConfirm, onClose }) => {
+    const prev = document.activeElement;
+    const overlay = document.createElement('div');
+    overlay.className = 'fixed inset-0 z-40 bg-black/40 flex items-center justify-center p-lg';
+    const id = 'dlg' + Math.random().toString(36).slice(2, 7);
+    overlay.innerHTML = `
+      <div role="dialog" aria-modal="true" aria-labelledby="${id}" class="w-full ${size} max-h-[90vh] flex flex-col bg-light-surface rounded-md border border-light-outline shadow-xl">
+        <div class="px-lg py-md border-b border-light-outline-subtle flex items-center justify-between">
+          <h2 id="${id}" class="text-title-md text-light-on-surface">${esc(title)}</h2>
+          <button type="button" data-close aria-label="Close dialog" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('close')}</button>
+        </div>
+        <div class="px-lg py-md text-body-md text-light-on-surface flex-1 min-h-0 overflow-y-auto">${body}</div>
+        <div class="px-lg py-md border-t border-light-outline-subtle flex justify-end gap-sm shrink-0">
+          <button type="button" data-close class="px-lg py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface hover:bg-light-surface-subtle">${esc(confirm === null ? 'Close' : cancel)}</button>
+          ${confirm === null ? '' : `<button type="button" data-confirm class="px-lg py-xs rounded-sm text-label-md text-light-on-primary ${danger ? 'bg-light-error hover:opacity-90' : 'bg-light-primary hover:bg-light-primary-hover'}">${esc(confirm)}</button>`}
+        </div>
+      </div>`;
+    const box = overlay.firstElementChild;
+    const close = () => { overlay.remove(); document.removeEventListener('keydown', onKey); if (prev && prev.focus) prev.focus(); if (onClose) onClose(); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    overlay.addEventListener('click', (e) => { if (e.target === overlay || e.target.closest('[data-close]')) close(); });
+    const cBtn = overlay.querySelector('[data-confirm]');
+    if (cBtn) cBtn.addEventListener('click', () => { if (!onConfirm || onConfirm(box) !== false) close(); });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(overlay);
+    (box.querySelector('select, input, textarea') || cBtn || box.querySelector('[data-close]')).focus();
+    return box;
+  };
+  KS.selectField = (id, label, options, value) => `
+    <label for="${id}" class="block text-label-md text-light-on-surface-variant mb-xs">${esc(label)}</label>
+    <select id="${id}" class="w-full rounded-sm border border-light-outline bg-light-surface px-md py-sm text-body-md text-light-on-surface focus:border-light-primary focus:ring-0">
+      ${options.map((o) => `<option value="${esc(o)}" ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}
+    </select>`;
+
+  /* ---------- States: per-package selection, due dates and reminders ---------- */
+  KS.TODAY = '2026-12-03';
+  KS.STATES = [
+    { id: 'in-process', label: 'In process', icon: 'schedule' },
+    { id: 'process-complete', label: 'Process complete', icon: 'check_circle' },
+    { id: 'transmit-ready', label: 'Transmit ready', icon: 'send' },
+    { id: 'transmit-success', label: 'Transmit success', icon: 'task_alt' },
+    { id: 'transmit-failed', label: 'Transmit failed', icon: 'error_outline' },
+    { id: 'verified', label: 'Verified', icon: 'verified_user' },
+    { id: 'update-in-progress', label: 'Update in progress', icon: 'edit_note' },
+    { id: 'review-pending', label: 'Review pending', icon: 'pending_actions' },
+    { id: 'verification-in-progress', label: 'Verification in progress', icon: 'fact_check' },
+    { id: 'review-in-progress', label: 'Review in progress', icon: 'rate_review' },
+  ];
+  KS.state = (id) => KS.STATES.find((s) => s.id === id);
+  KS.REMINDERS = [['none', 'No reminder', null], ['due', 'On the due date', 0], ['1d', '1 day before', 1], ['3d', '3 days before', 3], ['7d', '1 week before', 7]];
+  KS.NOTIFY = [['owners', 'Document owners'], ['creator', 'Package creator'], ['both', 'Owners and creator']];
+  const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  KS.fmtDate = (iso, short) => { if (!iso) return ''; const [y, m, d] = iso.split('-').map(Number); return `${d} ${MONTHS[m - 1]}${short ? '' : ' ' + y}`; };
+  KS.addDays = (iso, n) => { const [y, m, d] = iso.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1, d + n)); return t.toISOString().slice(0, 10); };
+  KS.reminderDate = (due, rem) => { const r = KS.REMINDERS.find((x) => x[0] === rem); return due && r && r[2] !== null ? KS.addDays(due, -r[2]) : ''; };
+  KS.dueStatus = (due) => (!due ? '' : due < KS.TODAY ? 'overdue' : due === KS.TODAY ? 'today' : '');
+  const blank = (id, on) => ({ id, on, due: '', reminder: 'none', notify: 'owners' });
+  /* New packages start with the five core states and no dates */
+  KS.defaultStates = () => KS.STATES.map((s, i) => blank(s.id, i < 5));
+  /* The Q2 roll starts with every state, dated in a typical lifecycle */
+  KS.rollStates = () => {
+    const dates = ['2026-12-07', '2026-12-11', '2026-12-14', '2026-12-16', '2026-12-16', '2026-12-18', '2026-12-21', '2026-12-23', '2027-01-05', '2027-01-09'];
+    const rem = ['1d', '3d', '3d', 'none', 'due', 'none', '7d', '3d', '1d', 'none'];
+    return KS.STATES.map((s, i) => ({ id: s.id, on: true, due: dates[i], reminder: rem[i], notify: i % 3 === 0 ? 'both' : 'owners' }));
+  };
+  /* Dated states first (earliest due date first), then undated states in their default order */
+  KS.orderStates = (cfg) =>
+    cfg.map((c, i) => ({ ...c, idx: i })).filter((c) => c.on)
+      .sort((a, b) => (a.due || '9999-99-99').localeCompare(b.due || '9999-99-99') || a.idx - b.idx);
+  KS.stateSummary = (cfg) => {
+    const o = KS.orderStates(cfg);
+    const next = o.find((s) => s.due && s.due >= KS.TODAY);
+    const nextTxt = next ? `Next due: ${KS.state(next.id).label}, ${KS.fmtDate(next.due, true)}` : (o.some((s) => s.due) ? 'No upcoming due dates' : 'No due dates set');
+    return `<div class="flex flex-wrap items-center justify-between gap-sm">
+      <p class="text-body-sm text-light-on-surface-variant"><strong class="font-semibold text-light-on-surface">${o.length} ${o.length === 1 ? 'state' : 'states'} in use</strong> · ordered by due date · ${esc(nextTxt)}</p>
+      <button type="button" data-rules class="inline-flex items-center gap-xs text-label-md text-light-primary hover:underline">${KS.icon('rule', 16)}Edit state rules</button></div>`;
+  };
+
+  KS.stateRulesDialog = ({ cfg, counts = {}, onSave }) => {
+    const rowHtml = (c) => {
+      const s = KS.state(c.id), n = counts[c.id] || 0;
+      return `<tr data-state="${c.id}" class="border-b border-light-outline-subtle last:border-b-0">
+        <td class="p-md"><input type="checkbox" data-on ${c.on ? 'checked' : ''} aria-label="Use ${esc(s.label)} in this package" class="rounded-sm border-light-outline text-light-primary focus:ring-light-primary"></td>
+        <td class="p-md"><span class="flex items-center gap-sm whitespace-nowrap">${KS.icon(s.icon, 18, 'text-light-on-surface-variant')}<span class="text-body-md">${esc(s.label)}</span>${n ? KS.chip(`${n} ${n === 1 ? 'item' : 'items'}`, 'neutral') : ''}</span></td>
+        <td class="p-md"><input type="date" data-due value="${c.due}" aria-label="Due date for ${esc(s.label)}" class="rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0 disabled:bg-light-surface-subtle disabled:text-light-on-surface-disabled">
+          <span data-dstatus class="block text-label-sm mt-xs"></span></td>
+        <td class="p-md"><select data-rem aria-label="Reminder for ${esc(s.label)}" class="rounded-sm border border-light-outline bg-light-surface px-sm py-xs pr-8 text-body-sm focus:border-light-primary focus:ring-0 disabled:bg-light-surface-subtle disabled:text-light-on-surface-disabled">
+          ${KS.REMINDERS.map(([v, l]) => `<option value="${v}" ${c.reminder === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <span data-remdate class="block text-label-sm text-light-on-surface-muted mt-xs"></span></td>
+        <td class="p-md"><select data-notify aria-label="Notify for ${esc(s.label)}" class="rounded-sm border border-light-outline bg-light-surface px-sm py-xs pr-8 text-body-sm focus:border-light-primary focus:ring-0 disabled:bg-light-surface-subtle disabled:text-light-on-surface-disabled">
+          ${KS.NOTIFY.map(([v, l]) => `<option value="${v}" ${c.notify === v ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
+        <td class="p-md text-center tabular-nums text-body-md" data-order>—</td></tr>`;
+    };
+    const body = `<div class="flex flex-col gap-md">
+      <p class="text-body-sm text-light-on-surface-variant">Choose the states this package uses, then set a due date and reminder for each. <strong class="text-light-on-surface">Due dates decide the order</strong> states appear on the Process control board; states without a date follow the dated ones.</p>
+      <div class="flex items-center justify-end gap-md"><button type="button" data-sr-all class="text-label-md text-light-primary hover:underline">Select all</button>
+        <button type="button" data-sr-none class="text-label-md text-light-primary hover:underline">Clear all</button>
+        <button type="button" data-sr-cleardates class="text-label-md text-light-primary hover:underline">Clear dates</button></div>
+      <div class="overflow-x-auto border border-light-outline-subtle rounded-sm"><table class="w-full text-left">
+        <thead><tr class="border-b border-light-outline-subtle bg-light-surface-subtle text-label-md text-light-on-surface-variant">
+          <th class="p-md w-10"><span class="sr-only">Use</span></th><th class="p-md">State</th><th class="p-md">Due date</th><th class="p-md">Reminder</th><th class="p-md">Notify</th><th class="p-md text-center">Order</th></tr></thead>
+        <tbody>${cfg.map(rowHtml).join('')}</tbody></table></div>
+      <p data-sr-preview class="text-body-sm text-light-on-surface-variant" aria-live="polite"></p>
+      <p data-sr-warn class="hidden rounded-sm px-md py-sm text-body-sm" role="status"></p></div>`;
+    const read = (box) => [...box.querySelectorAll('tr[data-state]')].map((tr) => ({ id: tr.dataset.state, on: tr.querySelector('[data-on]').checked,
+      due: tr.querySelector('[data-due]').value, reminder: tr.querySelector('[data-rem]').value, notify: tr.querySelector('[data-notify]').value }));
+    const box = KS.dialog({ title: 'State rules', size: 'max-w-4xl', confirm: 'Apply state rules', body,
+      onConfirm: (b) => { const rows = read(b); if (!rows.some((r) => r.on)) { KS.toast('Select at least one state'); return false; } onSave(rows); } });
+    const refresh = () => {
+      const rows = read(box), order = KS.orderStates(rows);
+      box.querySelectorAll('tr[data-state]').forEach((tr, i) => {
+        const r = rows[i], pos = order.findIndex((o) => o.id === r.id);
+        ['[data-due]', '[data-rem]', '[data-notify]'].forEach((s) => (tr.querySelector(s).disabled = !r.on));
+        tr.classList.toggle('opacity-60', !r.on);
+        tr.querySelector('[data-order]').textContent = r.on ? pos + 1 : '—';
+        const ds = r.on ? KS.dueStatus(r.due) : '', el = tr.querySelector('[data-dstatus]');
+        el.textContent = ds === 'overdue' ? 'Overdue' : ds === 'today' ? 'Due today' : '';
+        el.className = `block text-label-sm mt-xs ${ds === 'overdue' ? 'text-light-error' : 'text-light-on-warning-container'}`;
+        const rd = r.on ? KS.reminderDate(r.due, r.reminder) : '';
+        tr.querySelector('[data-remdate]').textContent = rd ? `Reminds on ${KS.fmtDate(rd)}` : (r.on && r.reminder !== 'none' && !r.due ? 'Set a due date first' : '');
+      });
+      box.querySelector('[data-sr-preview]').innerHTML = order.length
+        ? `<strong class="text-light-on-surface">Board order:</strong> ${order.map((o) => esc(KS.state(o.id).label)).join(' → ')}` : '';
+      const moved = rows.filter((r) => !r.on).reduce((a, r) => a + (counts[r.id] || 0), 0), w = box.querySelector('[data-sr-warn]');
+      if (!order.length) { w.className = 'rounded-sm px-md py-sm text-body-sm bg-light-error-container text-light-on-error-container'; w.textContent = 'Select at least one state.'; }
+      else if (moved) { w.className = 'rounded-sm px-md py-sm text-body-sm bg-light-warning-container text-light-on-warning-container'; w.textContent = `${moved} ${moved === 1 ? 'item is' : 'items are'} in states you’ve turned off. ${moved === 1 ? 'It' : 'They'} will move to “${KS.state(order[0].id).label}”.`; }
+      else w.className = 'hidden';
+    };
+    box.addEventListener('input', refresh);
+    box.addEventListener('change', refresh);
+    box.addEventListener('click', (e) => {
+      if (e.target.closest('[data-sr-all]')) box.querySelectorAll('[data-on]').forEach((c) => (c.checked = true));
+      else if (e.target.closest('[data-sr-none]')) box.querySelectorAll('[data-on]').forEach((c) => (c.checked = false));
+      else if (e.target.closest('[data-sr-cleardates]')) box.querySelectorAll('[data-due]').forEach((c) => (c.value = ''));
+      else return;
+      refresh();
+    });
+    refresh();
+  };
+
+  /* ---------- Tags: package catalogue, applied per item ---------- */
+  KS.tagsDialog = ({ catalog = [], items = [], selectedIds = [], onSave }) => {
+    const sel = new Set(selectedIds);
+    const selected = items.filter((i) => sel.has(i.id));
+    const assign = new Map(items.map((i) => [i.id, new Set(i.tags || [])]));
+    let tags = [...new Set([...(catalog || []), ...items.flatMap((i) => i.tags || [])])].sort((a, b) => a.localeCompare(b));
+    const count = (t) => [...assign.values()].filter((s) => s.has(t)).length;
+    const stateOf = (t) => {
+      if (!selected.length) return 'na';
+      const n = selected.filter((i) => assign.get(i.id).has(t)).length;
+      return n === 0 ? 'off' : n === selected.length ? 'on' : 'mixed';
+    };
+    const row = (t) => {
+      const n = count(t);
+      const box = selected.length
+        ? `<input type="checkbox" data-tag-on="${esc(t)}" ${stateOf(t) === 'on' ? 'checked' : ''} aria-label="Apply ${esc(t)} to the selected ${selected.length === 1 ? 'item' : 'items'}" class="rounded-sm border-light-outline text-light-primary focus:ring-light-primary">`
+        : '';
+      return `<li class="flex items-center gap-md px-md py-sm border-b border-light-outline-subtle last:border-b-0">
+        ${box}<span class="flex-1 min-w-0 flex items-center gap-sm">${KS.chip(t, 'neutral')}<span class="text-body-sm text-light-on-surface-muted tabular-nums">${n} ${n === 1 ? 'item' : 'items'}</span></span>
+        <button type="button" data-tag-remove="${esc(t)}" aria-label="Remove ${esc(t)} from this package" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('close', 16)}</button></li>`;
+    };
+    const body = `<div class="flex flex-col gap-md">
+      <p data-tag-note class="text-body-sm text-light-on-surface-variant"></p>
+      <ul data-taglist class="border border-light-outline-subtle rounded-sm max-h-72 overflow-y-auto" aria-label="Tags on this package"></ul>
+      <div class="flex items-center gap-sm">
+        <input data-tag-input type="text" aria-label="New tag" placeholder="New tag, e.g. Q3 refresh" class="flex-1 rounded-sm border border-light-outline bg-light-surface px-md py-sm text-body-md focus:border-light-primary focus:ring-0">
+        <button type="button" data-tag-add class="px-md py-sm rounded-sm border border-light-outline-subtle text-label-md text-light-primary hover:bg-light-primary-container">Add tag</button>
+      </div>
+      <p data-tag-err class="hidden text-body-sm text-light-error" role="status"></p></div>`;
+    const box = KS.dialog({ title: 'Tags', size: 'max-w-lg', confirm: 'Apply tags', body,
+      onConfirm: () => onSave({ catalog: tags.slice(), assignments: Object.fromEntries([...assign].map(([id, set]) => [id, [...set]])) }) });
+    const paint = () => {
+      const list = box.querySelector('[data-taglist]');
+      list.innerHTML = tags.length ? tags.map(row).join('') : '<li class="px-md py-lg text-body-sm text-light-on-surface-variant">No tags on this package yet. Add one below.</li>';
+      list.querySelectorAll('[data-tag-on]').forEach((c) => { c.indeterminate = stateOf(c.dataset.tagOn) === 'mixed'; });
+      box.querySelector('[data-tag-note]').textContent = selected.length
+        ? `Applying to ${selected.length} selected ${selected.length === 1 ? 'item' : 'items'}. A tick adds the tag to every selected item, and clearing it removes the tag from them. A dash means only some of the selection has that tag.`
+        : 'No items selected. Add or remove tags for this package, then select items when you want to apply them.';
+    };
+    const err = (msg) => { const e = box.querySelector('[data-tag-err]'); e.textContent = msg; e.classList.toggle('hidden', !msg); };
+    const add = () => {
+      const input = box.querySelector('[data-tag-input]');
+      const name = input.value.trim().replace(/\s+/g, ' ');
+      if (!name) { err('Enter a tag name.'); input.focus(); return; }
+      if (tags.some((t) => t.toLowerCase() === name.toLowerCase())) { err(`“${name}” is already a tag.`); input.focus(); return; }
+      tags.push(name);
+      selected.forEach((i) => assign.get(i.id).add(name));
+      input.value = '';
+      err('');
+      paint();
+      input.focus();
+    };
+    box.addEventListener('click', (e) => {
+      const rm = e.target.closest('[data-tag-remove]');
+      if (rm) { const t = rm.dataset.tagRemove; tags = tags.filter((x) => x !== t); assign.forEach((set) => set.delete(t)); err(''); paint(); }
+      else if (e.target.closest('[data-tag-add]')) add();
+    });
+    box.addEventListener('change', (e) => {
+      const c = e.target.closest('[data-tag-on]');
+      if (!c) return;
+      selected.forEach((i) => { const set = assign.get(i.id); c.checked ? set.add(c.dataset.tagOn) : set.delete(c.dataset.tagOn); });
+      paint();
+    });
+    box.querySelector('[data-tag-input]').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+    paint();
+  };
+
+  /* ---------- Package actions inspector (identical on both pages) ---------- */
+  KS.ACTIONS = {
+    add: ['Add items', 'add'],
+    remove: ['Remove selected', 'remove_circle_outline'],
+    owners: ['Update owners', 'manage_accounts'],
+    workflow: ['Run workflow', 'account_tree'],
+    verify: ['Run verifications', 'fact_check'],
+    batch: ['Run batch', 'playlist_play'],
+    report: ['Package report (PDF)', 'picture_as_pdf'],
+    rules: ['State rules', 'rule'],
+    tags: ['Tags', 'sell'],
+  };
+  KS.GROUPS = [
+    ['Items', ['add', 'remove']],
+    ['Ownership', ['owners']],
+    ['Process', ['workflow', 'verify', 'batch']],
+    ['Reporting', ['report']],
+    ['Package', ['rules', 'tags']],
+  ];
+  const open = { wf: false, tpl: false };
+  KS.renderInspector = (cfg) => {
+    KS._cfg = cfg = cfg || KS._cfg;
+    const el = document.getElementById('inspector');
+    const on = (id) => cfg.enabled[id] !== false;
+    const btn = (id, label, icon) => {
+      const ok = on(id);
+      const hint = !ok && cfg.hints && cfg.hints[id] ? cfg.hints[id] : '';
+      return `<button type="button" data-action="${esc(id)}" ${ok ? '' : 'disabled aria-disabled="true"'} ${hint ? `title="${esc(hint)}"` : ''}
+        class="w-full px-sm py-sm rounded-sm flex items-center gap-md text-left transition-colors duration-state-change ${ok ? 'text-light-on-surface hover:bg-light-surface-subtle' : 'text-light-on-surface-disabled cursor-not-allowed'}">
+        ${KS.icon(icon, 18, ok ? 'text-light-on-surface-variant' : '')}<span class="text-body-md">${esc(label)}</span></button>`;
+    };
+    const groups = KS.GROUPS.map(
+      ([name, ids]) => `<div class="px-sm py-xs border-b border-light-outline-subtle last:border-b-0">
+        <p class="px-sm pt-xs text-label-sm text-light-on-surface-muted">${name}</p>
+        ${ids.map((id) => btn(id, KS.ACTIONS[id][0], KS.ACTIONS[id][1])).join('')}</div>`
+    ).join('');
+    const section = (key, title, inner) => `<div class="border-t border-light-outline-subtle">
+        <button type="button" data-toggle="${key}" aria-expanded="${open[key]}" class="w-full px-lg py-md flex items-center justify-between hover:bg-light-surface-subtle">
+          <span class="text-title-sm text-light-on-surface">${title}</span>${KS.icon(open[key] ? 'expand_less' : 'expand_more', 16, 'text-light-on-surface-variant')}</button>
+        ${open[key] ? `<div class="px-sm pb-sm">${inner}</div>` : ''}</div>`;
+    const wf = (cfg.workflows || []).map((n) => btn('wf:' + n, n, 'account_tree')).join('');
+    const tpl = [['tpl:analyse', 'Analyse package', 'analytics'], ['tpl:verifyAll', 'Verify all pending items', 'fact_check'], ['tpl:compliance', 'Check compliance', 'policy']]
+      .map(([id, l, i]) => btn(id, l, i)).join('');
+    el.innerHTML = `
+      <div class="px-lg py-md border-b border-light-outline-subtle flex items-center justify-between">
+        <div class="flex items-center gap-sm">
+          <h2 class="text-title-sm text-light-on-surface">Package actions</h2>
+          <span class="px-xs py-0.5 rounded-xs bg-light-surface-subtle border border-light-outline-subtle text-label-sm text-light-on-surface-variant">BASIC</span>
+        </div>
+        <button type="button" data-action="close" aria-label="Close package actions" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('close')}</button>
+      </div>
+      <div class="px-lg py-sm bg-light-surface-subtle border-b border-light-outline-subtle text-body-sm text-light-on-surface-variant" aria-live="polite">${cfg.acting}</div>
+      <nav aria-label="Package actions" class="border-b border-light-outline-subtle">${groups}</nav>
+      ${section('wf', 'Workflow', wf)}${section('tpl', 'Verification templates', tpl)}`;
+  };
+  KS.toggleInspector = () => {
+    const el = document.getElementById('inspector');
+    const hidden = el.classList.toggle('hidden');
+    const b = document.querySelector('[data-toggle-inspector]');
+    if (b) {
+      b.setAttribute('aria-pressed', String(!hidden));
+      b.className = `w-8 h-8 rounded-sm flex items-center justify-center ${hidden ? 'text-light-on-surface-variant hover:bg-light-surface-subtle' : 'bg-light-primary-container text-light-primary'}`;
+    }
+  };
+
+  /* ---------- Shared package header bar ---------- */
+  KS.toolbarShell = (left, right) => `
+    <div class="px-xl py-md bg-light-surface border-b border-light-outline-subtle flex flex-wrap items-center justify-between gap-md">
+      <div class="flex flex-wrap items-center gap-md min-w-0">${left}</div>
+      <div class="flex items-center gap-sm">${right}</div>
+    </div>`;
+  KS.iconBtn = (id, icon, label, disabled = false, hint = '') =>
+    `<button type="button" id="${id}" aria-label="${esc(label)}" title="${esc(hint || label)}" ${disabled ? 'disabled' : ''}
+      class="p-xs rounded-sm border border-light-outline-subtle ${disabled ? 'text-light-on-surface-disabled cursor-not-allowed' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${KS.icon(icon)}</button>`;
+  KS.primaryBtn = (id, label, icon) =>
+    `<button type="button" id="${id}" class="inline-flex items-center justify-center gap-xs px-lg py-xs rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-hover transition-colors duration-state-change">
+      ${icon ? KS.icon(icon, 16) : ''}<span class="text-label-md">${esc(label)}</span></button>`;
+
+  /* ---------- Keystone sign-in ----------
+     Served by the prototype server on this computer (server/start.sh), every page needs a signed-in
+     Keystone session and sends you to login.html without one. A shared copy on the web, or a file
+     opened directly, shows the sample data instead. */
+  const served = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
+  KS.session = { served, me: null, check: null, menu: false };
+  const personaHtml = () => `<div class="flex items-center gap-sm">${KS.avatar('Jennifer Park', 'w-7 h-7')}<span class="text-body-sm">Jennifer Park</span></div>`;
+  KS.session.paint = () => {
+    const el = document.getElementById('sessionArea');
+    if (!el) return;
+    const { me, check, menu } = KS.session;
+    if (!me) {
+      el.innerHTML = served ? '' : `<div class="flex items-center gap-md"><a href="login.html" class="text-label-md text-light-primary hover:underline">Sign in to Keystone</a>${personaHtml()}</div>`;
+      return;
+    }
+    const user = (check && check.user) || {};
+    const name = user.name || me.username || 'Signed in';
+    const customer = check && check.customer && check.customer.name;
+    const ini = name.split(/\s+/).filter(Boolean).map((p) => p[0]).slice(0, 2).join('').toUpperCase() || '?';
+    const exp = new Date(me.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const row = (k, v) => `<div class="flex justify-between gap-md text-body-sm"><dt class="text-light-on-surface-variant">${k}</dt><dd class="text-right min-w-0 break-words">${esc(v)}</dd></div>`;
+    el.innerHTML = `<button type="button" data-session-toggle aria-haspopup="true" aria-expanded="${menu}" aria-label="Keystone account: ${esc(name)} on ${esc(me.system)}" class="flex items-center gap-sm rounded-sm px-sm py-xs hover:bg-light-surface-subtle">
+        <span class="w-7 h-7 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center text-label-sm">${esc(ini)}</span>
+        <span class="text-left leading-tight"><span class="block text-body-sm">${esc(name)}</span><span class="block text-label-sm text-light-on-surface-muted">${esc(me.system)}</span></span>
+        ${KS.icon(menu ? 'expand_less' : 'expand_more', 16, 'text-light-on-surface-variant')}</button>
+      ${menu ? `<div role="menu" aria-label="Keystone account" class="absolute right-0 top-full mt-xs z-40 w-72 bg-light-surface border border-light-outline rounded-md shadow-lg p-md flex flex-col gap-md">
+        <dl class="flex flex-col gap-xs">${row('System', me.system)}${row('Address', me.env_url.replace(/^https?:\/\//, ''))}${row('Signed in as', me.username)}${customer ? row('Customer', customer) : ''}${row('Method', me.auth_method)}${row('Session until', exp)}</dl>
+        <div class="flex flex-col gap-xs border-t border-light-outline-subtle pt-sm">
+          <a role="menuitem" href="${esc(me.env_url)}/ecc/" target="_blank" rel="noopener" class="px-sm py-sm rounded-sm flex items-center gap-md text-body-md hover:bg-light-surface-subtle">${KS.icon('open_in_new', 18, 'text-light-on-surface-variant')}Open Keystone</a>
+          <button role="menuitem" type="button" data-session-signout class="w-full text-left px-sm py-sm rounded-sm flex items-center gap-md text-body-md hover:bg-light-surface-subtle">${KS.icon('logout', 18, 'text-light-on-surface-variant')}Switch system or sign out</button>
+        </div></div>` : ''}`;
+  };
+  KS.session.signOut = () => fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {}).finally(() => { location.href = 'login.html'; });
+  if (served && !/\/login\.html$/.test(location.pathname)) {
+    const toLogin = () => location.replace('login.html?next=' + encodeURIComponent(location.pathname.replace(/^\//, '') + location.search));
+    document.documentElement.style.visibility = 'hidden';
+    KS.session.ready = fetch('/api/me', { credentials: 'same-origin' })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('signed out'))))
+      .then((me) => {
+        KS.session.me = me;
+        document.documentElement.style.visibility = '';
+        KS.session.paint();
+        /* Fill in the account's name and customer, and notice if Keystone has ended the session */
+        fetch('/api/session/check', { credentials: 'same-origin' })
+          .then((r) => (r.status === 401 ? toLogin() : r.ok ? r.json() : null))
+          .then((c) => { if (c) { KS.session.check = c; KS.session.paint(); } })
+          .catch(() => {});
+      })
+      .catch(toLogin);
+  }
+
+  /* ---------- Bell: notifications, and a home for minimised widgets ---------- */
+  const NOTES = [['person', 'Priya Nair proposed a change to Fund Overview', 'Today, 9:40 am'], ['error', 'Verification failed: Growth Fund: TMD', 'Yesterday'], ['lock_open', 'Sarah Chen released the lock on Key Facts', '1 Dec']];
+  KS.paintBell = () => {
+    const b = document.querySelector('[data-bell]'); if (!b) return;
+    const mins = KS.widgetsMinimised ? KS.widgetsMinimised() : [], held = mins.reduce((a, w) => a + (w.badge || 0), 0), n = NOTES.length + held;
+    b.querySelector('[data-bell-badge]').textContent = n;
+    b.setAttribute('aria-label', `Notifications (${NOTES.length} unread${mins.length ? `, ${mins.length} minimised ${mins.length === 1 ? 'widget' : 'widgets'} with ${held} items` : ''})`);
+    if (KS._bell) KS.bellPaint();
+  };
+  KS.bellPaint = () => {
+    const box = document.getElementById('bellMenu'); if (!box) return;
+    const mins = KS.widgetsMinimised ? KS.widgetsMinimised() : [];
+    box.innerHTML = `<div class="px-md py-sm border-b border-light-outline-subtle flex items-center justify-between"><h2 class="text-title-sm">Notifications</h2>${mins.length > 1 ? '<button type="button" data-bell-restore-all class="text-label-md text-light-primary hover:underline">Restore all</button>' : ''}</div>
+      <div class="max-h-[60vh] overflow-y-auto">
+      ${mins.length ? `<p class="px-md pt-sm pb-xs text-label-sm uppercase tracking-wider text-light-on-surface-muted">Minimised widgets</p>
+        <ul>${mins.map((w) => `<li class="px-md py-sm flex items-center gap-sm hover:bg-light-surface-subtle">${KS.icon(w.icon, 20, w.iconCls)}<span class="flex-1 min-w-0"><span class="block text-body-md truncate">${esc(w.title)}</span><span class="block text-body-sm text-light-on-surface-muted">${w.badge === undefined ? 'Minimised' : `${w.badge} ${w.badge === 1 ? 'item' : 'items'} waiting`}</span></span>
+          <button type="button" data-bell-restore="${w.key}" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-md text-light-primary hover:bg-light-primary-container">Restore</button></li>`).join('')}</ul>` : `<p class="px-md py-sm text-body-sm text-light-on-surface-muted border-b border-light-outline-subtle">${KS.icon('info', 14)} Widgets you minimise wait here.</p>`}
+      <p class="px-md pt-sm pb-xs text-label-sm uppercase tracking-wider text-light-on-surface-muted">Recent</p>
+      <ul class="pb-xs">${NOTES.map(([ic, t, w]) => `<li class="px-md py-sm flex items-start gap-sm">${KS.icon(ic, 18, 'text-light-on-surface-variant mt-0.5')}<span class="flex-1 min-w-0"><span class="block text-body-md">${esc(t)}</span><span class="block text-body-sm text-light-on-surface-muted">${w}</span></span></li>`).join('')}</ul></div>`;
+  };
+  KS.bellClose = () => { const b = document.getElementById('bellMenu'); if (b) b.remove(); KS._bell = false; const t = document.querySelector('[data-bell]'); if (t) t.setAttribute('aria-expanded', 'false'); };
+  KS.bellToggle = () => {
+    if (KS._bell) return KS.bellClose();
+    const t = document.querySelector('[data-bell]'), r = t.getBoundingClientRect(), box = document.createElement('div');
+    box.id = 'bellMenu'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Notifications');
+    box.className = 'fixed z-50 w-80 bg-light-surface border border-light-outline rounded-md shadow-lg'; box.style.top = r.bottom + 6 + 'px'; box.style.right = Math.max(8, window.innerWidth - r.right - 8) + 'px';
+    document.body.appendChild(box); KS._bell = true; t.setAttribute('aria-expanded', 'true'); KS.bellPaint();
+  };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && KS._bell) KS.bellClose(); });
+
+  /* ---------- App shell ---------- */
+  KS.mountShell = (active, opts = {}) => {
+    document.body.className = 'bg-light-surface text-light-on-surface font-body antialiased';
+    const nav = [['dashboard', 'Dashboard'], ['folder_open', 'Browse & find'], ['verified_user', 'Verifications'], ['library_books', 'Clause banks'],
+      ['task_alt', 'My tasks'], ['work_outline', 'Portfolio management'], ['edit_document', 'Editor'], ['publish', 'Publishing'], ['group', 'Users & teams'], ['tune', 'Settings']];
+    const hrefs = { Dashboard: 'dashboard.html', 'Portfolio management': 'process-control.html', Editor: 'editor.html' };
+    const activeNav = ['Editor', 'Dashboard'].includes(active) ? active : 'Portfolio management';
+    const navHtml = nav.map(([ic, t]) => {
+      if (hrefs[t]) {
+        const on = t === activeNav;
+        return `<a href="${hrefs[t]}" title="${t}" aria-label="${t}" ${on ? 'aria-current="page"' : ''} class="relative w-10 h-10 rounded-sm flex items-center justify-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">
+          ${on ? '<span class="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-light-primary rounded-full"></span>' : ''}${KS.icon(ic, 20)}</a>`;
+      }
+      return `<button type="button" data-stub="${esc(t)}" title="${esc(t)}" aria-label="${esc(t)}" class="w-10 h-10 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle transition-colors duration-state-change">${KS.icon(ic, 20)}</button>`;
+    }).join('');
+    const tab = (label, href, stub) => {
+      const sel = active === label;
+      return `<button role="tab" aria-selected="${sel}" tabindex="${sel ? 0 : -1}" ${href ? `data-href="${href}"` : `data-stub="${label}"`}
+        class="pb-md border-b-2 ${sel ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'} transition-colors duration-state-change">
+        <span class="text-label-lg">${label}</span></button>`;
+    };
+    document.getElementById('app').innerHTML = `
+      <div class="${opts.bare ? 'h-screen overflow-hidden' : 'min-h-screen'} flex flex-col bg-light-surface">
+        <header class="h-14 px-lg bg-light-surface border-b border-light-outline-subtle flex items-center justify-between shrink-0 z-20">
+          <div class="flex items-center gap-sm">
+            <div class="w-7 h-7 rounded-sm bg-brand-teal flex items-center justify-center text-light-on-primary">${KS.icon('layers')}</div>
+            <div class="flex items-baseline gap-xs"><span class="font-headline text-title-md">Objective</span><span class="text-label-md text-brand-teal uppercase tracking-wider">KEYSTONE</span></div>
+          </div>
+          <div class="flex items-center gap-xl">
+            <div class="flex items-center gap-sm"><span class="text-body-sm text-light-on-surface-variant">Dev mode</span>
+              <button type="button" role="switch" aria-checked="false" aria-label="Toggle dev mode" data-stub="Dev mode" class="w-9 h-5 rounded-full bg-light-on-surface-variant p-0.5 flex items-center"><span class="w-4 h-4 rounded-full bg-light-surface"></span></button></div>
+            <button type="button" data-bell aria-haspopup="dialog" aria-expanded="false" aria-label="Notifications" class="relative p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('notifications', 20)}
+              <span data-bell-badge class="absolute -top-0.5 -right-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-xs rounded-full bg-light-error text-light-on-error text-label-sm">3</span></button>
+            <div id="sessionArea" class="relative"></div>
+          </div>
+        </header>
+        <div class="flex-1 flex min-w-0 ${opts.bare ? 'min-h-0' : ''}">
+          <aside aria-label="Primary navigation" class="w-14 bg-light-surface border-r border-light-outline-subtle flex flex-col items-center py-md justify-between shrink-0">
+            <nav class="flex flex-col items-center gap-xs w-full px-xs">${navHtml}</nav>
+            <button type="button" data-stub="Expanded menu" aria-label="Expand menu" class="w-10 h-10 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('chevron_right', 20)}</button>
+          </aside>
+          ${opts.bare ? '<main id="bareMain" class="flex-1 min-w-0 flex flex-col bg-light-surface"></main>' : `          <main class="flex-1 min-w-0 flex flex-col bg-light-surface">
+            <div class="px-xl pt-lg bg-light-surface border-b border-light-outline-subtle">
+              <div class="mb-md"><h1 class="font-headline text-headline-lg">Portfolio management</h1>
+                <p class="text-body-sm text-light-on-surface-variant mt-xs">Assemble, track and publish disclosure packages.</p></div>
+              <div role="tablist" aria-label="Portfolio sections" class="flex items-center gap-xl">
+                ${tab('Process control', 'process-control.html')}${tab('Package builder', 'package-builder.html')}
+              </div>
+            </div>
+            <div id="toolbar"></div>
+            <div id="content" class="flex-1 p-lg bg-light-surface-wave"></div>
+          </main>
+          <aside id="inspector" aria-label="Package actions" class="w-72 bg-light-surface border-l border-light-outline-subtle flex flex-col shrink-0"></aside>
+          <aside aria-label="Inspector tools" class="w-11 bg-light-surface border-l border-light-outline-subtle flex flex-col items-center py-sm gap-xs shrink-0">
+            <button type="button" data-toggle-inspector title="Package actions" aria-pressed="true" class="w-8 h-8 rounded-sm bg-light-primary-container text-light-primary flex items-center justify-center">${KS.icon('bolt')}</button>
+            <button type="button" data-stub="AI assist" title="AI assist" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center text-label-sm">AI</button>
+            <button type="button" data-stub="Package contents" title="Package contents" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('list_alt')}</button>
+            <button type="button" data-stub="Package information" title="Package information" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('info')}</button>
+            <button type="button" data-stub="Help" title="Help &amp; support" class="mt-auto w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('help_outline')}</button>
+          </aside>`}
+        </div>
+      </div>`;
+
+    KS.paintBell();
+    KS.session.paint();
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && KS.session.menu) { KS.session.menu = false; KS.session.paint(); } });
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-session-toggle]')) { KS.session.menu = !KS.session.menu; return KS.session.paint(); }
+      if (e.target.closest('[data-session-signout]')) return KS.session.signOut();
+      if (KS.session.menu && !e.target.closest('#sessionArea')) { KS.session.menu = false; KS.session.paint(); }
+      const stub = e.target.closest('[data-stub]');
+      const href = e.target.closest('[data-href]');
+      if (e.target.closest('[data-bell]')) return KS.bellToggle();
+      const br = e.target.closest('[data-bell-restore]'); if (br) return KS.widgetRestore(br.dataset.bellRestore);
+      if (e.target.closest('[data-bell-restore-all]')) return KS.widgetsMinimised().forEach((w) => KS.widgetRestore(w.key));
+      if (KS._bell && !e.target.closest('#bellMenu')) KS.bellClose();
+      if (e.target.closest('[data-toggle-inspector]')) return KS.toggleInspector();
+      if (stub) return KS.toast(`${stub.dataset.stub} isn't part of this prototype`);
+      if (href) location.href = href.dataset.href;
+    });
+    const insp = document.getElementById('inspector');
+    if (insp) insp.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-toggle]');
+      if (t) { open[t.dataset.toggle] = !open[t.dataset.toggle]; return KS.renderInspector(); }
+      const a = e.target.closest('[data-action]');
+      if (!a || a.disabled) return;
+      if (a.dataset.action === 'close') return KS.toggleInspector();
+      KS._cfg.onAction(a.dataset.action);
+    });
+  };
+})();
