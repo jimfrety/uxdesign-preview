@@ -23,6 +23,19 @@
     .ks-page p { margin:0 0 10px; }
     .ks-snode { display:flex; align-items:baseline; gap:10px; margin:26px 0 12px; padding-bottom:5px; color:#1D2127; border-bottom:2px solid #D5D9E0; user-select:none; }
     .ks-snode:first-child { margin-top:0; }
+    .ks-snode { flex-wrap:wrap; }
+    .ks-snode.editing small { display:none; }
+    .ks-rn-acts { display:inline-flex; gap:4px; margin-left:8px; flex:none; align-self:center; }
+    .ks-rn-btn { width:28px; height:28px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; border:1px solid #BCC6CE; background:#fff; color:#3F5361; cursor:pointer; padding:0; }
+    .ks-rn-btn:hover { background:#F0F3F6; } .ks-rn-btn.pri { background:#3560C1; border-color:#3560C1; color:#fff; } .ks-rn-btn.pri:hover { background:#2B4FA3; }
+    #tree .ks-rn-acts { margin-left:4px; gap:2px; } #tree .ks-rn-btn { width:24px; height:24px; }
+    .ks-rn-cap { flex-basis:100%; order:9; margin-top:4px; font:400 12px/16px 'Noto Sans', sans-serif; letter-spacing:0; color:#5B6B78; user-select:text; } .ks-rn-cap.bad { color:#B3261E; }
+    .ks-sn-note { flex-basis:100%; order:9; display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin-top:8px; padding:6px 10px; border-radius:6px; font:400 13px/18px 'Noto Sans', sans-serif; letter-spacing:0; background:#FDEED3; color:#7A4800; user-select:text; }
+    .ks-sn-note.ok { background:#E4F7E4; color:#0E6027; } .ks-sn-note.hint { background:#E0F3FE; color:#002B73; }
+    .ks-sn-note b { font-weight:600; } .ks-sn-note .sp { flex:1; }
+    .ks-sn-note button { padding:2px 10px; border-radius:4px; font-weight:600; font-size:13px; border:1px solid currentColor; background:transparent; color:inherit; cursor:pointer; }
+    .ks-sn-note button.pri { background:#3560C1; border-color:#3560C1; color:#fff; } .ks-sn-note button:hover { filter:brightness(.95); }
+    .ks-sec > .ks-sn-note { margin:0 0 8px; order:0; }
     .ks-snode[data-level="1"] { font-size:23px; line-height:30px; font-weight:700; border-bottom-color:#3560C1; }
     .ks-snode[data-level="2"] { font-size:18px; line-height:26px; font-weight:600; margin-top:18px; }
     .ks-snode .n { font-variant-numeric:tabular-nums; color:#3560C1; }
@@ -139,6 +152,7 @@
   <script src="shared/editor-word.js"></script>
   <script src="shared/editor-extras.js"></script>
   <script src="shared/editor-dynamic.js"></script>
+  <script src="shared/editor-workflow.js"></script>
   <script>
   (function () {
     'use strict';
@@ -170,6 +184,59 @@
       { id: 'priv', name: 'Privacy statement (short)', used: 22, ver: '3.0', html: '<p>We collect and use your personal information to administer your investment. Read our full privacy policy before you invest.</p>' },
       { id: 'fees', name: 'Fees and costs summary', used: 11, ver: '2.1', html: '<p>The fees and costs you pay reduce your return. Fees are deducted from the fund before the unit price is set.</p>' },
     ];
+    /* A real content library holds hundreds of blocks, so the picker is built for search */
+    [
+      ['Product disclosure statement: how to read this document', 'Read this document with the product disclosure statement before you decide to invest.', 14, '2.0'],
+      ['Target market determination notice', 'This product has a target market determination. It describes who the product is designed for.', 17, '1.2'],
+      ['General advice warning', 'This information is general advice only. It does not take into account your objectives, financial situation or needs.', 31, '5.1'],
+      ['Tax disclaimer', 'We do not provide tax advice. Speak to a tax adviser about how an investment affects your tax position.', 12, '1.3'],
+      ['Cooling-off period', 'You have 14 days to change your mind after your investment is confirmed.', 8, '2.2'],
+      ['Complaints process', 'If you have a complaint, contact us first. If we cannot resolve it, you can refer it to the external dispute resolution scheme.', 19, '3.4'],
+      ['Contact us: investor services', 'Call 0800 555 010 between 8.30 am and 5.30 pm on business days, or write to investor.services@myorg.example.', 27, '4.0'],
+      ['Contact us: adviser support', 'Advisers can call 0800 555 020 or email adviser.support@myorg.example.', 9, '1.1'],
+      ['Distribution frequency statement', 'Distributions are calculated and paid quarterly. You can reinvest your distribution or have it paid to your bank account.', 13, '2.0'],
+      ['Unit pricing policy', 'Unit prices are calculated each business day after markets close. Prices are published on our website.', 10, '1.6'],
+      ['Risk warning: market volatility', 'The value of your investment can rise and fall. Markets can be volatile, particularly over the short term.', 15, '2.3'],
+      ['Risk warning: currency movements', 'Investments in overseas assets are exposed to currency movements, which can increase or reduce your returns.', 7, '1.0'],
+      ['Risk warning: liquidity', 'In some circumstances we may delay or suspend withdrawals if we cannot sell assets at a fair price.', 6, '1.2'],
+      ['Environmental, social and governance approach', 'We consider environmental, social and governance factors when we select investments. This does not limit the investments we may hold.', 11, '3.1'],
+      ['Responsible investment exclusions', 'We exclude companies that earn more than 10% of their revenue from controversial weapons or tobacco.', 5, '1.4'],
+      ['Fees: management fee explained', 'The management fee covers investment management, administration and custody. It is deducted from the fund before the unit price is set.', 18, '2.5'],
+      ['Fees: performance fee explained', 'A performance fee may apply if the fund outperforms its benchmark after fees.', 4, '1.1'],
+      ['Fees: buy-sell spread explained', 'The buy-sell spread is an allowance for transaction costs. It is built into the unit price and is not paid to us.', 16, '2.0'],
+      ['Fees: example of annual fees and costs', 'This table gives an example of how the fees and costs for this product can affect your investment over a one-year period.', 12, '4.2'],
+      ['Withdrawal terms', 'You can withdraw all or part of your investment at any time. Withdrawals are usually paid within five business days.', 14, '1.8'],
+      ['Minimum investment amounts', 'The minimum initial investment is $5,000. The minimum additional investment is $500.', 20, '2.7'],
+      ['Regular savings plan', 'You can add to your investment each month by direct debit from $100.', 6, '1.0'],
+      ['Foreign tax residency statement', 'We are required to collect information about your tax residency to meet our reporting obligations.', 9, '1.5'],
+      ['Anti-money laundering notice', 'We must verify your identity before we can accept your application. This is required by law.', 21, '3.3'],
+      ['Privacy statement (full)', 'This statement explains how we collect, hold, use and disclose personal information, and how you can access or correct it.', 24, '5.0'],
+      ['Electronic communications consent', 'You agree to receive statements and notices electronically. You can change this preference at any time.', 8, '1.2'],
+      ['Updated information notice', 'Information in this document may change. You can find updates on our website or ask us for a free paper copy.', 22, '2.1'],
+      ['Investment objective: balanced', 'The fund aims to provide a return above inflation over rolling five-year periods, with a moderate level of risk.', 3, '1.0'],
+      ['Investment objective: conservative', 'The fund aims to preserve capital and deliver steady income, with a low level of risk.', 3, '1.0'],
+      ['Investment objective: growth', 'The fund aims to grow capital over the long term, with a higher level of risk.', 3, '1.0'],
+      ['Suggested minimum investment timeframe', 'We suggest you invest for at least five years. The fund may not suit you if you plan to withdraw sooner.', 11, '1.3'],
+      ['Benchmark description', 'The benchmark is a composite of market indices weighted to match the fund’s target asset allocation.', 7, '2.0'],
+      ['Past performance table notes', 'Returns are after fees and before tax. Returns for periods longer than one year are annualised.', 13, '1.9'],
+      ['Asset allocation ranges', 'The fund’s actual allocation can vary from the target within the ranges shown in the table.', 9, '1.2'],
+      ['Derivatives use statement', 'We may use derivatives to manage risk and to gain exposure to markets. We do not use them to gear the fund.', 5, '1.0'],
+      ['Borrowing statement', 'The fund does not borrow, except for short periods to meet withdrawals.', 4, '1.1'],
+      ['Related party transactions', 'We may invest in funds managed by related companies. We do this on arm’s length terms.', 6, '1.3'],
+      ['Unit holder meeting rights', 'Unit holders may call a meeting and vote on certain changes to the fund, as set out in the constitution.', 2, '1.0'],
+      ['Termination of the fund', 'We may wind up the fund if we believe it is in the best interests of unit holders. We will give you notice.', 3, '1.1'],
+      ['Platform availability', 'This fund is available through selected investor directed portfolio services and master trusts.', 10, '2.4'],
+      ['Distribution partner disclosure', 'We may pay fees to distribution partners. These are paid by us and are not an additional cost to you.', 8, '1.2'],
+      ['Cyber security notice', 'We take steps to protect your information. Contact us straight away if you think your account has been accessed without permission.', 5, '1.0'],
+      ['Member booklet: how to apply', 'To invest, complete the online application or the paper form and send it with your identification documents.', 9, '2.0'],
+      ['Member booklet: how to switch options', 'You can switch between investment options online or by sending us a switch form. A buy-sell spread may apply.', 7, '1.4'],
+      ['Annual report: auditor statement', 'The auditor’s report for the year ended 30 June 2026 contained an unmodified opinion.', 2, '1.0'],
+      ['Annual report: directors’ statement', 'The directors state that, in their opinion, the financial statements give a true and fair view.', 2, '1.0'],
+      ['Website: terms of use', 'By using this website you accept these terms. We may change them at any time without notice.', 12, '3.2'],
+      ['Website: cookie notice', 'This site uses cookies to remember your preferences and measure how the site is used.', 12, '1.7'],
+      ['Newsletter: footer and unsubscribe', 'You are receiving this email because you invest with us. You can unsubscribe at any time.', 6, '1.5'],
+      ['Onboarding: welcome message', 'Welcome. This pack explains how your investment works and what happens next.', 4, '1.2'],
+    ].forEach(([name, text, used, ver], i) => LIBRARY.push({ id: 'lib' + i, name, used, ver, html: `<p>${esc(text)}</p>` }));
     const DOCS = [
       ['MyOrg Monthly Fact Sheet: Balanced', 'Published', true], ['MyOrg Monthly Fact Sheet: Conservative Balanced', 'Published', true],
       [DOC.name, 'Draft', false, true], ['Balanced Fund: Short Form PDS', 'Published', true], ['Conservative Balanced: Short Form PDS', 'Published', false],
@@ -284,6 +351,7 @@
               <option value="authoring">Authoring (fields and conditions)</option>
               ${VARIANTS.map((v) => `<option value="${v.id}">Preview as ${esc(v.name)}</option>`).join('')}
             </select></label>
+          <a href="editor-dtp.html" class="text-label-md text-light-primary hover:underline" title="Open the DTP editor, which leaves out fields, conditions, data views, owners, workflow, forms and translations">DTP editor</a>
           <div role="group" aria-label="Page layout" class="flex rounded-sm border border-light-outline overflow-hidden">
             <button type="button" data-mode="web" aria-pressed="true" class="px-md py-xs text-label-md aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">Web</button>
             <button type="button" data-mode="doc" aria-pressed="false" class="px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">Document</button>
@@ -291,7 +359,6 @@
           <span id="saveState" class="text-body-sm text-light-on-surface-muted" role="status"></span>
         </div>
       </div>
-      <div id="structBar" class="hidden px-lg py-sm bg-light-warning-container text-light-on-warning-container text-body-sm items-center gap-md shrink-0"></div>
       <div id="banner" class="hidden px-lg py-sm bg-light-info-container text-light-on-info-container text-body-sm items-center gap-md shrink-0"></div>
       <div class="flex-1 flex min-h-0">
         <aside id="tree" aria-label="Document contents" class="w-72 bg-light-surface border-r border-light-outline-subtle flex flex-col shrink-0"></aside>
@@ -384,6 +451,7 @@
       renderPanel: () => renderPanel(), renderRail: () => renderRail(), refresh: (o) => refresh(o),
       touch: (sec) => { S.dirty.add(sec.dataset.sec); renderTree(); renderRail(); updateSave(); },
       head: (...a) => head(...a), kv: (...a) => kv(...a), saveItem: (id) => saveItem(id), discardItem: (id) => discardItem(id),
+      setPanel: (p) => setPanel(p),
     });
     /* Data fields, conditions and data views (350+ fields, 200+ data views with charts) live in shared/editor-dynamic.js */
     const DYN = KSEditorDynamic.create({
@@ -393,6 +461,13 @@
       renderPanel: () => renderPanel(), refresh: (o) => refresh(o), paintChips: () => paintChips(),
       touch: (sec) => { S.dirty.add(sec.dataset.sec); renderTree(); renderRail(); updateSave(); },
       head: (...a) => head(...a), kv: (...a) => kv(...a),
+    });
+    /* Workflow and tasks for the selected content live in shared/editor-workflow.js */
+    const WF = KSEditorWorkflow.create({
+      page, S, $, ME, DOC, secEl, ownersOf: (id) => ownersOf(id), head: (...a) => head(...a),
+      renderPanel: () => renderPanel(), renderRail: () => renderRail(),
+      goItem: (id) => { const el = secEl(id); if (!el) return; setSel({ kind: 'section', id, secId: id }); refresh(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); flashEl(el); },
+      goDocument: () => selectDocument(),
     });
     const DYN_SEED = () => { bodyOf(secEl('perf')).insertAdjacentHTML('beforeend', KSEditorDynamic.sampleDvb()); };
 
@@ -511,7 +586,7 @@
           return `<li role="treeitem" aria-expanded="${open}" aria-level="${depth + 1}"><div data-nav-i="${T(n.el)}" class="group flex items-center gap-0.5 rounded-sm pr-sm mt-xs" style="${pad}">${chev(key, open, n.kids.length)}
             <button type="button" data-nav-go="${nav.targets.length - 1}" class="flex-1 min-w-0 text-left flex items-baseline gap-xs py-xs rounded-sm hover:bg-light-surface-subtle"><span class="tabular-nums text-label-md text-light-primary">${n.num}</span><span class="truncate ${n.level === 1 ? 'text-title-sm' : 'text-label-lg'}">${esc(n.title)}</span></button>
             <button type="button" data-node-rename="${nav.targets.length - 1}" title="Rename ${esc(n.title)}" aria-label="Rename section ${esc(n.title)}" class="w-6 h-6 shrink-0 rounded-sm flex items-center justify-center text-light-on-surface-variant opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-light-surface-subtle">${icon('edit', 14)}</button>
-            <span class="text-label-sm text-light-on-surface-muted tabular-nums" title="${countItems(n)} content items">${countItems(n)}</span></div>${open ? `<ul role="group">${draw(n.kids, depth + 1)}</ul>` : ''}</li>`;
+            <span class="text-label-sm text-light-on-surface-muted tabular-nums" title="${countItems(n)} content items">${countItems(n)}</span></div>${treeNote(n.el, depth)}${open ? `<ul role="group">${draw(n.kids, depth + 1)}</ul>` : ''}</li>`;
         }
         if (n.type === 'item') {
           const i = n.info, key = 'i:' + i.id, open = !nav.collapsed.has(key), on = S.sel.secId === i.id || (S.sel.kind === 'section' && S.sel.id === i.id);
@@ -524,7 +599,7 @@
               ${myRoleNames(i.id).length ? `<span class="text-light-primary" title="You are ${esc(myRoleNames(i.id).join(', '))}">${icon('person', 14)}</span>` : ''}
               ${i.lockState === 'you' ? `<span class="text-light-warning" title="Locked to you">${icon('lock', 14)}</span>` : i.lockState ? `<span class="text-[#3F5361]" title="Locked by ${esc(i.lockState)}">${icon('lock', 14)}</span>` : ''}
               ${S.dirty.has(i.id) ? '<span class="w-2 h-2 rounded-full bg-light-warning" title="Unsaved changes"></span>' : ''}
-            </button></div></li>`;
+            </button></div>${treeNote(n.el, depth)}</li>`;
         }
         return '';
       }).join('');
@@ -556,11 +631,11 @@
     let navRaf = 0; $('canvas').addEventListener('scroll', () => { if (navRaf) return; navRaf = requestAnimationFrame(() => { navRaf = 0; trackNav(); }); }, { passive: true });
 
     /* ---------- Right panel ---------- */
-    const TABS = [['tasks', 'task_alt', 'My tasks'], ['props', 'tune', 'Properties'], ['owners', 'manage_accounts', 'Owners'], ['changes', 'rate_review', 'Changes'], ['comments', 'chat_bubble_outline', 'Comments'], ['versions', 'history', 'Versions'], ['dynamic', 'data_object', 'Dynamic content'], ['translations', 'translate', 'Translations'], ['forms', 'dynamic_form', 'Forms'], ['impact', 'hub', 'Impact'], ['publish', 'publish', 'Publish']];
+    const TABS = [['tasks', 'task_alt', 'My tasks'], ['workflow', 'account_tree', 'Workflow'], ['props', 'tune', 'Properties'], ['owners', 'manage_accounts', 'Owners'], ['changes', 'rate_review', 'Changes'], ['comments', 'chat_bubble_outline', 'Comments'], ['versions', 'history', 'Versions'], ['dynamic', 'data_object', 'Dynamic content'], ['translations', 'translate', 'Translations'], ['forms', 'dynamic_form', 'Forms'], ['impact', 'hub', 'Impact'], ['publish', 'publish', 'Publish']];
     const changeEls = () => [...page.querySelectorAll('ins, del')];
     const openComments = () => S.comments.filter((c) => c.open);
     function renderRail() {
-      const badge = { changes: changeEls().length, comments: openComments().length, tasks: KS.myWork.count() + KS.verifications.count() };
+      const badge = { changes: changeEls().length, comments: openComments().length, tasks: KS.myWork.count() + KS.verifications.count(), workflow: WF.count() };
       $('rail').innerHTML = TABS.map(([id, ic, l]) => {
         const on = S.panel === id;
         return `<button type="button" data-tab="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="relative w-8 h-8 rounded-sm flex items-center justify-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 20)}
@@ -595,6 +670,7 @@
       const p = S.panel;
       if (p === 'tasks') return '<div id="tasksHost" class="flex flex-col gap-md"><div id="tkAttn"></div><div id="tkVerifs"></div></div>';
       if (p === 'props') return propsBody();
+      if (p === 'workflow') return WF.panelBody();
       if (p === 'dynamic') return DYN.panelBody();
       if (p === 'translations') return EXT.translationsBody();
       if (p === 'forms') return EXT.formsBody();
@@ -879,7 +955,7 @@
       const secChanged = S.sel.secId !== sel.secId;
       if (sel.kind === 'document') S.ownDoc = true; else if (S.sel.kind === 'document') S.ownDoc = false;
       S.sel = sel;
-      if (!same) { renderTree(); if (S.panel === 'props' || S.panel === 'owners' || S.panel === 'versions' || (S.panel === 'impact' && secChanged)) renderPanel(); }
+      if (!same) { renderTree(); if (S.panel === 'props' || S.panel === 'owners' || S.panel === 'versions' || S.panel === 'workflow' || (S.panel === 'impact' && secChanged)) renderPanel(); }
     }
     document.addEventListener('selectionchange', () => {
       const sel = window.getSelection();
@@ -1076,14 +1152,41 @@
 
     function reuseDialog() {
       const after = S.lastRange ? elOf(S.lastRange.commonAncestorContainer).closest('.ks-sec') : null;
-      KS.dialog({
+      let pick = LIBRARY[0].id, q = '', sort = 'name';
+      const plain = (b) => b.html.replace(/<[^>]+>/g, '');
+      const matches = () => {
+        const toks = q.toLowerCase().split(/\s+/).filter(Boolean);
+        const hit = LIBRARY.filter((b) => { const hay = (b.name + ' ' + plain(b)).toLowerCase(); return toks.every((t) => hay.includes(t)); });
+        const rank = (b) => (toks.length && b.name.toLowerCase().includes(q.toLowerCase().trim()) ? 0 : toks.every((t) => b.name.toLowerCase().includes(t)) ? 1 : 2);
+        return hit.sort((a, b) => (toks.length ? rank(a) - rank(b) : 0) || (sort === 'used' ? b.used - a.used : a.name.localeCompare(b.name)));
+      };
+      const mark = (s) => {
+        const toks = q.toLowerCase().split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length);
+        if (!toks.length) return esc(s);
+        const re = new RegExp('(' + toks.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig');
+        return s.split(re).map((part, i) => (i % 2 ? `<mark class="bg-[#FFE9A8] rounded-sm px-0.5">${esc(part)}</mark>` : esc(part))).join('');
+      };
+      const rows = () => {
+        const hit = matches();
+        if (!hit.length) return `<li class="px-md py-lg text-center text-body-md text-light-on-surface-muted">No reusable content matches “${esc(q)}”. Try fewer or different words.</li>`;
+        return hit.map((b) => `<li><label class="flex items-start gap-sm rounded-md border p-sm cursor-pointer hover:bg-light-surface-subtle ${b.id === pick ? 'border-light-primary bg-light-primary-container' : 'border-light-outline-subtle'}">
+            <input type="radio" name="lib" value="${b.id}" ${b.id === pick ? 'checked' : ''} class="mt-1 text-light-primary focus:ring-0"><span class="min-w-0"><span class="block text-body-md font-semibold">${mark(b.name)}</span>
+            <span class="block text-body-sm text-light-on-surface-muted">v${b.ver} · used in ${b.used} ${b.used === 1 ? 'document' : 'documents'}</span><span class="block text-body-sm mt-xs line-clamp-2">${mark(plain(b))}</span></span></label></li>`).join('');
+      };
+      const box = KS.dialog({
         title: 'Insert reusable content', confirm: 'Insert', size: 'max-w-lg',
         body: `<p class="text-body-sm text-light-on-surface-variant mb-md">Reusable content stays linked. If someone edits it, the change reaches every document that uses it.</p>
-          <fieldset><legend class="sr-only">Reusable content</legend><div class="flex flex-col gap-sm">${LIBRARY.map((b, i) => `<label class="flex items-start gap-sm rounded-md border border-light-outline-subtle p-sm cursor-pointer hover:bg-light-surface-subtle">
-            <input type="radio" name="lib" value="${b.id}" ${i === 0 ? 'checked' : ''} class="mt-1 text-light-primary focus:ring-0"><span><span class="block text-body-md font-semibold">${esc(b.name)}</span>
-            <span class="block text-body-sm text-light-on-surface-muted">v${b.ver} · used in ${b.used} documents</span><span class="block text-body-sm mt-xs">${b.html.replace(/<[^>]+>/g, '')}</span></span></label>`).join('')}</div></fieldset>`,
+          <div class="flex items-center gap-sm mb-xs">
+            <div class="relative flex-1"><span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${KS.icon('search', 18)}</span>
+              <input id="luQ" type="search" autocomplete="off" placeholder="Search by name or wording" aria-label="Search reusable content" class="w-full pl-9 rounded-sm border border-light-outline text-body-md focus:border-light-primary focus:ring-0"></div>
+            <label class="sr-only" for="luSort">Sort by</label>
+            <select id="luSort" class="rounded-sm border border-light-outline text-body-md focus:border-light-primary focus:ring-0"><option value="name">Name</option><option value="used">Most used</option></select>
+          </div>
+          <p id="luCount" class="text-body-sm text-light-on-surface-muted mb-sm" aria-live="polite"></p>
+          <fieldset><legend class="sr-only">Reusable content</legend><ul id="luList" class="flex flex-col gap-sm max-h-[50vh] overflow-y-auto pr-xs"></ul></fieldset>`,
         onConfirm: (b) => {
-          const lib = LIBRARY.find((x) => x.id === b.querySelector('input[name="lib"]:checked').value);
+          const lib = LIBRARY.find((x) => x.id === pick);
+          if (!lib) { KS.toast('Choose the reusable content to insert.'); return false; }
           const id = 'sh' + Date.now(); const tmp = document.createElement('div');
           ensureStructure();
           tmp.innerHTML = sectionHtml({ id, title: lib.name, kind: 'shared', name: lib.name, cid: String(2749000 + Math.floor(Math.random() * 999)), ver: lib.ver, by: 'Priya Nair', when: '2 Oct 2026', used: lib.used + 1, html: lib.html });
@@ -1091,6 +1194,31 @@
           S.structure.ids.push(id); setSel({ kind: 'section', id, secId: id }); refresh(); flashEl(node);
         },
       });
+      const list = box.querySelector('#luList'), qEl = box.querySelector('#luQ');
+      const paint = (keepScroll) => {
+        const top = list.scrollTop, hit = matches();
+        if (hit.length && !hit.some((b) => b.id === pick)) pick = hit[0].id;
+        list.innerHTML = rows();
+        list.scrollTop = keepScroll ? top : 0;
+        box.querySelector('#luCount').textContent = q.trim()
+          ? `${hit.length} of ${LIBRARY.length} match “${q.trim()}”`
+          : `${LIBRARY.length} reusable content blocks`;
+      };
+      qEl.addEventListener('input', () => { q = qEl.value; paint(); });
+      box.querySelector('#luSort').addEventListener('change', (e) => { sort = e.target.value; paint(); });
+      list.addEventListener('change', (e) => { if (e.target.name === 'lib') { pick = e.target.value; paint(true); } });
+      qEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && qEl.value) { e.stopPropagation(); qEl.value = ''; q = ''; paint(); return; }
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        const ids = matches().map((b) => b.id); if (!ids.length) return;
+        const at = ids.indexOf(pick), next = Math.max(0, Math.min(ids.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
+        pick = ids[next]; paint(true);
+        const on = list.querySelector('input:checked'); if (on) on.closest('li').scrollIntoView({ block: 'nearest' });
+      });
+      pick = matches()[0].id;
+      paint();
+      qEl.focus();
     }
 
     /* ---------- Comments ---------- */
@@ -1212,48 +1340,96 @@
     const saveCurrent = () => { const sec = (S.lastRange && elOf(S.lastRange.commonAncestorContainer).closest('.ks-sec.editing')) || editingSecs()[0]; if (sec) saveItem(sec.dataset.sec); };
 
     /* Changing the structure (adding or removing content items) locks the document's structure file */
-    function ensureStructure() { if (!S.structure) { S.structure = { ids: [], renames: [], since: NOW() }; KS.toast('The document structure is locked to you while you change sections or add content items.'); } }
-    /* Section and sub-section titles belong to the document structure, so renaming one locks the structure and creates a new structure version. */
-    function commitRename(sn, raw) {
-      const val = (raw || '').replace(/\s+/g, ' ').trim();
-      if (!val || val === sn.dataset.title) return;
+    function ensureStructure() { if (!S.structure) S.structure = { ids: [], renames: [], since: NOW() }; }
+    /* Section and sub-section titles belong to the document structure, so a rename locks the structure and creates a new structure version.
+       To keep it to one step, the title field has its own Save and Cancel and Save does it all: lock, new version, release the lock. */
+    function commitRename(sn, val) {
       ensureStructure();
-      const st = S.structure; let r = st.renames.find((x) => x.el === sn);
-      if (!r) { r = { el: sn, from: sn.dataset.title, to: val }; st.renames.push(r); }
-      r.to = val; if (r.to === r.from) st.renames.splice(st.renames.indexOf(r), 1);
-      sn.dataset.title = val; sn.querySelector('.t').textContent = val; refresh();
+      const st = S.structure; st.renames.push({ el: sn, from: sn.dataset.title, to: val });
+      sn.dataset.title = val; sn.querySelector('.t').textContent = val; saveStructure();
     }
     function startRename(sn, host) {
-      if (!sn || !host || S.view !== 'authoring' || document.querySelector('.ks-rn')) return;
+      if (!sn || !host || S.view !== 'authoring') return;
+      const open = document.querySelector('.ks-rn'); if (open) return open.focus();
+      const inTree = !!host.closest('#tree'), row = inTree ? host.closest('[data-nav-i]') : sn;
       const input = document.createElement('input'); input.className = 'ks-rn'; input.value = sn.dataset.title; input.setAttribute('aria-label', 'Section title'); input.maxLength = 120;
-      host.replaceWith(input); input.focus(); input.select();
+      const btns = document.createElement('span'); btns.className = 'ks-rn-acts';
+      btns.innerHTML = `<button type="button" class="ks-rn-btn pri" data-rn="save" title="Save (Enter)" aria-label="Save title">${icon('check', 16)}</button><button type="button" class="ks-rn-btn" data-rn="cancel" title="Cancel (Esc)" aria-label="Cancel rename">${icon('close', 16)}</button>`;
+      const cap = document.createElement('div'); cap.className = 'ks-rn-cap'; cap.setAttribute('role', 'status');
+      const say = (t, bad) => { cap.textContent = t; cap.classList.toggle('bad', !!bad); };
+      say('Enter to save, Esc to cancel. Saving creates a new structure version.');
+      host.replaceWith(input); input.after(btns); sn.classList.add('editing');
+      if (inTree) { cap.style.marginLeft = (parseInt(row.style.paddingLeft, 10) || 4) + 20 + 'px'; row.insertAdjacentElement('afterend', cap); } else sn.appendChild(cap);
+      input.focus(); input.select();
       let done = false;
-      const finish = (save) => { if (done) return; done = true; if (input.isConnected) input.replaceWith(host); if (save) commitRename(sn, input.value); };
-      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } else if (e.key === 'Escape') { e.preventDefault(); finish(false); } e.stopPropagation(); });
-      input.addEventListener('blur', () => finish(true));
+      const close = () => { done = true; sn.classList.remove('editing'); cap.remove(); btns.remove(); if (input.isConnected) input.replaceWith(host); };
+      const save = () => {
+        const val = input.value.replace(/\s+/g, ' ').trim();
+        if (!val) { say('A title is required.', true); return input.focus(); }
+        close(); if (val !== sn.dataset.title) commitRename(sn, val);
+      };
+      const cancel = () => { if (!done) close(); };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.preventDefault(); cancel(); } e.stopPropagation(); });
+      input.addEventListener('input', () => say('Enter to save, Esc to cancel. Saving creates a new structure version.'));
+      input.addEventListener('blur', () => { if (!done && input.value.trim() === sn.dataset.title) cancel(); });
+      btns.addEventListener('mousedown', (e) => e.preventDefault());
+      btns.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-rn]'); if (b) b.dataset.rn === 'save' ? save() : cancel(); });
     }
     page.addEventListener('click', (e) => { const b = e.target.closest('[data-rename-node]'); if (b) { const sn = b.closest('.ks-snode'); startRename(sn, sn.querySelector('.t')); } });
     page.addEventListener('dblclick', (e) => { const t = e.target.closest('.ks-snode .t'); if (t) startRename(t.closest('.ks-snode'), t); });
+    /* The save and discard options, and the message about the lock, sit where the change was made: under the section heading in the
+       document and under its row in the contents, or on the added content item. */
+    S.structDone = [];
+    const otherChanges = () => (S.structure ? S.structure.ids.length + S.structure.renames.length - 1 : 0);
+    const alsoSaves = () => { const n = otherChanges(); return n > 0 ? ` Saving also includes ${n} other structure ${n === 1 ? 'change' : 'changes'}.` : ''; };
+    const snButtons = (kind, key) => `<span class="sp"></span><button type="button" data-sn="discard" data-kind="${kind}" data-key="${esc(String(key))}">Discard</button><button type="button" class="pri" data-sn="save">Save</button>`;
+    function structNoteHtml(kind, key) {
+      return `<div class="ks-sn-note" role="status">${icon('lock', 16)}<span><b>Added to the document structure.</b> It is locked to you until you save or discard.${alsoSaves()}</span>${snButtons(kind, key)}</div>`;
+    }
+    const doneNoteHtml = (text) => `<div class="ks-sn-note ok" role="status">${icon('check_circle', 16)}<span>${esc(text)}</span></div>`;
     function renderStructBar() {
-      const el = $('structBar'), st = S.structure; el.classList.toggle('hidden', !st); el.classList.toggle('flex', !!st);
-      if (!st) { el.innerHTML = ''; return; }
-      el.innerHTML = `${icon('lock', 18)}<span><b>You are changing the document structure</b> · locked to you since ${esc(st.since)} · ${[st.ids.length ? `${st.ids.length} ${st.ids.length === 1 ? 'content item' : 'content items'} added` : '', st.renames.length ? `${st.renames.length} ${st.renames.length === 1 ? 'section' : 'sections'} renamed` : ''].filter(Boolean).join(', ') || 'no changes yet'}. The content inside each item is not changed.</span><span class="flex-1"></span>
-        <button type="button" data-act="discard-structure" class="px-md py-xs rounded-sm border border-current font-semibold">Discard</button><button type="button" data-act="save-structure" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary font-semibold">Save structure&hellip;</button>`;
+      page.querySelectorAll('.ks-sn-note:not(.hint)').forEach((n) => n.remove());
+      const st = S.structure;
+      if (st) {
+        st.ids.forEach((id) => { const sec = secEl(id); if (sec) sec.insertAdjacentHTML('afterbegin', structNoteHtml('add', id)); });
+      }
+      S.structDone = S.structDone.filter((d) => d.el.isConnected);
+      S.structDone.forEach((d) => d.el.insertAdjacentHTML(d.el.classList.contains('ks-snode') ? 'beforeend' : 'afterbegin', doneNoteHtml(d.text)));
+    }
+    /* The same message in the contents, under the row that changed */
+    function treeNote(el, depth) {
+      const st = S.structure, pad = `margin-left:${4 + depth * 14 + 20}px`, btn = (kind, key) => `<span class="flex gap-xs mt-0.5"><button type="button" data-sn="discard" data-kind="${kind}" data-key="${esc(String(key))}" class="px-sm py-0 rounded-sm border border-current font-semibold">Discard</button><button type="button" data-sn="save" class="px-sm py-0 rounded-sm bg-light-primary text-light-on-primary font-semibold">Save</button></span>`;
+      const wrap = (inner) => `<div class="mt-0.5 mb-xs mr-xs rounded-sm bg-light-warning-container text-light-on-warning-container px-sm py-xs text-label-sm" style="${pad}" role="status">${inner}</div>`;
+      const added = st ? st.ids.find((id) => secEl(id) === el) : null;
+      if (added) return wrap(`<span class="inline-flex items-start gap-xs">${icon('lock', 14, 'mt-0.5')}<span><b>Added, not saved.</b> Locked to you.</span></span>${btn('add', added)}`);
+      const d = S.structDone.find((x) => x.el === el);
+      return d ? `<div class="mt-0.5 mb-xs mr-xs rounded-sm bg-light-success-container text-light-on-success-container px-sm py-xs text-label-sm" style="${pad}" role="status">${esc(d.text)}</div>` : '';
+    }
+    const noteDone = (el, text) => { S.structDone = S.structDone.filter((x) => x.el !== el); const d = { el, text }; S.structDone.push(d); setTimeout(() => { S.structDone = S.structDone.filter((x) => x !== d); renderStructBar(); if (!document.querySelector('.ks-rn')) renderTree(); }, 5000); };
+    const releaseIfEmpty = () => { const st = S.structure; if (st && !st.ids.length && !st.renames.length) S.structure = null; };
+    function discardAdded(id) {
+      const st = S.structure; if (!st || !st.ids.includes(id)) return; const el = secEl(id), next = (el && (el.previousElementSibling || el.nextElementSibling)) || null;
+      const title = el ? el.dataset.title : 'The item'; if (el) el.remove(); st.ids = st.ids.filter((x) => x !== id);
+      const was = !st.ids.length && !st.renames.length; releaseIfEmpty();
+      if (S.sel.secId === id || S.sel.id === id) setSel({ kind: 'document' });
+      if (next && next.classList) noteDone(next, `${title} removed. ${was ? 'The structure is unlocked.' : ''}`.trim()); refresh();
     }
     function discardStructure() { (S.structure ? S.structure.ids : []).forEach((id) => { const e = secEl(id); if (e) e.remove(); }); (S.structure ? S.structure.renames : []).forEach((r) => { r.el.dataset.title = r.from; r.el.querySelector('.t').textContent = r.from; }); S.structure = null; refresh(); KS.toast('Structure changes discarded. The structure is unlocked.'); }
     function saveStructure() {
-      const st = S.structure; if (!st) return; const next = bump(S.versions[0].v);
-      if (!st.ids.length && !st.renames.length) { S.structure = null; refresh(); return KS.toast('No structure changes. The structure is unlocked.'); }
-      const names = st.ids.map((id) => secEl(id).dataset.title), what = [names.length ? `Added ${names.join(', ')}` : '', ...st.renames.map((r) => `Renamed ‘${r.from}’ to ‘${r.to}’`)].filter(Boolean);
-      KS.dialog({
-        title: 'Save document structure', confirm: `Save structure v${next}`,
-        body: `<ul class="text-body-md mb-md list-disc pl-lg">${what.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>
-          <div class="rounded-md border border-light-outline-subtle bg-light-surface-subtle p-md mb-md text-body-sm"><p class="text-label-md text-light-on-surface-variant mb-xs">Recorded in the audit trail</p>
-            <dl class="grid grid-cols-[auto_1fr] gap-x-md gap-y-xs"><dt class="text-light-on-surface-variant">Structure</dt><dd>v${esc(S.versions[0].v)} &rarr; <b>v${next}</b></dd><dt class="text-light-on-surface-variant">Changed by</dt><dd>${ME}</dd><dt class="text-light-on-surface-variant">When</dt><dd>3 Dec 2026, ${NOW()}</dd></dl></div>
-        `,
-        onConfirm: () => { S.versions.unshift({ v: next, by: ME, when: '3 Dec 2026, ' + NOW(), what: what.join('. ') }); S.structure = null; refresh(); KS.toast(`Structure saved as v${next}. Recorded as ${ME}. The lock is released.`); },
-      });
+      const st = S.structure; if (!st) return;
+      const els = [...st.renames.map((r) => r.el), ...st.ids.map((id) => secEl(id)).filter(Boolean)];
+      if (!els.length) { S.structure = null; return refresh(); }
+      const next = bump(S.versions[0].v), names = st.ids.map((id) => secEl(id).dataset.title);
+      const what = [names.length ? `Added ${names.join(', ')}` : '', ...st.renames.map((r) => `Renamed \u2018${r.from}\u2019 to \u2018${r.to}\u2019`)].filter(Boolean);
+      S.versions.unshift({ v: next, by: ME, when: '3 Dec 2026, ' + NOW(), what: what.join('. ') }); S.structure = null;
+      els.forEach((el) => noteDone(el, `Saved. New structure version v${next}, recorded as ${ME}.`)); refresh();
     }
+    function structAction(b) {
+      const a = b.dataset.sn;
+      if (a === 'save') return saveStructure();
+      return discardAdded(b.dataset.key);
+    }
+    page.addEventListener('click', (e) => { const b = e.target.closest('[data-sn]'); if (b) { e.stopPropagation(); structAction(b); } });
 
     /* ---------- Change actions ---------- */
     /* Accepting keeps an insertion and drops a deletion. Rejecting does the opposite. */
@@ -1271,6 +1447,7 @@
     $('docTitle').addEventListener('click', selectDocument);
     $('docTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectDocument(); } });
     $('tree').addEventListener('click', (e) => {
+      const sn = e.target.closest('[data-sn]'); if (sn) return structAction(sn);
       if (e.target.closest('[data-doc-go]')) return selectDocument();
       const rn = e.target.closest('[data-node-rename]'); if (rn) { const el = S.nav.targets[+rn.dataset.nodeRename], hostBtn = rn.closest('[data-nav-i]').querySelector('[data-nav-go]'); return startRename(el, hostBtn); }
       const f = e.target.closest('[data-filter]'); if (f) { S.filter = f.dataset.filter; return renderTree(); }

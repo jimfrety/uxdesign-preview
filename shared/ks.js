@@ -455,7 +455,7 @@
     document.body.className = 'bg-light-surface text-light-on-surface font-body antialiased';
     const nav = [['dashboard', 'Dashboard'], ['folder_open', 'Browse & find'], ['verified_user', 'Verifications'], ['library_books', 'Clause banks'],
       ['task_alt', 'My tasks'], ['work_outline', 'Portfolio management'], ['edit_document', 'Editor'], ['publish', 'Publishing'], ['group', 'Users & teams'], ['tune', 'Settings']];
-    const hrefs = { Dashboard: 'dashboard.html', 'Portfolio management': 'process-control.html', Editor: 'editor.html' };
+    const hrefs = { Dashboard: 'dashboard.html', 'Portfolio management': 'process-control.html', Editor: opts.editorHref || 'editor.html' };
     const activeNav = ['Editor', 'Dashboard'].includes(active) ? active : 'Portfolio management';
     const navHtml = nav.map(([ic, t]) => {
       if (hrefs[t]) {

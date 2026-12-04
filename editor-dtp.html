@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Editor (DTP) · Objective Keystone (prototype)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }
+    .ks-flash { box-shadow: 0 0 0 3px #E0F3FE, 0 0 0 4px #3560C1; transition: box-shadow .2s; }
+
+    /* ---- The page: Word-like typography ---- */
+    .ks-page { background:#fff; margin:0 auto; font-size:15px; line-height:1.6; color:#32373F; }
+    .ks-page.web { max-width:800px; border:1px solid #E0E0E0; border-radius:8px; padding:32px 44px 48px; }
+    .ks-page.doc { width:794px; min-height:1123px; padding:72px 76px; box-shadow:0 1px 4px rgba(0,0,0,.25);
+      background-image:repeating-linear-gradient(to bottom, transparent 0, transparent 1122px, #C6C6C6 1122px, #C6C6C6 1124px); }
+    .ks-page h1 { font-size:26px; line-height:32px; font-weight:600; margin:0 0 12px; }
+    .ks-page h2 { font-size:21px; line-height:28px; font-weight:600; margin:0 0 10px; }
+    .ks-page h3 { font-size:17px; line-height:24px; font-weight:600; margin:0 0 8px; }
+    .ks-page p { margin:0 0 10px; }
+    .ks-snode { display:flex; align-items:baseline; gap:10px; margin:26px 0 12px; padding-bottom:5px; color:#1D2127; border-bottom:2px solid #D5D9E0; user-select:none; }
+    .ks-snode:first-child { margin-top:0; }
+    .ks-snode { flex-wrap:wrap; }
+    .ks-snode.editing small { display:none; }
+    .ks-rn-acts { display:inline-flex; gap:4px; margin-left:8px; flex:none; align-self:center; }
+    .ks-rn-btn { width:28px; height:28px; border-radius:6px; display:inline-flex; align-items:center; justify-content:center; border:1px solid #BCC6CE; background:#fff; color:#3F5361; cursor:pointer; padding:0; }
+    .ks-rn-btn:hover { background:#F0F3F6; } .ks-rn-btn.pri { background:#3560C1; border-color:#3560C1; color:#fff; } .ks-rn-btn.pri:hover { background:#2B4FA3; }
+    #tree .ks-rn-acts { margin-left:4px; gap:2px; } #tree .ks-rn-btn { width:24px; height:24px; }
+    .ks-rn-cap { flex-basis:100%; order:9; margin-top:4px; font:400 12px/16px 'Noto Sans', sans-serif; letter-spacing:0; color:#5B6B78; user-select:text; } .ks-rn-cap.bad { color:#B3261E; }
+    .ks-sn-note { flex-basis:100%; order:9; display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin-top:8px; padding:6px 10px; border-radius:6px; font:400 13px/18px 'Noto Sans', sans-serif; letter-spacing:0; background:#FDEED3; color:#7A4800; user-select:text; }
+    .ks-sn-note.ok { background:#E4F7E4; color:#0E6027; } .ks-sn-note.hint { background:#E0F3FE; color:#002B73; }
+    .ks-sn-note b { font-weight:600; } .ks-sn-note .sp { flex:1; }
+    .ks-sn-note button { padding:2px 10px; border-radius:4px; font-weight:600; font-size:13px; border:1px solid currentColor; background:transparent; color:inherit; cursor:pointer; }
+    .ks-sn-note button.pri { background:#3560C1; border-color:#3560C1; color:#fff; } .ks-sn-note button:hover { filter:brightness(.95); }
+    .ks-sec > .ks-sn-note { margin:0 0 8px; order:0; }
+    .ks-snode[data-level="1"] { font-size:23px; line-height:30px; font-weight:700; border-bottom-color:#3560C1; }
+    .ks-snode[data-level="2"] { font-size:18px; line-height:26px; font-weight:600; margin-top:18px; }
+    .ks-snode .n { font-variant-numeric:tabular-nums; color:#3560C1; }
+    .ks-snode small { margin-left:auto; font-size:12px; font-weight:400; color:#6B7280; }
+    .ks-page.spot:has(.ks-sec.editing) .ks-snode { opacity:.3; }
+    .ks-snode, .ks-sec, .ks-body h1, .ks-body h2, .ks-body h3, .ks-body h4 { scroll-margin-top:12px; }
+    .ks-nav-active { background:#EEF3FC; box-shadow:inset 3px 0 0 #3560C1; }
+    .ks-page ul { list-style:disc; padding-left:26px; margin:0 0 10px; }
+    .ks-page ol { list-style:decimal; padding-left:26px; margin:0 0 10px; }
+    .ks-page table { border-collapse:collapse; width:100%; margin:8px 0 14px; }
+    .ks-page td, .ks-page th { border:1px solid #D1D1D1; padding:6px 10px; vertical-align:top; min-width:60px; }
+    .ks-page th { background:#F5F5F5; text-align:left; font-weight:600; }
+    .ks-body:focus { outline:none; }
+    .ks-sec { position:relative; margin-bottom:14px; border-radius:6px; }
+    .ks-sec.sel::before { content:''; position:absolute; left:-14px; top:2px; bottom:2px; width:3px; border-radius:2px; background:#3560C1; }
+    .ks-page.doc .ks-sec.sel::before { left:-26px; }
+
+    /* ---- Keystone objects ---- */
+    .ks-strip { display:flex; align-items:flex-start; gap:6px 12px; flex-wrap:wrap; background:#E0F3FE; color:#002B73; font-size:12px; line-height:18px; padding:6px 10px; border:1px solid #A9D3F2; border-bottom:0; border-radius:6px 6px 0 0; user-select:none; }
+    .ks-info { flex:1 1 220px; min-width:0; display:flex; align-items:flex-start; gap:8px; padding-top:2px; overflow-wrap:anywhere; }
+    .ks-info > :first-child { flex:none; }
+    .ks-act { flex:none; margin-left:auto; display:flex; align-items:center; gap:8px; white-space:nowrap; }
+    .ks-strip button { font-weight:600; font-size:12px; padding:2px 10px; border-radius:4px; border:1px solid currentColor; }
+    .ks-strip button.primary { background:#3560C1; color:#fff; border-color:#3560C1; }
+    .ks-sec > .ks-body { border:1px solid #E0E0E0; border-radius:0 0 6px 6px; padding:14px 16px 4px; }
+    .ks-sec > .ks-strip { background:#F5F5F5; color:#525965; border-color:#E0E0E0; }
+    .ks-sec.shared > .ks-strip { background:#E0F3FE; color:#002B73; border-color:#A9D3F2; }
+    .ks-sec.shared > .ks-body { border-color:#A9D3F2; }
+    .ks-sec.lockedother > .ks-strip { background:#E3EAF0; color:#3F5361; border-color:#B9C7D3; }
+    .ks-sec.lockedother > .ks-body { border-color:#B9C7D3; background:#FAFBFC; }
+    .ks-sec.editing > .ks-strip { background:#FDEED3; color:#7A4800; border-color:#F3AD2E; }
+    .ks-sec.editing > .ks-body { border-color:#F3AD2E; box-shadow:0 0 0 3px #FDEED3; }
+    .ks-sec.proposed > .ks-strip { background:#F0E4FD; color:#5B1E96; border-color:#C9A5EE; }
+
+    /* ---- Clean by default: the page reads like a document. Details appear when you click an item. ---- */
+    .ks-page .ks-sec { margin-bottom:0; }
+    .ks-page .ks-sec > .ks-body { border:1px solid transparent; border-radius:8px; padding:22px 16px 2px; transition:border-color .15s, background-color .15s; }
+    .ks-page .ks-sec:not(.editing):hover > .ks-body { border-color:#E3E6EB; }
+    .ks-page .ks-sec.shared:not(.editing) > .ks-body { border-left:3px solid #A9D3F2; border-radius:3px 8px 8px 3px; }
+    .ks-page .ks-sec.sel:not(.editing) > .ks-body { border-color:#B9C9E8; background:#FCFDFF; }
+    .ks-page .ks-sec.lockedother.sel > .ks-body { border-color:#B9C7D3; background:#FAFBFC; }
+    .ks-page .ks-sec.editing > .ks-body { border-radius:0 0 8px 8px; }
+    /* The details bar: hidden until the item is selected, then a small tab on the item's top edge */
+    .ks-page .ks-sec:not(.editing):not(.sel) > .ks-strip { display:none; }
+    .ks-page .ks-sec.sel:not(.editing) > .ks-strip { position:absolute; z-index:3; top:-14px; left:12px; max-width:calc(100% - 24px); flex-wrap:nowrap; white-space:nowrap; border:1px solid; border-radius:999px; padding:2px 4px 2px 10px; box-shadow:0 2px 8px rgba(20,30,50,.14); animation:ksIn .15s ease-out; }
+    .ks-page .ks-sec.sel:not(.editing) > .ks-strip .ks-info > span:last-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+    .ks-page .ks-sec.sel:not(.editing) > .ks-strip { align-items:center; }
+    .ks-page .ks-sec.sel:not(.editing) > .ks-strip .ks-info { padding-top:0; align-items:center; }
+    .ks-page .ks-sec.sel:not(.editing) > .ks-strip button { white-space:nowrap; }
+    @keyframes ksIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+    /* Status you must not miss stays visible, but as a small marker */
+    .ks-page .ks-sec.lockedother:not(.sel)::after { content:'Locked by ' attr(data-lock); position:absolute; top:-9px; right:12px; z-index:2; font-size:11px; line-height:16px; padding:0 8px; border-radius:999px; background:#E3EAF0; color:#3F5361; border:1px solid #B9C7D3; }
+    .ks-page .ks-sec.proposed:not(.lockedother):not(.sel):not(.editing)::after { content:'Proposed change pending'; position:absolute; top:-9px; right:12px; z-index:2; font-size:11px; line-height:16px; padding:0 8px; border-radius:999px; background:#F0E4FD; color:#5B1E96; border:1px solid #C9A5EE; }
+    .ks-snode small { opacity:0; transition:opacity .15s; display:inline-flex; align-items:center; gap:10px; } .ks-snode:hover small, .ks-snode:focus-within small { opacity:1; }
+    .ks-snode small button { display:inline-flex; align-items:center; gap:3px; color:#3560C1; font-weight:600; padding:0 6px; border-radius:4px; } .ks-snode small button:hover { background:#E0F3FE; }
+    .ks-rn { font:inherit; color:inherit; flex:1; min-width:0; border:1px solid #3560C1; border-radius:4px; padding:0 6px; background:#fff; outline:0; box-shadow:0 0 0 3px rgba(53,96,193,.2); user-select:text; }
+    #tree .ks-rn { font-size:13px; line-height:20px; font-weight:500; padding:1px 6px; }
+    /* Tools stay out of the way until an item is being edited */
+    #ribbon.idle #ribbonTabs, #ribbon.idle #ribbonHome, #ribbon.idle #ribbonPane { display:none !important; }
+    ins { color:#0E6027; background:#E4F7E4; text-decoration:underline; text-underline-offset:2px; }
+    del { color:#750E13; background:#F7E4E6; text-decoration:line-through; }
+    mark.ks-cmt { background:#FDEED3; border-bottom:2px solid #F3AD2E; }
+
+    /* ---- Spotlight: the item being edited stands out, everything else steps back ---- */
+    #canvas { transition: background-color .25s; }
+    #canvas.spot { background:#C5CCD6; }
+    .ks-page { transition: background-color .25s; }
+    .ks-page.spot { background:#E9EDF2; }
+    .ks-page.spot .ks-sec { transition: opacity .25s, filter .25s, box-shadow .25s; }
+    .ks-page.spot .ks-sec:not(.editing) { opacity:.3; filter:grayscale(.6); }
+    .ks-page.spot .ks-sec:not(.editing):hover { opacity:.75; }
+    .ks-page.spot .ks-sec.editing { z-index:2; background:#fff; border-radius:8px; box-shadow:0 0 0 4px rgba(243,173,46,.45), 0 14px 36px rgba(20,30,50,.28); }
+    .ks-page.spot .ks-sec.editing > .ks-body { box-shadow:none; }
+    #ribbon button:disabled, #ribbon select:disabled { opacity:.38; cursor:not-allowed; }
+    #tree button:focus-visible, #ribbon button:focus-visible, #rail button:focus-visible, #panel button:focus-visible, .ks-strip button:focus-visible { outline:2px solid #3560C1; outline-offset:1px; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="shared/ks.js"></script>
+  <script src="shared/editor-objects.js"></script>
+  <script src="shared/editor-word.js"></script>
+  <script src="shared/editor-extras.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    const { esc, chip, icon, avatar } = KS;
+    const $ = (id) => document.getElementById(id);
+    const ME = 'Jennifer Park';
+
+    /* ---------- Sample data (shaped like the live fact sheet document) ---------- */
+    const DOC = { name: 'MyOrg Monthly Fact Sheet Foundation Document', path: '\\Root\\00. CAB Demo\\', version: '0.11', id: '2749165' };
+    const LIBRARY = [
+      { id: 'warn', name: 'Regulated warning: past performance', used: 9, ver: '1.4', html: '<p>Past performance is not a reliable indicator of future performance.</p>' },
+      { id: 'priv', name: 'Privacy statement (short)', used: 22, ver: '3.0', html: '<p>We collect and use your personal information to administer your investment. Read our full privacy policy before you invest.</p>' },
+      { id: 'fees', name: 'Fees and costs summary', used: 11, ver: '2.1', html: '<p>The fees and costs you pay reduce your return. Fees are deducted from the fund before the unit price is set.</p>' },
+    ];
+    /* A real content library holds hundreds of blocks, so the picker is built for search */
+    [
+      ['Product disclosure statement: how to read this document', 'Read this document with the product disclosure statement before you decide to invest.', 14, '2.0'],
+      ['Target market determination notice', 'This product has a target market determination. It describes who the product is designed for.', 17, '1.2'],
+      ['General advice warning', 'This information is general advice only. It does not take into account your objectives, financial situation or needs.', 31, '5.1'],
+      ['Tax disclaimer', 'We do not provide tax advice. Speak to a tax adviser about how an investment affects your tax position.', 12, '1.3'],
+      ['Cooling-off period', 'You have 14 days to change your mind after your investment is confirmed.', 8, '2.2'],
+      ['Complaints process', 'If you have a complaint, contact us first. If we cannot resolve it, you can refer it to the external dispute resolution scheme.', 19, '3.4'],
+      ['Contact us: investor services', 'Call 0800 555 010 between 8.30 am and 5.30 pm on business days, or write to investor.services@myorg.example.', 27, '4.0'],
+      ['Contact us: adviser support', 'Advisers can call 0800 555 020 or email adviser.support@myorg.example.', 9, '1.1'],
+      ['Distribution frequency statement', 'Distributions are calculated and paid quarterly. You can reinvest your distribution or have it paid to your bank account.', 13, '2.0'],
+      ['Unit pricing policy', 'Unit prices are calculated each business day after markets close. Prices are published on our website.', 10, '1.6'],
+      ['Risk warning: market volatility', 'The value of your investment can rise and fall. Markets can be volatile, particularly over the short term.', 15, '2.3'],
+      ['Risk warning: currency movements', 'Investments in overseas assets are exposed to currency movements, which can increase or reduce your returns.', 7, '1.0'],
+      ['Risk warning: liquidity', 'In some circumstances we may delay or suspend withdrawals if we cannot sell assets at a fair price.', 6, '1.2'],
+      ['Environmental, social and governance approach', 'We consider environmental, social and governance factors when we select investments. This does not limit the investments we may hold.', 11, '3.1'],
+      ['Responsible investment exclusions', 'We exclude companies that earn more than 10% of their revenue from controversial weapons or tobacco.', 5, '1.4'],
+      ['Fees: management fee explained', 'The management fee covers investment management, administration and custody. It is deducted from the fund before the unit price is set.', 18, '2.5'],
+      ['Fees: performance fee explained', 'A performance fee may apply if the fund outperforms its benchmark after fees.', 4, '1.1'],
+      ['Fees: buy-sell spread explained', 'The buy-sell spread is an allowance for transaction costs. It is built into the unit price and is not paid to us.', 16, '2.0'],
+      ['Fees: example of annual fees and costs', 'This table gives an example of how the fees and costs for this product can affect your investment over a one-year period.', 12, '4.2'],
+      ['Withdrawal terms', 'You can withdraw all or part of your investment at any time. Withdrawals are usually paid within five business days.', 14, '1.8'],
+      ['Minimum investment amounts', 'The minimum initial investment is $5,000. The minimum additional investment is $500.', 20, '2.7'],
+      ['Regular savings plan', 'You can add to your investment each month by direct debit from $100.', 6, '1.0'],
+      ['Foreign tax residency statement', 'We are required to collect information about your tax residency to meet our reporting obligations.', 9, '1.5'],
+      ['Anti-money laundering notice', 'We must verify your identity before we can accept your application. This is required by law.', 21, '3.3'],
+      ['Privacy statement (full)', 'This statement explains how we collect, hold, use and disclose personal information, and how you can access or correct it.', 24, '5.0'],
+      ['Electronic communications consent', 'You agree to receive statements and notices electronically. You can change this preference at any time.', 8, '1.2'],
+      ['Updated information notice', 'Information in this document may change. You can find updates on our website or ask us for a free paper copy.', 22, '2.1'],
+      ['Investment objective: balanced', 'The fund aims to provide a return above inflation over rolling five-year periods, with a moderate level of risk.', 3, '1.0'],
+      ['Investment objective: conservative', 'The fund aims to preserve capital and deliver steady income, with a low level of risk.', 3, '1.0'],
+      ['Investment objective: growth', 'The fund aims to grow capital over the long term, with a higher level of risk.', 3, '1.0'],
+      ['Suggested minimum investment timeframe', 'We suggest you invest for at least five years. The fund may not suit you if you plan to withdraw sooner.', 11, '1.3'],
+      ['Benchmark description', 'The benchmark is a composite of market indices weighted to match the fund’s target asset allocation.', 7, '2.0'],
+      ['Past performance table notes', 'Returns are after fees and before tax. Returns for periods longer than one year are annualised.', 13, '1.9'],
+      ['Asset allocation ranges', 'The fund’s actual allocation can vary from the target within the ranges shown in the table.', 9, '1.2'],
+      ['Derivatives use statement', 'We may use derivatives to manage risk and to gain exposure to markets. We do not use them to gear the fund.', 5, '1.0'],
+      ['Borrowing statement', 'The fund does not borrow, except for short periods to meet withdrawals.', 4, '1.1'],
+      ['Related party transactions', 'We may invest in funds managed by related companies. We do this on arm’s length terms.', 6, '1.3'],
+      ['Unit holder meeting rights', 'Unit holders may call a meeting and vote on certain changes to the fund, as set out in the constitution.', 2, '1.0'],
+      ['Termination of the fund', 'We may wind up the fund if we believe it is in the best interests of unit holders. We will give you notice.', 3, '1.1'],
+      ['Platform availability', 'This fund is available through selected investor directed portfolio services and master trusts.', 10, '2.4'],
+      ['Distribution partner disclosure', 'We may pay fees to distribution partners. These are paid by us and are not an additional cost to you.', 8, '1.2'],
+      ['Cyber security notice', 'We take steps to protect your information. Contact us straight away if you think your account has been accessed without permission.', 5, '1.0'],
+      ['Member booklet: how to apply', 'To invest, complete the online application or the paper form and send it with your identification documents.', 9, '2.0'],
+      ['Member booklet: how to switch options', 'You can switch between investment options online or by sending us a switch form. A buy-sell spread may apply.', 7, '1.4'],
+      ['Annual report: auditor statement', 'The auditor’s report for the year ended 30 June 2026 contained an unmodified opinion.', 2, '1.0'],
+      ['Annual report: directors’ statement', 'The directors state that, in their opinion, the financial statements give a true and fair view.', 2, '1.0'],
+      ['Website: terms of use', 'By using this website you accept these terms. We may change them at any time without notice.', 12, '3.2'],
+      ['Website: cookie notice', 'This site uses cookies to remember your preferences and measure how the site is used.', 12, '1.7'],
+      ['Newsletter: footer and unsubscribe', 'You are receiving this email because you invest with us. You can unsubscribe at any time.', 6, '1.5'],
+      ['Onboarding: welcome message', 'Welcome. This pack explains how your investment works and what happens next.', 4, '1.2'],
+    ].forEach(([name, text, used, ver], i) => LIBRARY.push({ id: 'lib' + i, name, used, ver, html: `<p>${esc(text)}</p>` }));
+    const DOCS = [
+      ['MyOrg Monthly Fact Sheet: Balanced', 'Published', true], ['MyOrg Monthly Fact Sheet: Conservative Balanced', 'Published', true],
+      [DOC.name, 'Draft', false, true], ['Balanced Fund: Short Form PDS', 'Published', true], ['Conservative Balanced: Short Form PDS', 'Published', false],
+      ['Member Booklet 2026', 'Draft', false], ['Quarterly Investor Update Q4', 'Scheduled 12 Dec', false], ['Adviser Product Guide', 'Published', false],
+      ['Website: Investment options', 'Published', false], ['Onboarding Pack: NZ', 'Draft', false], ['Onboarding Pack: AU', 'Draft', false],
+      ['Annual Report 2026 (working)', 'Draft', false], ['Retirement Income Guide', 'Published', false], ['Investor Newsletter: January', 'Draft', false],
+    ].map(([name, state, verified, here]) => ({ name, state, verified, here: !!here }));
+    const docsFor = (n) => Array.from({ length: n }, (_, i) => DOCS[i] || { name: `Other document ${i + 1}`, state: 'Draft', verified: false, here: false });
+    const PROPOSALS = [
+      { by: 'Priya Nair', what: 'Change objective return from 6.55% to 6.25% pa', when: '1 Dec' },
+      { by: 'Sarah Chen', what: 'Reword the conservative approach paragraph', when: '28 Nov' },
+    ];
+
+    /* ---------- Page content ---------- */
+    const stripHtml = (s) => `<div class="ks-strip" contenteditable="false"></div>`;
+
+    const SECTIONS = [
+      { id: 'about', title: 'About Us', kind: 'plain', cid: '2749130', ver: '0.4', by: 'Priya Nair', when: '14 Nov 2026', html: `<h1>About Us</h1>
+        <h2>Who we are</h2>
+        <p>MyOrg has managed money for Australian and New Zealand investors since 2004. MyOrg Balanced Fund is one of our diversified options, designed for investors who want a steady return without needing to choose individual investments.</p>
+        <h2>What this fact sheet covers</h2>
+        <p>This fact sheet is updated every month. It shows how the fund is invested, what it costs and how it has performed.</p>` },
+      { id: 'overview', title: 'Fund Overview', kind: 'shared', name: 'Fund Overview', cid: '2749142', ver: '0.2', by: 'Jennifer Park', when: '17 Nov 2026', used: 14, html: `<h2>Fund Overview</h2><p>Aims to deliver a return of 6.55% pa above inflation, before fees, over 2 year periods by limiting the risk of negative returns over this timeframe. We take a conservative approach to meet our investment goal. This means the investment option may not always reach its target return, but in most cases we expect it to make a profit over its investment period.</p>` },
+      { id: 'structure', title: 'How the fund is invested', kind: 'plain', cid: '2749171', ver: '0.3', by: 'Michael Torres', when: '10 Nov 2026', html: `<h2>How the fund is invested</h2>
+        <p>The fund spreads your money across five asset classes. The chart shows the target mix, which we review every quarter.</p>${KSEditorObjects.figureHtml(KSEditorObjects.LIBRARY[0], { alt: 'Donut chart of the target asset mix: Australian shares 30%, International shares 25%, Property 10%, Bonds 25% and Cash 10%', caption: 'Target asset mix', numbering: 'auto', numtype: 'figure', align: 'block-center' })}
+        <h3>Growth assets</h3><p>Shares and property aim to grow your money over the long term. They can fall in value in the short term.</p>
+        <h3>Defensive assets</h3><p>Bonds and cash aim to steady returns when markets fall.</p>` },
+      { id: 'facts', title: 'Key Facts', kind: 'plain', cid: '2749151', ver: '0.6', by: 'Sarah Chen', when: '18 Nov 2026', lock: 'Sarah Chen', since: '1:52 pm', html: `<h2>Key Facts</h2>
+        <table><tbody>
+          <tr><th>Fund APIR</th><td>MOA0001AU</td></tr>
+          <tr><th>Inception date</th><td>14 March 2012</td></tr>
+          <tr><th>Fund size</th><td>$412.6m</td></tr>
+          <tr><th>Management fee</th><td>0.85% pa</td></tr>
+          <tr><th>Buy/sell spread</th><td>0.10% / 0.10%</td></tr>
+          <tr><th>Establishment fee</th><td>Nil</td></tr>
+          <tr><th>Distribution frequency</th><td>Quarterly</td></tr>
+        </tbody></table>` },
+      { id: 'alloc', title: 'Asset allocation', kind: 'plain', cid: '2749172', ver: '0.2', by: 'Michael Torres', when: '11 Nov 2026', html: `<h2>Asset allocation</h2>
+        <p>Ranges show how far the mix can move before we rebalance it.</p>
+        <table style="width:100%" class="blue wob" data-ts="wob blue" data-numbering="auto" data-caption="Target allocation and ranges"><tbody>
+          <tr><th>Asset class</th><th>Target</th><th>Range</th><th>Current</th></tr>
+          <tr><td>Australian shares</td><td>30%</td><td>20&ndash;40%</td><td>31.2%</td></tr>
+          <tr><td>International shares</td><td>25%</td><td>15&ndash;35%</td><td>24.1%</td></tr>
+          <tr><td>Property and infrastructure</td><td>10%</td><td>5&ndash;15%</td><td>9.6%</td></tr>
+          <tr><td>Bonds</td><td>25%</td><td>15&ndash;35%</td><td>26.4%</td></tr>
+          <tr><td>Cash</td><td>10%</td><td>0&ndash;20%</td><td>8.7%</td></tr>
+        </tbody></table>` },
+      { id: 'feetbl', title: 'Fee schedule (linked table)', kind: 'plain', cid: '2749173', ver: '0.1', by: 'Sarah Chen', when: '9 Nov 2026', html: `<h2>Fees at a glance</h2>
+        <table style="width:100%" contenteditable="false" data-linked="Fee schedule 2026.xlsx" data-numbering="auto" data-caption="Fees by investment option"><tbody>
+          <tr><th>Fee</th><th>Balanced</th><th>Conservative Balanced</th></tr>
+          <tr><td>Management fee</td><td>0.85% pa</td><td>0.62% pa</td></tr>
+          <tr><td>Buy/sell spread</td><td>0.10% / 0.10%</td><td>0.08% / 0.08%</td></tr>
+          <tr><td>Establishment fee</td><td>Nil</td><td>Nil</td></tr>
+        </tbody></table>` },
+      { id: 'perf', title: 'Performance', kind: 'plain', cid: '2749156', ver: '0.3', by: 'Michael Torres', when: '12 Nov 2026', html: `<h2>Performance</h2>
+        <p>Returns are shown after fees and before tax, for periods to the end of last month. Past performance is not a reliable indicator of future performance.</p>
+        <h3>Returns to the end of last month</h3><p>The table below shows fund and benchmark returns.</p>
+        <table><tbody><tr><th></th><th>1 month</th><th>3 months</th><th>1 year</th><th>3 years pa</th></tr>
+          <tr><td>Fund</td><td>0.8%</td><td>2.1%</td><td>6.4%</td><td>5.2%</td></tr><tr><td>Benchmark</td><td>0.7%</td><td>1.9%</td><td>5.9%</td><td>4.8%</td></tr></tbody></table>` },
+      { id: 'comm', title: 'Fund Commentary', kind: 'plain', cid: '2749163', ver: '0.5', by: 'Sarah Chen', when: '18 Nov 2026', html: `<h2>Fund Commentary</h2>
+        <h3>Market review</h3>
+        <p>Markets were <del data-author="Sarah Chen" data-t="2 Dec">volatile</del><ins data-author="Sarah Chen" data-t="2 Dec">mixed</ins> over the month. <mark class="ks-cmt" data-cid="c1">Global shares rose on easing inflation data</mark>, while bond yields moved lower. The fund's defensive assets helped limit the impact of weaker local property returns.</p>
+        <h3>Outlook</h3>
+        <p>We continue to hold a balanced mix of growth and defensive assets <ins data-author="Priya Nair" data-t="1 Dec">and expect to review that mix at the next quarterly meeting</ins>.</p>` },
+    ];
+
+    /* ---------- State ---------- */
+    const S = {
+      mode: 'web', track: false, panel: 'props', filter: 'all', admin: true, spot: true,
+      sel: { kind: 'section', id: 'about' }, lastRange: null, dirty: new Set(), snaps: {}, hist: {}, structure: null, proposed: new Set(),
+      comments: [
+        { id: 'c1', by: 'Sarah Chen', when: '2 Dec', quote: 'Global shares rose on easing inflation data', text: 'Can we cite the source for this? Compliance will ask.', open: true, replies: 1 },
+        { id: 'c2', by: 'Priya Nair', when: '30 Nov', quote: 'Fund Overview', text: 'Objective return needs updating once the new target is signed off.', open: true, replies: 0, sec: 'overview' },
+      ],
+      versions: [
+        { v: '0.11', by: 'Jennifer Park', when: '19 Nov 2026', what: 'Updated document setting' },
+        { v: '0.10', by: 'Sarah Chen', when: '18 Nov 2026', what: 'Edited Fund Commentary' },
+        { v: '0.9', by: 'Jennifer Park', when: '17 Nov 2026', what: 'Added Performance returns table' },
+        { v: '0.8', by: 'Priya Nair', when: '14 Nov 2026', what: 'Edited Key Facts' },
+      ],
+    };
+
+    KS.mountShell('Editor', { bare: true, editorHref: 'editor-dtp.html' });
+
+    /* ---------- Layout ---------- */
+    const rb = (cmd, ic, label, extra = '') => `<button type="button" data-cmd="${cmd}" aria-label="${label}" title="${label}" ${extra} class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon(ic, 20)}</button>`;
+    const sep = '<span class="w-px h-5 bg-light-outline-subtle mx-xs" aria-hidden="true"></span>';
+    $('bareMain').innerHTML = `
+      <div class="px-lg py-sm border-b border-light-outline-subtle flex flex-wrap items-center justify-between gap-md shrink-0">
+        <div class="min-w-0">
+          <p class="text-body-sm text-light-on-surface-muted truncate font-mono">${esc(DOC.path)}</p>
+          <div class="flex items-center gap-sm min-w-0">
+            ${icon('edit_document', 20, 'text-light-primary')}
+            <h1 class="text-title-md truncate cursor-pointer hover:underline" id="docTitle" role="button" tabindex="0" title="Select the document">${esc(DOC.name)}</h1>
+            ${chip('Draft', 'warning')}${chip('DTP', 'info')}<span id="docVer" class="text-body-sm text-light-on-surface-muted tabular-nums" title="The document is a structure that lists its content items by ID. This is the version of that structure. Each content item has its own version.">v${DOC.version}</span>
+            <span id="lockSummary" class="inline-flex items-center gap-xs text-body-sm text-light-on-surface-variant"></span>
+          </div>
+        </div>
+        <div class="flex items-center gap-md">
+          <a href="editor.html" class="text-label-md text-light-primary hover:underline" title="Open the full editor with every feature">Full editor</a>
+          <div role="group" aria-label="Page layout" class="flex rounded-sm border border-light-outline overflow-hidden">
+            <button type="button" data-mode="web" aria-pressed="true" class="px-md py-xs text-label-md aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">Web</button>
+            <button type="button" data-mode="doc" aria-pressed="false" class="px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">Document</button>
+          </div>
+          <span id="saveState" class="text-body-sm text-light-on-surface-muted" role="status"></span>
+        </div>
+      </div>
+      <div class="flex-1 flex min-h-0">
+        <aside id="tree" aria-label="Document contents" class="w-72 bg-light-surface border-r border-light-outline-subtle flex flex-col shrink-0"></aside>
+        <div class="flex-1 min-w-0 flex flex-col min-h-0">
+          <div id="ribbon" role="toolbar" aria-label="Formatting" class="shrink-0 bg-light-surface border-b border-light-outline-subtle">
+            <div class="px-md py-xs flex items-center justify-between gap-md border-b border-light-outline-subtle">
+              <span id="ribbonCtx" class="inline-flex items-center gap-xs text-body-sm min-w-0"></span>
+              <div class="flex items-center gap-sm shrink-0"><button type="button" id="trackBtn" role="switch" aria-checked="false" class="inline-flex items-center gap-sm px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle shrink-0">
+                ${icon('rate_review', 18)}Track changes<span class="w-8 h-4 rounded-full bg-light-on-surface-disabled p-0.5 flex items-center transition-colors" data-knob><span class="w-3 h-3 rounded-full bg-light-surface transition-transform"></span></span></button>
+              <span id="ribbonRight" class="inline-flex items-center gap-xs shrink-0"></span></div>
+            </div>
+            <div id="ribbonTabs" role="tablist" aria-label="Ribbon tabs" class="px-md pt-xs flex items-end gap-xs border-b border-light-outline-subtle"></div>
+            <div id="ribbonHome" role="tabpanel" class="px-md py-xs flex flex-wrap items-center gap-xs">
+        ${rb('undo', 'undo', 'Undo (Ctrl+Z)')}${rb('redo', 'redo', 'Redo (Ctrl+Shift+Z)')}${sep}
+        <select id="styleSel" aria-label="Paragraph style" class="w-36 rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+          <option value="p">Normal</option><option value="h1">Heading 1</option><option value="h2">Heading 2</option><option value="h3">Heading 3</option></select>
+        ${sep}${rb('bold', 'format_bold', 'Bold (Ctrl+B)', 'aria-pressed="false"')}${rb('italic', 'format_italic', 'Italic (Ctrl+I)', 'aria-pressed="false"')}${rb('underline', 'format_underlined', 'Underline (Ctrl+U)', 'aria-pressed="false"')}${rb('removeFormat', 'format_clear', 'Clear formatting')}
+        ${sep}${rb('justifyLeft', 'format_align_left', 'Align left')}${rb('justifyCenter', 'format_align_center', 'Align centre')}${rb('justifyRight', 'format_align_right', 'Align right')}
+        ${sep}${rb('insertUnorderedList', 'format_list_bulleted', 'Bulleted list')}${rb('insertOrderedList', 'format_list_numbered', 'Numbered list')}${rb('outdent', 'format_indent_decrease', 'Decrease indent')}${rb('indent', 'format_indent_increase', 'Increase indent')}
+        ${sep}
+        <button type="button" id="insertBtn" aria-haspopup="true" aria-expanded="false" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-primary text-light-primary text-label-md hover:bg-light-primary-container">${icon('add_circle_outline', 18)}Insert${icon('expand_more', 16)}</button>
+        <button type="button" id="tblBtn" aria-haspopup="true" title="Insert a table" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed">${icon('table', 18)}Table${icon('expand_more', 16)}</button>
+        <button type="button" id="picBtn" title="Insert a picture from the content library" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed">${icon('image', 18)}Picture</button>
+        <button type="button" data-x-ins="link" title="Insert a link" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed">${icon('link', 18)}Link</button>
+        <button type="button" data-x-ins="symbol" title="Insert a symbol" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed">${icon('special_character', 18)}Symbol</button>
+        ${rb('comment', 'add_comment', 'Add comment on selected text')}
+            </div>
+            <div id="ribbonPane" role="tabpanel" class="hidden px-md py-xs flex-wrap gap-y-xs"></div>
+          </div>
+          <div id="canvas" class="flex-1 min-w-0 overflow-y-auto bg-light-surface-wave p-xl" tabindex="-1"><article id="page" class="ks-page web" aria-label="Document page"></article></div>
+          <div id="statusbar" class="shrink-0 px-md py-xs bg-light-surface border-t border-light-outline-subtle flex items-center justify-between gap-md">
+            <span id="reading" class="text-body-sm text-light-on-surface-variant tabular-nums" title="Flesch-Kincaid reading level of the selected text, or the current section">Reading level: <b>-</b></span>
+            <button type="button" id="spotBtn" role="switch" aria-checked="true" class="inline-flex items-center gap-sm px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle" title="Dim everything except the content item you are editing">
+              ${icon('highlight', 18)}Spotlight edited item<span class="w-8 h-4 rounded-full bg-light-primary p-0.5 flex items-center transition-colors" data-knob><span class="w-3 h-3 rounded-full bg-light-surface transition-transform" style="transform:translateX(16px)"></span></span></button>
+          </div>
+        </div>
+        <aside id="panel" aria-label="Context panel" class="w-80 bg-light-surface border-l border-light-outline-subtle flex flex-col shrink-0 min-h-0"></aside>
+        <aside id="rail" aria-label="Panel tabs" class="w-11 bg-light-surface border-l border-light-outline-subtle flex flex-col items-center py-sm gap-xs shrink-0"></aside>
+      </div>`;
+
+    const page = $('page');
+
+    /* ---------- Page rendering ---------- */
+    function sectionHtml(s) {
+      const shared = s.kind === 'shared';
+      return `<section class="ks-sec ${shared ? 'shared' : ''}" id="sec-${s.id}" data-sec="${s.id}" data-kind="${s.kind}" data-title="${esc(s.title)}"
+        data-cid="${s.cid}" data-ver="${s.ver}" data-by="${esc(s.by)}" data-when="${esc(s.when)}" data-lock="${esc(s.lock || '')}" data-since="${esc(s.since || '')}"
+        ${shared ? `data-name="${esc(s.name)}" data-used="${s.used}"` : ''}>
+        ${stripHtml()}<div class="ks-body" role="textbox" aria-multiline="true" aria-label="${esc(s.title)}" contenteditable="false" spellcheck="true">${s.html}</div></section>`;
+    }
+    /* The document structure: sections and sub-sections that group the content items, in order */
+    const LAYOUT = [
+      { node: 1, title: 'About the fund' }, 'about', 'overview', { node: 2, title: 'Key facts' }, 'facts',
+      { node: 1, title: 'Investments' }, 'structure', { node: 2, title: 'Asset allocation' }, 'alloc', { node: 2, title: 'Fees' }, 'feetbl',
+      { node: 1, title: 'Performance and commentary' }, 'perf', 'comm',
+    ];
+    const snodeHtml = (n) => `<div class="ks-snode" data-level="${n.node}" data-title="${esc(n.title)}" contenteditable="false" role="heading" aria-level="${n.node}"><span class="n"></span><span class="t">${esc(n.title)}</span><small><span>Document section</span><button type="button" data-rename-node title="Rename this section" aria-label="Rename section ${esc(n.title)}">${icon('edit', 13)} Rename</button></small></div>`;
+    page.innerHTML = LAYOUT.map((x) => (typeof x === 'string' ? sectionHtml(SECTIONS.find((s) => s.id === x)) : snodeHtml(x))).join('');
+    const NOW = () => new Date().toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase().replace(/\./g, '');
+    const bump = (v) => { const [a, b] = v.split('.'); return `${a}.${+b + 1}`; };
+    const secEl = (id) => page.querySelector(`[data-sec="${id}"]`);
+    const bodyOf = (sec) => sec && sec.querySelector('.ks-body');
+    const isEditing = (sec) => sec.classList.contains('editing');
+    const lockedByOther = (sec) => !!sec.dataset.lock && sec.dataset.lock !== ME;
+    const editingSecs = () => [...page.querySelectorAll('.ks-sec.editing')];
+    /* Table and image tools live in shared/editor-objects.js */
+    const OBJ = KSEditorObjects.create({
+      page, S, $, ME, isEditing, lockedByOther, head: (...a) => head(...a),
+      setSel: (x) => setSel(x), renderPanel: () => renderPanel(), refresh: (o) => refresh(o), insertBlockAfter: (h, f) => insertBlockAfter(h, f),
+      touch: (sec) => { S.dirty.add(sec.dataset.sec); renderTree(); renderRail(); updateSave(); },
+    });
+    const WORD = KSEditorObjects.createWord(OBJ.I);
+    OBJ.paintNums();
+    /* Boxes, links, table of contents, symbols, spreadsheets and "back to my item" live in shared/editor-extras.js (forms and translations are switched off in this edition) */
+    const EXT = KSEditorExtras.create({
+      page, S, $, ME, DOC, elOf: (n) => (n && n.nodeType === 1 ? n : n && n.parentElement),
+      isEditing, editingSecs, lockedByOther, secEl, bodyOf, flashEl: (e) => flashEl(e),
+      restore: () => restore(), canEdit: () => canEdit(), markDirty: () => markDirty(), setSel: (x) => setSel(x),
+      renderPanel: () => renderPanel(), renderRail: () => renderRail(), refresh: (o) => refresh(o),
+      touch: (sec) => { S.dirty.add(sec.dataset.sec); renderTree(); renderRail(); updateSave(); },
+      head: (...a) => head(...a), kv: (...a) => kv(...a), saveItem: (id) => saveItem(id), discardItem: (id) => discardItem(id),
+      setPanel: (p) => setPanel(p), off: ['forms', 'translations'],
+    });
+    /* Every content item is its own file with its own lock, version and author trail */
+    function paintStrip(sec) {
+      const strip = sec.querySelector('.ks-strip');
+      if (!strip) return;
+      const id = sec.dataset.sec, shared = sec.classList.contains('shared'), proposed = S.proposed.has(id);
+      const next = bump(sec.dataset.ver), label = esc(shared ? sec.dataset.name : sec.dataset.title);
+      const trail = `last changed by ${esc(sec.dataset.by)}, ${esc(sec.dataset.when)}`;
+      sec.classList.toggle('lockedother', lockedByOther(sec));
+      if (isEditing(sec)) {
+        strip.innerHTML = `<div class="ks-info">${icon('lock', 16)}<span><b>Editing ${label}</b> · locked to you since ${esc(sec.dataset.since)}${shared ? ` · applies in all ${sec.dataset.used} documents` : ''} · saving creates v${next}</span></div>
+          <div class="ks-act"><button type="button" data-act="discard" data-sec="${id}">Discard</button><button type="button" class="primary" data-act="save-item" data-sec="${id}">Save&hellip;</button></div>`;
+      } else if (lockedByOther(sec)) {
+        strip.innerHTML = `<div class="ks-info">${icon('lock', 16)}<span><b>Locked by ${esc(sec.dataset.lock)}</b> since ${esc(sec.dataset.since)} today · read-only until they save or discard</span></div>
+          <div class="ks-act">${S.admin ? `<button type="button" data-act="release" data-sec="${id}">${icon('lock_open', 14)} Release lock (admin)</button>` : ''}<button type="button" data-act="notify" data-sec="${id}">${icon('notifications_none', 14)} Notify me when free</button></div>`;
+      } else {
+        strip.innerHTML = `<div class="ks-info">${icon(shared ? 'link' : 'article', 16)}<span><b>${shared ? 'Shared · ' : ''}${label}</b> · v${esc(sec.dataset.ver)}${shared ? ` · used in <b>${sec.dataset.used} documents</b>` : ''} · ${trail}${proposed ? ' · <b>Proposed change pending</b>' : ''}</span></div>
+          <div class="ks-act">
+          <button type="button" data-act="edit-item" data-sec="${id}">${icon('edit', 14)} ${shared ? 'Edit shared content' : 'Edit'}</button></div>`;
+      }
+      sec.classList.toggle('proposed', proposed && !isEditing(sec));
+    }
+    const paintStrips = () => page.querySelectorAll('.ks-sec').forEach((x) => x.querySelector('.ks-strip') && paintStrip(x));
+    paintStrips();
+
+    /* Editing is only on in the item you hold the lock on */
+    function applyView() {
+      page.querySelectorAll('.ks-sec').forEach((sec) => { const b = bodyOf(sec); if (b) b.contentEditable = String(isEditing(sec)); });
+      updateRibbon();
+    }
+
+    /* ---------- Left panel: structure ---------- */
+    function secInfo(sec) {
+      const b = bodyOf(sec);
+      return {
+        id: sec.dataset.sec, title: sec.dataset.title, kind: sec.dataset.kind, lockState: isEditing(sec) ? 'you' : (sec.dataset.lock || ''),
+        changes: sec.querySelectorAll('ins, del').length,
+        comments: S.comments.filter((c) => c.open && (c.sec === sec.dataset.sec || (b && b.querySelector(`mark[data-cid="${c.id}"]`)))).length,
+      };
+    }
+    /* The document structure as a tree: sections and sub-sections, and the content items in them. Nothing finer than a content item. */
+    S.nav = { collapsed: new Set(), active: 0, targets: [], keys: [] };
+    function paintNodes() {
+      const c = [0, 0, 0];
+      page.querySelectorAll(':scope > .ks-snode').forEach((n) => {
+        const l = +n.dataset.level; c[l - 1]++; for (let i = l; i < 3; i++) c[i] = 0;
+        n.dataset.num = c.slice(0, l).join('.'); n.querySelector('.n').textContent = n.dataset.num;
+      });
+    }
+    function renderTree() {
+      paintNodes();
+      const f = S.filter, nav = S.nav, oldUl = $('tree').querySelector('ul.nav'), keep = oldUl ? oldUl.scrollTop : 0;
+      const ic = { plain: 'article', shared: 'link' };
+      const pass = (i) => f === 'all' || (f === 'changed' && (i.changes || S.dirty.has(i.id))) || (f === 'shared' && i.kind === 'shared');
+      /* 1. read the document into a tree */
+      const root = { kids: [] }, stack = [{ level: 0, node: root }]; let nItems = 0;
+      [...page.children].forEach((ch) => {
+        if (ch.classList.contains('ks-snode')) {
+          const l = +ch.dataset.level; while (stack.length > 1 && stack[stack.length - 1].level >= l) stack.pop();
+          const n = { type: 'node', el: ch, level: l, num: ch.dataset.num, title: ch.dataset.title, kids: [] };
+          stack[stack.length - 1].node.kids.push(n); stack.push({ level: l, node: n });
+        } else if (ch.classList.contains('ks-sec')) {
+          const info = secInfo(ch); if (!pass(info)) return;
+          nItems++; stack[stack.length - 1].node.kids.push({ type: 'item', el: ch, info, kids: [] });
+        }
+      });
+      const prune = (n) => { n.kids = n.kids.filter((k) => (k.type === 'node' ? (prune(k), k.kids.length > 0) : true)); };
+      prune(root);
+      /* 2. draw it */
+      nav.targets = []; nav.keys = [];
+      const T = (el) => nav.targets.push(el) - 1;
+      const chev = (key, open, has) => { if (has) nav.keys.push(key); return has ? `<button type="button" data-toggle="${key}" aria-expanded="${open}" aria-label="${open ? 'Collapse' : 'Expand'}" class="w-5 h-5 shrink-0 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(open ? 'expand_more' : 'chevron_right', 16)}</button>` : '<span class="w-5 shrink-0"></span>'; };
+      const countItems = (n) => n.kids.reduce((a, k) => a + (k.type === 'item' ? 1 : k.type === 'node' ? countItems(k) : 0), 0);
+      const draw = (kids, depth) => kids.map((n) => {
+        const pad = `padding-left:${4 + depth * 14}px`;
+        if (n.type === 'node') {
+          const key = 'n:' + n.num, open = !nav.collapsed.has(key);
+          return `<li role="treeitem" aria-expanded="${open}" aria-level="${depth + 1}"><div data-nav-i="${T(n.el)}" class="group flex items-center gap-0.5 rounded-sm pr-sm mt-xs" style="${pad}">${chev(key, open, n.kids.length)}
+            <button type="button" data-nav-go="${nav.targets.length - 1}" class="flex-1 min-w-0 text-left flex items-baseline gap-xs py-xs rounded-sm hover:bg-light-surface-subtle"><span class="tabular-nums text-label-md text-light-primary">${n.num}</span><span class="truncate ${n.level === 1 ? 'text-title-sm' : 'text-label-lg'}">${esc(n.title)}</span></button>
+            <button type="button" data-node-rename="${nav.targets.length - 1}" title="Rename ${esc(n.title)}" aria-label="Rename section ${esc(n.title)}" class="w-6 h-6 shrink-0 rounded-sm flex items-center justify-center text-light-on-surface-variant opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-light-surface-subtle">${icon('edit', 14)}</button>
+            <span class="text-label-sm text-light-on-surface-muted tabular-nums" title="${countItems(n)} content items">${countItems(n)}</span></div>${treeNote(n.el, depth)}${open ? `<ul role="group">${draw(n.kids, depth + 1)}</ul>` : ''}</li>`;
+        }
+        if (n.type === 'item') {
+          const i = n.info, key = 'i:' + i.id, open = !nav.collapsed.has(key), on = S.sel.secId === i.id || (S.sel.kind === 'section' && S.sel.id === i.id);
+          return `<li role="treeitem" aria-level="${depth + 1}"><div data-nav-i="${T(n.el)}" class="flex items-center gap-0.5 rounded-sm" style="${pad}">${chev(key, open, 0)}
+            <button type="button" data-goto="${i.id}" aria-current="${on}" class="flex-1 min-w-0 text-left pl-xs pr-sm py-xs rounded-sm flex items-center gap-sm ${on ? 'bg-light-primary-container text-light-on-primary-container' : 'hover:bg-light-surface-subtle'}">
+              ${icon(ic[i.kind], 16, i.kind === 'shared' ? 'text-light-primary' : 'text-light-on-surface-variant')}
+              <span class="flex-1 min-w-0 truncate text-body-md">${esc(i.title)}</span>
+              ${i.changes ? `<span class="inline-flex items-center gap-0.5 text-label-sm text-light-on-success-container" title="${i.changes} tracked ${i.changes === 1 ? 'change' : 'changes'}">${icon('rate_review', 14)}${i.changes}</span>` : ''}
+              ${i.comments ? `<span class="inline-flex items-center gap-0.5 text-label-sm text-light-on-warning-container" title="${i.comments} open ${i.comments === 1 ? 'comment' : 'comments'}">${icon('chat_bubble_outline', 14)}${i.comments}</span>` : ''}
+              ${i.lockState === 'you' ? `<span class="text-light-warning" title="Locked to you">${icon('lock', 14)}</span>` : i.lockState ? `<span class="text-[#3F5361]" title="Locked by ${esc(i.lockState)}">${icon('lock', 14)}</span>` : ''}
+              ${S.dirty.has(i.id) ? '<span class="w-2 h-2 rounded-full bg-light-warning" title="Unsaved changes"></span>' : ''}
+            </button></div>${treeNote(n.el, depth)}</li>`;
+        }
+        return '';
+      }).join('');
+      const filt = (k, l) => `<button type="button" data-filter="${k}" aria-pressed="${f === k}" class="px-sm py-xs rounded-full text-label-sm border ${f === k ? 'bg-light-primary-container text-light-primary border-light-primary' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>`;
+      const tb = (a, ic2, l) => `<button type="button" data-nav-all="${a}" title="${l}" aria-label="${l}" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(ic2, 18)}</button>`;
+      $('tree').innerHTML = `
+        <div class="px-md pt-md pb-sm"><div class="flex items-center justify-between"><h2 class="text-title-sm">Contents</h2><div class="flex">${tb('expand', 'unfold_more', 'Expand all')}${tb('collapse', 'unfold_less', 'Collapse all')}</div></div>
+          <div class="flex flex-wrap gap-xs mt-sm" role="group" aria-label="Filter content items">${filt('all', 'All')}${filt('changed', 'Changed')}${filt('shared', 'Shared')}</div></div>
+        <ul class="nav flex-1 overflow-y-auto px-xs pb-md" role="tree" aria-label="Document contents">
+          <li role="none"><button type="button" data-doc-go aria-current="${S.sel.kind === 'document'}" title="Select the document to see its properties and versions" class="w-full text-left px-sm py-xs rounded-sm flex items-center gap-sm text-body-sm ${S.sel.kind === 'document' ? 'bg-light-primary-container text-light-on-primary-container' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon('folder_open', 16)}<span class="truncate flex-1 min-w-0">${esc(DOC.name)}</span><span class="shrink-0 whitespace-nowrap text-label-sm tabular-nums">${nItems} items</span></button></li>
+          ${draw(root.kids, 0) || '<li class="px-md py-sm text-body-sm text-light-on-surface-muted">No content items match.</li>'}
+        </ul>`;
+      const ul = $('tree').querySelector('ul.nav'); ul.scrollTop = keep;
+      paintNavActive(false); if (!renderTree.raf) renderTree.raf = requestAnimationFrame(() => { renderTree.raf = 0; trackNav(); });
+    }
+    /* Which part of the document is at the top of the page right now */
+    function paintNavActive(scroll) {
+      const tree = $('tree'); tree.querySelectorAll('.ks-nav-active').forEach((e) => e.classList.remove('ks-nav-active'));
+      const r = tree.querySelector(`[data-nav-i="${S.nav.active}"]`); if (!r) return;
+      r.classList.add('ks-nav-active');
+      if (scroll) { const ul = tree.querySelector('ul.nav'), a = r.getBoundingClientRect(), u = ul.getBoundingClientRect(); if (a.top < u.top) ul.scrollTop -= u.top - a.top + 8; else if (a.bottom > u.bottom) ul.scrollTop += a.bottom - u.bottom + 8; }
+    }
+    function trackNav() {
+      const line = $('canvas').getBoundingClientRect().top + 90; let idx = 0;
+      S.nav.targets.forEach((el, i) => { if (el.isConnected && el.getBoundingClientRect().top <= line) idx = i; });
+      const cv = $('canvas'); if (cv.scrollTop > 0 && cv.scrollTop + cv.clientHeight >= cv.scrollHeight - 4) idx = S.nav.targets.length - 1;
+      if (idx !== S.nav.active) { S.nav.active = idx; paintNavActive(true); }
+    }
+    let navRaf = 0; $('canvas').addEventListener('scroll', () => { if (navRaf) return; navRaf = requestAnimationFrame(() => { navRaf = 0; trackNav(); }); }, { passive: true });
+
+    /* ---------- Right panel ---------- */
+    const TABS = [['props', 'tune', 'Properties'], ['changes', 'rate_review', 'Changes'], ['comments', 'chat_bubble_outline', 'Comments'], ['versions', 'history', 'Versions'], ['impact', 'hub', 'Impact'], ['publish', 'publish', 'Publish']];
+    const changeEls = () => [...page.querySelectorAll('ins, del')];
+    const openComments = () => S.comments.filter((c) => c.open);
+    function renderRail() {
+      const badge = { changes: changeEls().length, comments: openComments().length };
+      $('rail').innerHTML = TABS.map(([id, ic, l]) => {
+        const on = S.panel === id;
+        return `<button type="button" data-tab="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="relative w-8 h-8 rounded-sm flex items-center justify-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 20)}
+          ${badge[id] ? `<span class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>` : ''}</button>`;
+      }).join('');
+    }
+    const kv = (k, v) => `<div class="flex justify-between gap-md text-body-sm py-xs border-b border-light-outline-subtle"><dt class="text-light-on-surface-variant">${k}</dt><dd class="text-right min-w-0 break-words">${v}</dd></div>`;
+    const pbtn = (act, label, ic, kind = 'secondary', extra = '') => `<button type="button" data-act="${act}" ${extra} class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm text-label-md ${kind === 'primary' ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-hover' : 'border border-light-outline text-light-on-surface hover:bg-light-surface-subtle'}">${ic ? icon(ic, 16) : ''}${label}</button>`;
+    const head = (ic, title, sub) => `<div class="flex items-start gap-sm mb-md">${icon(ic, 22, 'text-light-primary mt-0.5')}<div class="min-w-0"><h3 class="text-title-sm break-words">${title}</h3>${sub ? `<p class="text-body-sm text-light-on-surface-variant">${sub}</p>` : ''}</div></div>`;
+
+    function impactStats(n) {
+      const list = docsFor(n);
+      return {
+        list, total: n,
+        verified: list.filter((d) => d.verified).length,
+        published: list.filter((d) => d.state === 'Published').length,
+        scheduled: list.filter((d) => d.state.startsWith('Scheduled')),
+      };
+    }
+    function docRow(d) {
+      const note = d.verified ? 'Verification resets' : d.state === 'Published' ? 'Needs republishing' : d.state.startsWith('Scheduled') ? `${d.state.replace('Scheduled', 'Goes out')} with the new text` : 'Picks up the change';
+      const kind = d.verified ? 'warning' : d.state === 'Published' ? 'info' : 'neutral';
+      return `<li class="py-sm flex items-start justify-between gap-md"><div class="min-w-0"><p class="text-body-md truncate">${esc(d.name)}${d.here ? ' <span class="text-light-on-surface-muted">(this document)</span>' : ''}</p><p class="text-body-sm text-light-on-surface-muted">${esc(d.state)}${d.verified ? ' · Verified' : ''}</p></div>${chip(note, kind)}</li>`;
+    }
+    function currentShared() {
+      const id = S.sel.secId || S.sel.id;
+      const s = id && secEl(id);
+      return s && s.classList.contains('shared') ? s : secEl('overview');
+    }
+
+    function panelBody() {
+      const p = S.panel;
+      if (p === 'props') return propsBody();
+      if (p === 'changes') {
+        const els = changeEls();
+        if (!els.length) return `${head('rate_review', 'Changes', 'Tracked changes in this document')}<p class="text-body-sm text-light-on-surface-muted">No tracked changes. Turn on Track changes in the toolbar and your edits will be listed here.</p>`;
+        return `${head('rate_review', `${els.length} tracked ${els.length === 1 ? 'change' : 'changes'}`, 'Review each one, or accept or reject all.')}
+          <div class="grid grid-cols-2 gap-sm mb-md">${pbtn('accept-all', 'Accept all', 'done_all')}${pbtn('reject-all', 'Reject all', 'close')}</div>
+          <ul class="flex flex-col gap-sm">${els.map((el, i) => {
+            const ins = el.tagName === 'INS', sec = el.closest('.ks-sec');
+            return `<li class="rounded-md border border-light-outline-subtle p-sm">
+              <button type="button" data-act="goto-change" data-i="${i}" class="w-full text-left"><p class="flex items-center gap-xs text-label-md ${ins ? 'text-light-on-success-container' : 'text-light-on-error-container'}">${icon(ins ? 'add' : 'remove', 14)}${ins ? 'Inserted' : 'Deleted'} <span class="font-normal text-light-on-surface-muted">· ${esc(el.dataset.author || ME)} · ${esc(el.dataset.t || 'now')}</span></p>
+              <p class="text-body-md mt-xs ${ins ? '' : 'line-through text-light-on-surface-variant'} break-words">&ldquo;${esc((el.textContent || '').slice(0, 90))}&rdquo;</p>
+              <p class="text-body-sm text-light-on-surface-muted mt-xs">${esc(sec ? sec.dataset.title : '')}</p></button>
+              <div class="flex gap-sm mt-sm"><button type="button" data-act="accept" data-i="${i}" class="flex-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-success-container">Accept</button>
+                <button type="button" data-act="reject" data-i="${i}" class="flex-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-error-container">Reject</button></div></li>`;
+          }).join('')}</ul>`;
+      }
+      if (p === 'comments') {
+        return `${head('chat_bubble_outline', 'Comments', `${openComments().length} open`)}
+          <ul class="flex flex-col gap-sm mb-md">${S.comments.map((c) => `<li class="rounded-md border border-light-outline-subtle p-sm ${c.open ? '' : 'opacity-60'}">
+            <div class="flex items-center gap-sm">${avatar(c.by, 'w-5 h-5')}<span class="text-label-md">${esc(c.by)}</span><span class="text-body-sm text-light-on-surface-muted">${esc(c.when)}</span><span class="flex-1"></span>${c.open ? '' : chip('Resolved', 'success')}</div>
+            ${c.quote ? `<p class="text-body-sm text-light-on-surface-muted border-l-2 border-light-warning pl-sm mt-xs break-words">${esc(c.quote)}</p>` : ''}
+            <p class="text-body-md mt-xs break-words">${esc(c.text)}</p>
+            <div class="flex gap-md mt-sm text-label-md"><button type="button" data-act="goto-comment" data-id="${c.id}" class="text-light-primary hover:underline">Go to</button>
+              <button type="button" data-act="toggle-comment" data-id="${c.id}" class="text-light-primary hover:underline">${c.open ? 'Resolve' : 'Reopen'}</button>${c.replies ? `<span class="text-light-on-surface-muted">${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}</span>` : ''}</div></li>`).join('')}</ul>
+          <label for="cmtText" class="block text-label-md text-light-on-surface-variant mb-xs">New comment${S.pendingQuote ? ' on selected text' : ''}</label>
+          ${S.pendingQuote ? `<p class="text-body-sm text-light-on-surface-muted border-l-2 border-light-warning pl-sm mb-xs break-words">${esc(S.pendingQuote)}</p>` : ''}
+          <textarea id="cmtText" rows="3" class="w-full rounded-sm border border-light-outline text-body-md focus:border-light-primary focus:ring-0" placeholder="Write a comment"></textarea>
+          <div class="mt-sm">${pbtn('post-comment', 'Post comment', 'send', 'primary')}</div>`;
+      }
+      if (p === 'versions') {
+        const sec = secEl(S.sel.secId || S.sel.id) || secEl('about'), h = histOf(sec.dataset.sec);
+        const row = (v, i, extra) => v.event ? `<li class="py-sm border-b border-light-outline-subtle"><p class="text-label-md text-light-on-warning-container flex items-center gap-xs">${icon('lock_open', 14)}Lock released</p><p class="text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</p><p class="text-body-sm text-light-on-surface-muted">${esc(v.by)} · ${esc(v.when)}</p></li>` : `<li class="py-sm border-b border-light-outline-subtle"><div class="flex items-center justify-between"><span class="text-title-sm tabular-nums">v${v.v}</span>${v === h.find((x) => !x.event) ? chip('Current', 'success') : `<button type="button" data-act="stub" data-label="Compare versions" class="text-label-md text-light-primary hover:underline">Compare</button>`}</div>
+          <p class="text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</p><p class="text-body-sm text-light-on-surface-muted">${avatar(v.by, 'w-4 h-4')} ${esc(v.by)} · ${esc(v.when)}${v.words ? ` · ${esc(v.words)}` : ''}</p></li>`;
+        const structRows = S.versions.map((v, i) => `<li class="py-sm border-b border-light-outline-subtle"><div class="flex items-center justify-between"><span class="text-title-sm tabular-nums">v${v.v}</span>${i === 0 ? chip('Current', 'success') : `<button type="button" data-act="stub" data-label="Compare versions" class="text-label-md text-light-primary hover:underline">Compare</button>`}</div>
+            <p class="text-body-sm text-light-on-surface-variant">${esc(v.what)}</p><p class="text-body-sm text-light-on-surface-muted">${esc(v.by)} · ${esc(v.when)}</p></li>`).join('');
+        if (S.sel.kind === 'document') {
+          return `${head('history', 'Document versions', esc(DOC.name))}
+            <p class="text-body-sm text-light-on-surface-variant mb-sm">The document lists its sections and content items by ID. A new version is saved only when a section is renamed, or an item is added, removed or moved. Editing the content inside an item does not change it.</p>
+            <ol class="flex flex-col mb-md">${structRows}</ol>
+            <p class="text-body-sm text-light-on-surface-muted">To see the history of one content item, select that item.</p>`;
+        }
+        return `${head('history', 'Versions', `${esc(sec.dataset.title)} · content item <span class="font-mono text-mono-sm">${sec.dataset.cid}</span>`)}
+          <p class="text-body-sm text-light-on-surface-variant mb-sm">Every save creates a new version of this content item. It records who changed it, when, and what changed.</p>
+          <ol class="flex flex-col mb-md">${h.map(row).join('')}</ol>
+          <p class="text-body-sm text-light-on-surface-muted">To see the document versions, select the document title in Contents.</p>`;
+      }
+      if (p === 'impact') {
+        const sec = currentShared(), n = +sec.dataset.used, st = impactStats(n);
+        return `${head('hub', 'Impact of editing shared content', `${esc(sec.dataset.name)} is used in ${n} documents. Edits apply in all of them.`)}
+          <div class="grid grid-cols-2 gap-sm mb-md">
+            ${[['Documents', n], ['Verified', st.verified], ['Published', st.published], ['Scheduled', st.scheduled.length], ['Open proposals', PROPOSALS.length]].map(([k, v]) => `<div class="rounded-md border border-light-outline-subtle p-sm"><p class="text-headline-md tabular-nums">${v}</p><p class="text-body-sm text-light-on-surface-variant">${k}</p></div>`).join('')}</div>
+          <h4 class="text-label-lg mb-xs">Where it is used</h4>
+          <ul class="divide-y divide-light-outline-subtle max-h-64 overflow-y-auto">${st.list.map(docRow).join('')}</ul>
+          <div class="mt-md">${isEditing(sec) ? pbtn('save-item', 'Save…', 'save', 'primary', `data-sec="${sec.dataset.sec}"`) : lockedByOther(sec) ? '' : pbtn('edit-item', 'Edit shared content', 'edit', 'secondary', `data-sec="${sec.dataset.sec}"`)}</div>`;
+      }
+      return `${head('publish', 'Publish', 'Check the document is ready')}
+        <ul class="flex flex-col gap-sm mb-md">
+          ${[[changeEls().length, 'tracked changes to review', 'rate_review'], [openComments().length, 'open comments', 'chat_bubble_outline'], [editingSecs().length + (S.structure ? 1 : 0), 'items still locked for editing', 'lock'], [1, 'section not yet verified', 'verified_user']].map(([n, l, ic]) => `<li class="flex items-center gap-sm text-body-md">${icon(n ? 'warning_amber' : 'check_circle', 18, n ? 'text-light-warning' : 'text-light-success')}<span><b class="tabular-nums">${n}</b> ${l}</span></li>`).join('')}</ul>
+        <fieldset class="mb-md"><legend class="text-label-md text-light-on-surface-variant mb-xs">Outputs</legend>
+          ${['Web (HTML)', 'PDF', 'Word (.docx)'].map((l, i) => `<label class="flex items-center gap-sm py-xs text-body-md"><input type="checkbox" ${i < 2 ? 'checked' : ''} class="rounded-sm border-light-outline-input text-light-primary focus:ring-0">${l}</label>`).join('')}</fieldset>
+        <div class="flex flex-col gap-sm">${pbtn('stub', 'Preview publish', 'visibility', 'secondary', 'data-label="Publish preview"')}${pbtn('stub', 'Publish…', 'publish', 'primary', 'data-label="Publishing"')}</div>
+        <p class="text-body-sm text-light-on-surface-muted mt-md">Publish settings, the live preview and Word import and export are the next screen in this design.</p>`;
+    }
+
+    function propsBody() {
+      const s = S.sel;
+      const extBody = EXT.propsBody(s); if (extBody) return extBody;
+      if (s.kind === 'document') {
+        const items = page.querySelectorAll('.ks-sec').length, secs = page.querySelectorAll(':scope > .ks-snode').length;
+        return `${head('folder_open', esc(DOC.name), 'Document')}
+          <dl class="mb-md">${kv('Status', chip('Draft', 'warning'))}${kv('Structure version', 'v' + esc(S.versions[0].v))}${kv('Sections', secs)}${kv('Content items', items)}${kv('Structure lock', S.structure ? chip('Locked to you', 'warning') : chip('Not locked', 'neutral'))}</dl>
+          <div class="rounded-md bg-light-info-container text-light-on-info-container p-sm text-body-sm mb-md">Renaming a section or adding a content item locks the structure and saves a new structure version. The content inside each item is not changed.</div>
+          <div class="flex flex-col gap-sm">${pbtn('goto-versions', 'Document versions', 'history')}</div>`;
+      }
+      if (s.kind === 'table' && s.el && s.el.isConnected) return OBJ.tableBody();
+      if (s.kind === 'image' && s.el && s.el.isConnected) return OBJ.imageBody();
+      const sec = secEl(s.id || s.secId) || secEl('about'), k = sec.dataset.kind;
+      const shared = k === 'shared', st = shared ? impactStats(+sec.dataset.used) : null, id = sec.dataset.sec;
+      const lock = isEditing(sec) ? chip('Locked to you', 'warning') : lockedByOther(sec) ? chip(`Locked by ${sec.dataset.lock}`, 'paused') : chip('Not locked', 'neutral');
+      const action = isEditing(sec) ? `${pbtn('save-item', 'Save…', 'save', 'primary', `data-sec="${id}"`)}${pbtn('discard', 'Discard and unlock', 'close', 'secondary', `data-sec="${id}"`)}`
+        : lockedByOther(sec) ? `${S.admin ? pbtn('release', `Release lock held by ${esc(sec.dataset.lock)}`, 'lock_open', 'secondary', `data-sec="${id}"`) : ''}${pbtn('notify', 'Notify me when free', 'notifications_none', 'secondary', `data-sec="${id}"`)}`
+        : pbtn('edit-item', 'Edit (locks it to you)', 'edit', 'secondary', `data-sec="${id}"`);
+      return `${head(shared ? 'link' : 'article', esc(sec.dataset.title), shared ? 'Shared content item' : 'Content item')}
+        <dl class="mb-md">${kv('Content ID', `<span class="font-mono text-mono-sm">${sec.dataset.cid}</span>`)}${kv('Version', 'v' + sec.dataset.ver)}${kv('Last changed by', `<span class="inline-flex items-center gap-xs">${avatar(sec.dataset.by, 'w-4 h-4')}${esc(sec.dataset.by)}</span>`)}${kv('Last changed', esc(sec.dataset.when))}${kv('Lock', lock)}
+          ${kv('Verification', chip('Unverified', 'neutral'))}${shared ? kv('Used in', `${sec.dataset.used} documents`) : ''}</dl>
+        <div class="rounded-md bg-light-info-container text-light-on-info-container p-sm text-body-sm mb-md">${shared ? `This content item is shared. Changes apply in all ${sec.dataset.used} documents, and you see the impact before you save. ` : ''}It is locked to you while you edit, so nobody else can change it at the same time. Each save creates a new version that records you as the author.</div>
+        <div class="flex flex-col gap-sm">${action}${shared ? pbtn('open-impact', `View impact (${st.total} documents)`, 'hub') : ''}</div>`;
+    }
+
+    function renderPanel() {
+      const label = TABS.find((t) => t[0] === S.panel)[2];
+      $('panel').innerHTML = `<div class="px-md py-sm border-b border-light-outline-subtle shrink-0"><h2 class="text-label-lg text-light-on-surface-variant uppercase tracking-wider">${label}</h2></div>
+        <div class="flex-1 overflow-y-auto p-md" id="panelBody">${panelBody()}</div>`;
+      renderRail();
+    }
+    function refresh(opts = {}) { renderTree(); EXT.afterRefresh(); renderRail(); if (opts.panel !== false) renderPanel(); updateSave(); updateReading(); }
+    /* The tools belong to the item being edited. Without a lock they are off, and the bar says why. */
+    function updateRibbon() {
+      const mine = editingSecs(), editing = mine.length > 0;
+      const cur = (S.lastRange && elOf(S.lastRange.commonAncestorContainer).closest('.ks-sec.editing')) || mine[0];
+      $('ribbonCtx').innerHTML = editing
+        ? `<button type="button" data-x-focus title="Scroll to the item you are editing" class="inline-flex items-center gap-xs px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-semibold truncate hover:brightness-95">${icon('edit', 14)}Editing ${esc(cur.dataset.title)}</button><span class="text-light-on-surface-muted truncate">${mine.length > 1 ? `and ${mine.length - 1} more` : 'The tools below change only this item'}</span>`
+        : `<span class="inline-flex items-center gap-xs text-light-on-surface-muted">${icon('touch_app', 14)}Click an item to see its details. Choose Edit to change it.</span>`;
+      $('ribbon').classList.toggle('idle', !editing);
+      $('ribbonRight').innerHTML = EXT.ribbonRight(); EXT.updateBack();
+      $('ribbon').querySelectorAll('[data-cmd], [data-x-ins], #styleSel, #reading').forEach((b) => { if (b.tagName === 'BUTTON' || b.tagName === 'SELECT') b.disabled = !editing; });
+      const on = S.spot && editing;
+      page.classList.toggle('spot', on); $('canvas').classList.toggle('spot', on);
+    }
+    function updateSave() {
+      const mine = editingSecs(), n = mine.length + (S.structure ? 1 : 0), unsaved = S.dirty.size;
+      $('lockSummary').innerHTML = n
+        ? `<span class="inline-flex items-center gap-xs px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container" title="${esc([...mine.map((m) => m.dataset.title), ...(S.structure ? ['Document structure'] : [])].join(', '))}">${icon('lock', 14)}You hold ${n} ${n === 1 ? 'lock' : 'locks'}</span>`
+        : `${icon('lock_open', 14)}Nothing locked by you`;
+      $('saveState').textContent = unsaved ? `${unsaved} ${unsaved === 1 ? 'item has' : 'items have'} unsaved changes` : n ? 'Locked, no changes yet' : 'All changes saved';
+      $('docVer').textContent = 'Structure v' + S.versions[0].v;
+      renderStructBar(); updateRibbon();
+    }
+
+    /* ---------- Selection and context ---------- */
+    const inPage = (n) => n && page.contains(n);
+    const elOf = (n) => (n && n.nodeType === 1 ? n : n && n.parentElement);
+    function detectSel(node) {
+      const el = elOf(node); if (!el || !page.contains(el)) return null;
+      const sec = el.closest('.ks-sec');
+      if (!sec) return null;
+      const obj = OBJ.detect(el, sec); if (obj) return obj;
+      const ext = EXT.detect(el, sec); if (ext) return ext;
+      return { kind: 'section', id: sec.dataset.sec, secId: sec.dataset.sec };
+    }
+    function setSel(sel) {
+      if (!sel) return;
+      const same = S.sel.kind === sel.kind && S.sel.el === sel.el && S.sel.id === sel.id && S.sel.fid === sel.fid && S.sel.cell === sel.cell;
+      page.querySelectorAll('.selected').forEach((e) => e.classList.remove('selected'));
+      page.querySelectorAll('.ks-sec.sel').forEach((e) => e.classList.remove('sel'));
+      const sec = secEl(sel.secId || sel.id); if (sec) sec.classList.add('sel');
+      if (sel.el && sel.kind !== 'section') sel.el.classList.add('selected');
+      const secChanged = S.sel.secId !== sel.secId;
+      S.sel = sel;
+      if (!same) { renderTree(); if (S.panel === 'props' || S.panel === 'versions' || (S.panel === 'impact' && secChanged)) renderPanel(); }
+    }
+    document.addEventListener('selectionchange', () => {
+      const sel = window.getSelection();
+      if (!sel.rangeCount || !inPage(sel.anchorNode)) return;
+      const r = sel.getRangeAt(0);
+      if (elOf(r.commonAncestorContainer).closest('.ks-body')) S.lastRange = r.cloneRange();
+      const d = detectSel(sel.anchorNode); if (d && !(S.chipPin && Date.now() - S.chipPin < 350)) setSel(d);
+      updateTools(); clearTimeout(updateReading.t); updateReading.t = setTimeout(updateReading, 150);
+    });
+    page.addEventListener('click', (e) => {
+      const body = e.target.closest('.ks-sec > .ks-body');
+      if (body && body.contentEditable !== 'true' && !e.target.closest('.ks-strip')) {
+        const sec = body.closest('.ks-sec');
+        if (S.sel.secId !== sec.dataset.sec) setSel(detectSel(e.target) || { kind: 'section', id: sec.dataset.sec, secId: sec.dataset.sec });
+      }
+    });
+
+    /* ---------- Ribbon ---------- */
+    const canEdit = () => {
+      const r = S.lastRange; const b = r && elOf(r.commonAncestorContainer).closest('.ks-body');
+
+      if (b && b.contentEditable === 'true') return b;
+      const sec = b && b.closest('.ks-sec');
+      KS.toast(!sec ? 'Select some text in a content item first.' : lockedByOther(sec) ? `${sec.dataset.lock} is editing ${sec.dataset.title}. You can read it, but not change it until they save or discard.` : `Choose Edit on ${sec.dataset.title} first. That locks it to you so nobody else changes it at the same time.`);
+      return null;
+    };
+    function restore() {
+      const b = canEdit(); if (!b) return null;
+      b.focus(); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(S.lastRange); return b;
+    }
+    const exec = (cmd, val) => { if (restore()) { document.execCommand(cmd, false, val); markDirty(); } };
+    function updateTools() {
+      updateRibbon();
+      const rb2 = $('ribbon');
+      ['bold', 'italic', 'underline'].forEach((c) => { const b = rb2.querySelector(`[data-cmd="${c}"]`); try { b.setAttribute('aria-pressed', String(document.queryCommandState(c))); } catch (e) { /* ignore */ } });
+      OBJ.updateToolbar();
+      try { const v = (document.queryCommandValue('formatBlock') || 'p').toLowerCase().replace(/[<>]/g, ''); $('styleSel').value = ['h1', 'h2', 'h3'].includes(v) ? v : 'p'; } catch (e) { /* ignore */ }
+    }
+    $('ribbon').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
+    $('ribbon').addEventListener('click', (e) => {
+      const xi = e.target.closest('[data-x-ins]'); if (xi && !xi.disabled) return EXT.insert(xi.dataset.xIns);
+      const b = e.target.closest('[data-cmd]'); if (!b) return;
+      const c = b.dataset.cmd;
+      if (c === 'comment') return startComment();
+      exec(c); updateTools();
+    });
+    $('styleSel').addEventListener('change', (e) => { exec('formatBlock', '<' + e.target.value + '>'); });
+    document.addEventListener('keydown', (e) => { if (e.target.closest && e.target.closest('.ks-body') && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveCurrent(); } });
+
+    /* Track changes */
+    function setTrack(on) {
+      S.track = on; const b = $('trackBtn'); b.setAttribute('aria-checked', String(on));
+      b.classList.toggle('text-light-primary', on); b.classList.toggle('bg-light-primary-container', on);
+      const k = b.querySelector('[data-knob]'); k.classList.toggle('bg-light-primary', on); k.classList.toggle('bg-light-on-surface-disabled', !on);
+      k.firstElementChild.style.transform = on ? 'translateX(16px)' : '';
+      KS.toast(on ? 'Track changes is on. Your edits are recorded.' : 'Track changes is off.');
+    }
+    $('trackBtn').addEventListener('click', () => setTrack(!S.track));
+    $('spotBtn').addEventListener('click', () => {
+      S.spot = !S.spot; const b = $('spotBtn'), k = b.querySelector('[data-knob]');
+      b.setAttribute('aria-checked', String(S.spot)); k.classList.toggle('bg-light-primary', S.spot); k.classList.toggle('bg-light-on-surface-disabled', !S.spot);
+      k.firstElementChild.style.transform = S.spot ? 'translateX(16px)' : ''; updateRibbon();
+    });
+    const stamp = (el) => { el.dataset.author = ME; el.dataset.t = 'now'; return el; };
+    function markDeleted(range) {
+      const del = stamp(document.createElement('del'));
+      del.appendChild(range.extractContents()); range.insertNode(del); return del;
+    }
+    const blockOf = (n) => elOf(n).closest('p, h1, h2, h3, li, td, th, .ks-body');
+    page.addEventListener('beforeinput', (e) => {
+      if (!S.track || !e.target.closest || !e.target.closest('.ks-body')) return;
+      const sel = window.getSelection(); if (!sel.rangeCount) return; let r = sel.getRangeAt(0); const t = e.inputType;
+      if (t === 'insertText' && e.data) {
+        if (r.collapsed && elOf(r.startContainer).closest('ins')) return; /* typing inside your own insertion */
+        e.preventDefault();
+        if (!r.collapsed && blockOf(r.startContainer) === blockOf(r.endContainer)) { const d = markDeleted(r); r = document.createRange(); r.setStartAfter(d); r.collapse(true); }
+        else if (!r.collapsed) r.collapse(false);
+        const ins = stamp(document.createElement('ins')); ins.textContent = e.data === ' ' ? '\u00A0' : e.data; r.insertNode(ins);
+        r = document.createRange(); r.setStart(ins.firstChild, ins.firstChild.length); r.collapse(true); sel.removeAllRanges(); sel.addRange(r);
+        markDirty(); return;
+      }
+      if (t.startsWith('delete') && !t.includes('Word') && !t.includes('Line')) {
+        const back = t.includes('Backward');
+        if (r.collapsed) sel.modify('extend', back ? 'backward' : 'forward', 'character');
+        r = sel.getRangeAt(0);
+        if (r.collapsed || blockOf(r.startContainer) !== blockOf(r.endContainer)) return;
+        if (elOf(r.commonAncestorContainer).closest('ins')) return;
+        e.preventDefault();
+        const d = markDeleted(r); const nr = document.createRange();
+        if (back) nr.setStartBefore(d); else nr.setStartAfter(d); nr.collapse(true); sel.removeAllRanges(); sel.addRange(nr); markDirty();
+      }
+    });
+    page.addEventListener('input', () => markDirty(true));
+
+    function markDirty(fromInput) {
+      page.querySelectorAll('ins:empty, del:empty').forEach((x) => x.remove());
+      const sel = window.getSelection(); const n = (S.lastRange && S.lastRange.commonAncestorContainer) || (sel.rangeCount && sel.anchorNode);
+      const sec = n && elOf(n) && elOf(n).closest('.ks-sec');
+      if (sec && isEditing(sec)) S.dirty.add(sec.dataset.sec);
+      renderTree(); renderRail(); updateSave();
+      if (S.panel === 'changes' || S.panel === 'publish') renderPanel();
+    }
+    const flashEl = (el) => { if (!el) return; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.add('ks-flash'); setTimeout(() => el.classList.remove('ks-flash'), 1400); };
+
+    /* Reading level */
+    const syl = (w) => { w = w.toLowerCase().replace(/[^a-z]/g, ''); if (w.length <= 3) return 1; w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, ''); const m = w.match(/[aeiouy]{1,2}/g); return m ? m.length : 1; };
+    function grade(text) {
+      const words = text.match(/[A-Za-z']+/g) || []; if (words.length < 8) return null;
+      const sentences = Math.max(1, (text.match(/[.!?]+(\s|$)/g) || []).length);
+      const syls = words.reduce((a, w) => a + syl(w), 0);
+      return Math.max(1, Math.round(0.39 * (words.length / sentences) + 11.8 * (syls / words.length) - 15.59));
+    }
+    function updateReading() {
+      const sel = window.getSelection(); let text = '', scope = 'section';
+      if (sel.rangeCount && !sel.isCollapsed && inPage(sel.anchorNode)) { text = sel.toString(); scope = 'selection'; }
+      else { const s = secEl(S.sel.secId || S.sel.id); const b = s && bodyOf(s); if (b) text = b.innerText; }
+      const g = grade(text);
+      $('reading').innerHTML = g ? `Reading level (${scope}): <b>Grade ${g}</b>` : 'Reading level: <b>-</b>';
+    }
+
+    /* ---------- Insert menu ---------- */
+    let menu = null;
+    function closeMenu() { if (menu) { menu.remove(); menu = null; $('insertBtn').setAttribute('aria-expanded', 'false'); } }
+    function openMenu() {
+      if (menu) return closeMenu();
+      const sel = window.getSelection(); if (sel.rangeCount && inPage(sel.anchorNode)) S.lastRange = sel.getRangeAt(0).cloneRange();
+      const items = [
+        { g: 'Structure', ic: 'link', l: 'Reusable content block', a: 'reuse' },
+        { g: 'Structure', ic: 'table', l: 'Table…', a: 'table', edit: true },
+        { g: 'Structure', ic: 'link', l: 'Link…', a: 'x:link', edit: true },
+        { g: 'Structure', ic: 'toc', l: 'Table of contents…', a: 'x:toc', edit: true },
+        { g: 'Structure', ic: 'check_box_outline_blank', l: 'Box…', a: 'x:box', edit: true },
+        { g: 'Structure', ic: 'special_character', l: 'Symbol…', a: 'x:symbol', edit: true },
+        { g: 'Structure', ic: 'grid_on', l: 'Spreadsheet…', a: 'x:sheet', edit: true },
+        { g: 'Structure', ic: 'bookmark_add', l: 'Bookmark…', a: 'x:bookmark', edit: true },
+        { g: 'Structure', ic: 'horizontal_rule', l: 'Horizontal rule', a: 'x:hr', edit: true },
+        { g: 'Structure', ic: 'image', l: 'Image…', a: 'image', edit: true },
+      ];
+      menu = document.createElement('div');
+      menu.setAttribute('role', 'menu'); menu.setAttribute('aria-label', 'Insert');
+      menu.className = 'fixed z-30 w-80 bg-light-surface border border-light-outline rounded-md shadow-lg flex flex-col max-h-[70vh]';
+      const r = $('insertBtn').getBoundingClientRect(); menu.style.left = r.left + 'px'; menu.style.top = r.bottom + 4 + 'px';
+      const paint = (q) => {
+        const list = items.filter((i) => i.l.toLowerCase().includes(q.toLowerCase())); let g = '';
+        menu.querySelector('ul').innerHTML = list.map((i) => `${i.g !== g && (g = i.g) ? `<li role="presentation" class="px-md pt-sm pb-xs text-label-sm uppercase tracking-wider text-light-on-surface-muted">${i.g}</li>` : ''}
+          <li role="none"><button type="button" role="menuitem" data-ins="${esc(i.a)}" ${i.edit && !editingSecs().length ? 'disabled title="Choose Edit on a content item first"' : ''} class="w-full text-left px-md py-xs flex items-center gap-sm text-body-md hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent">${icon(i.ic, 18, 'text-light-on-surface-variant')}<span class="flex-1 min-w-0 truncate">${esc(i.l)}</span>${i.sub ? `<span class="text-label-sm text-light-on-surface-muted truncate max-w-[7rem]">${esc(i.sub)}</span>` : ''}</button></li>`).join('') || '<li class="px-md py-sm text-body-sm text-light-on-surface-muted">Nothing matches.</li>';
+      };
+      menu.innerHTML = `<div class="p-sm border-b border-light-outline-subtle"><input id="insQ" type="text" placeholder="Search objects" aria-label="Search insertable items" class="w-full rounded-sm border border-light-outline text-body-md focus:border-light-primary focus:ring-0"></div><ul class="overflow-y-auto py-xs"></ul>`;
+      paint(''); document.body.appendChild(menu); $('insertBtn').setAttribute('aria-expanded', 'true');
+      menu.querySelector('#insQ').focus();
+      menu.querySelector('#insQ').addEventListener('input', (e) => paint(e.target.value));
+      menu.addEventListener('click', (e) => { const b = e.target.closest('[data-ins]'); if (b && !b.disabled) { const a = b.dataset.ins; closeMenu(); doInsert(a); } });
+    }
+    $('insertBtn').addEventListener('click', (e) => { e.stopPropagation(); openMenu(); });
+    document.addEventListener('click', (e) => { if (menu && !e.target.closest('[role="menu"]') && !e.target.closest('#insertBtn')) closeMenu(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu) { closeMenu(); $('insertBtn').focus(); } });
+
+    function insertBlockAfter(html, from) {
+      const host = from.closest('.ks-body'); let blk = from.closest('p, h1, h2, h3, ul, ol, table');
+      const tmp = document.createElement('div'); tmp.innerHTML = html; const node = tmp.firstElementChild;
+      while (blk && blk.parentElement !== host && blk.parentElement) blk = blk.parentElement;
+      if (blk && blk.parentElement === host) blk.after(node); else host.appendChild(node);
+      return node;
+    }
+    function doInsert(a) {
+      if (a.startsWith('x:')) return EXT.insert(a.slice(2));
+      if (a === 'reuse') return reuseDialog();
+      if (a === 'table') return WORD.openTableGrid($('insertBtn'));
+      if (a === 'image') return OBJ.insertImageDialog();
+    }
+
+
+    function reuseDialog() {
+      const after = S.lastRange ? elOf(S.lastRange.commonAncestorContainer).closest('.ks-sec') : null;
+      let pick = LIBRARY[0].id, q = '', sort = 'name';
+      const plain = (b) => b.html.replace(/<[^>]+>/g, '');
+      const matches = () => {
+        const toks = q.toLowerCase().split(/\s+/).filter(Boolean);
+        const hit = LIBRARY.filter((b) => { const hay = (b.name + ' ' + plain(b)).toLowerCase(); return toks.every((t) => hay.includes(t)); });
+        const rank = (b) => (toks.length && b.name.toLowerCase().includes(q.toLowerCase().trim()) ? 0 : toks.every((t) => b.name.toLowerCase().includes(t)) ? 1 : 2);
+        return hit.sort((a, b) => (toks.length ? rank(a) - rank(b) : 0) || (sort === 'used' ? b.used - a.used : a.name.localeCompare(b.name)));
+      };
+      const mark = (s) => {
+        const toks = q.toLowerCase().split(/\s+/).filter(Boolean).sort((a, b) => b.length - a.length);
+        if (!toks.length) return esc(s);
+        const re = new RegExp('(' + toks.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig');
+        return s.split(re).map((part, i) => (i % 2 ? `<mark class="bg-[#FFE9A8] rounded-sm px-0.5">${esc(part)}</mark>` : esc(part))).join('');
+      };
+      const rows = () => {
+        const hit = matches();
+        if (!hit.length) return `<li class="px-md py-lg text-center text-body-md text-light-on-surface-muted">No reusable content matches “${esc(q)}”. Try fewer or different words.</li>`;
+        return hit.map((b) => `<li><label class="flex items-start gap-sm rounded-md border p-sm cursor-pointer hover:bg-light-surface-subtle ${b.id === pick ? 'border-light-primary bg-light-primary-container' : 'border-light-outline-subtle'}">
+            <input type="radio" name="lib" value="${b.id}" ${b.id === pick ? 'checked' : ''} class="mt-1 text-light-primary focus:ring-0"><span class="min-w-0"><span class="block text-body-md font-semibold">${mark(b.name)}</span>
+            <span class="block text-body-sm text-light-on-surface-muted">v${b.ver} · used in ${b.used} ${b.used === 1 ? 'document' : 'documents'}</span><span class="block text-body-sm mt-xs line-clamp-2">${mark(plain(b))}</span></span></label></li>`).join('');
+      };
+      const box = KS.dialog({
+        title: 'Insert reusable content', confirm: 'Insert', size: 'max-w-lg',
+        body: `<p class="text-body-sm text-light-on-surface-variant mb-md">Reusable content stays linked. If someone edits it, the change reaches every document that uses it.</p>
+          <div class="flex items-center gap-sm mb-xs">
+            <div class="relative flex-1"><span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${KS.icon('search', 18)}</span>
+              <input id="luQ" type="search" autocomplete="off" placeholder="Search by name or wording" aria-label="Search reusable content" class="w-full pl-9 rounded-sm border border-light-outline text-body-md focus:border-light-primary focus:ring-0"></div>
+            <label class="sr-only" for="luSort">Sort by</label>
+            <select id="luSort" class="rounded-sm border border-light-outline text-body-md focus:border-light-primary focus:ring-0"><option value="name">Name</option><option value="used">Most used</option></select>
+          </div>
+          <p id="luCount" class="text-body-sm text-light-on-surface-muted mb-sm" aria-live="polite"></p>
+          <fieldset><legend class="sr-only">Reusable content</legend><ul id="luList" class="flex flex-col gap-sm max-h-[50vh] overflow-y-auto pr-xs"></ul></fieldset>`,
+        onConfirm: (b) => {
+          const lib = LIBRARY.find((x) => x.id === pick);
+          if (!lib) { KS.toast('Choose the reusable content to insert.'); return false; }
+          const id = 'sh' + Date.now(); const tmp = document.createElement('div');
+          ensureStructure();
+          tmp.innerHTML = sectionHtml({ id, title: lib.name, kind: 'shared', name: lib.name, cid: String(2749000 + Math.floor(Math.random() * 999)), ver: lib.ver, by: 'Priya Nair', when: '2 Oct 2026', used: lib.used + 1, html: lib.html });
+          const node = tmp.firstElementChild; (after || page.lastElementChild).after(node); paintStrip(node);
+          S.structure.ids.push(id); setSel({ kind: 'section', id, secId: id }); refresh(); flashEl(node);
+        },
+      });
+      const list = box.querySelector('#luList'), qEl = box.querySelector('#luQ');
+      const paint = (keepScroll) => {
+        const top = list.scrollTop, hit = matches();
+        if (hit.length && !hit.some((b) => b.id === pick)) pick = hit[0].id;
+        list.innerHTML = rows();
+        list.scrollTop = keepScroll ? top : 0;
+        box.querySelector('#luCount').textContent = q.trim()
+          ? `${hit.length} of ${LIBRARY.length} match “${q.trim()}”`
+          : `${LIBRARY.length} reusable content blocks`;
+      };
+      qEl.addEventListener('input', () => { q = qEl.value; paint(); });
+      box.querySelector('#luSort').addEventListener('change', (e) => { sort = e.target.value; paint(); });
+      list.addEventListener('change', (e) => { if (e.target.name === 'lib') { pick = e.target.value; paint(true); } });
+      qEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && qEl.value) { e.stopPropagation(); qEl.value = ''; q = ''; paint(); return; }
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        const ids = matches().map((b) => b.id); if (!ids.length) return;
+        const at = ids.indexOf(pick), next = Math.max(0, Math.min(ids.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)));
+        pick = ids[next]; paint(true);
+        const on = list.querySelector('input:checked'); if (on) on.closest('li').scrollIntoView({ block: 'nearest' });
+      });
+      pick = matches()[0].id;
+      paint();
+      qEl.focus();
+    }
+
+    /* ---------- Comments ---------- */
+    function startComment() {
+      const b = canEdit(); if (!b) return;
+      const t = S.lastRange.toString().trim();
+      if (!t) { KS.toast('Select the text you want to comment on.'); return; }
+      S.pendingQuote = t; S.pendingRange = S.lastRange.cloneRange(); setPanel('comments');
+      setTimeout(() => { const ta = $('cmtText'); if (ta) ta.focus(); }, 0);
+    }
+
+    /* ---------- Content items: lock, edit, save (change governance) ----------
+       A document is a structure that lists content items by ID. Each item is its own file with its own lock
+       and version trail. Nothing is edited without the lock, and every save records who, when and what. */
+    function histOf(id) {
+      if (!S.hist[id]) {
+        const sec = secEl(id), [a, b] = sec.dataset.ver.split('.');
+        S.hist[id] = [
+          { v: sec.dataset.ver, by: sec.dataset.by, when: sec.dataset.when, what: 'Edited content' },
+          ...(+b > 1 ? [{ v: `${a}.${+b - 1}`, by: 'Jennifer Park', when: '10 Nov 2026', what: 'Edited content' }] : []),
+          ...(+b > 2 ? [{ v: `${a}.1`, by: 'Jennifer Park', when: '3 Nov 2026', what: 'Created' }] : []),
+        ];
+      }
+      return S.hist[id];
+    }
+    function lockItem(id) {
+      const sec = secEl(id); if (!sec || isEditing(sec)) return;
+      if (lockedByOther(sec)) return KS.toast(`${sec.dataset.lock} holds the lock on ${sec.dataset.title}. You can edit it when they save or discard.`);
+      sec.dataset.lock = ME; sec.dataset.since = NOW();
+      S.snaps[id] = bodyOf(sec).innerHTML;
+      sec.classList.add('editing'); paintStrip(sec); applyView();
+      const b = bodyOf(sec); b.focus(); const r = document.createRange(); r.selectNodeContents(b); r.collapse(false); const sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(r);
+      setSel({ kind: 'section', id, secId: id }); flashEl(sec); refresh();
+      KS.toast(`${sec.dataset.title} is locked to you. Nobody else can change it until you save or discard.`);
+    }
+    function releaseLock(id) {
+      const sec = secEl(id); if (!sec || !lockedByOther(sec)) return;
+      const holder = sec.dataset.lock, since = sec.dataset.since;
+      KS.dialog({
+        title: `Release lock on ${sec.dataset.title}`, confirm: 'Release lock', danger: true,
+        body: `<p class="text-body-md mb-md"><b>${esc(holder)}</b> has held the lock since ${esc(since)} today. Releasing it lets you edit this content item now.</p>
+          <div class="rounded-md bg-light-warning-container text-light-on-warning-container p-md text-body-sm mb-md">${icon('warning_amber', 18)} <b>${esc(holder)}'s unsaved changes are lost.</b> Only saved versions are kept. ${esc(holder)} is told the lock was released.</div>
+          <div class="rounded-md border border-light-outline-subtle bg-light-surface-subtle p-md text-body-sm"><p class="text-label-md text-light-on-surface-variant mb-xs">Recorded in the audit trail</p>
+            <p>Lock released by ${ME} (admin). It was held by ${esc(holder)} since ${esc(since)}. Version stays v${esc(sec.dataset.ver)}.</p></div>`,
+        onConfirm: () => {
+          histOf(id).unshift({ event: true, by: ME, when: '3 Dec 2026, ' + NOW(), what: `Lock released by ${ME} (admin). ${holder} had it since ${since}.` });
+          if (S.snaps[id] !== undefined) bodyOf(sec).innerHTML = S.snaps[id];
+          unlockItem(sec); refresh();
+          KS.toast(`Lock on ${sec.dataset.title} released. ${holder} is told, and their unsaved changes are gone.`, { duration: 6000 });
+        },
+      });
+    }
+    function unlockItem(sec) {
+      const id = sec.dataset.sec; sec.dataset.lock = ''; sec.dataset.since = ''; sec.classList.remove('editing');
+      S.dirty.delete(id); delete S.snaps[id]; paintStrip(sec); applyView();
+    }
+    function discardItem(id) {
+      const sec = secEl(id); if (!sec || !isEditing(sec)) return;
+      bodyOf(sec).innerHTML = S.snaps[id]; unlockItem(sec); refresh(); KS.toast(`Changes discarded. ${sec.dataset.title} is unlocked.`);
+    }
+    const words = (html) => { const d = document.createElement('div'); d.innerHTML = html; return (d.textContent.match(/[A-Za-z0-9%$.'-]+/g) || []); };
+    function diffCounts(oldHtml, newHtml) {
+      const o = words(oldHtml), n = words(newHtml), bag = new Map(); o.forEach((w) => bag.set(w, (bag.get(w) || 0) + 1));
+      let same = 0; n.forEach((w) => { if (bag.get(w) > 0) { bag.set(w, bag.get(w) - 1); same++; } });
+      return { added: n.length - same, removed: o.length - same };
+    }
+    const auditBox = (sec, next) => `<div class="rounded-md border border-light-outline-subtle bg-light-surface-subtle p-md mb-md text-body-sm">
+      <p class="text-label-md text-light-on-surface-variant mb-xs">Recorded in the audit trail</p>
+      <dl class="grid grid-cols-[auto_1fr] gap-x-md gap-y-xs"><dt class="text-light-on-surface-variant">Content item</dt><dd>${esc(sec.dataset.title)} <span class="font-mono text-mono-sm text-light-on-surface-muted">${sec.dataset.cid}</span></dd>
+        <dt class="text-light-on-surface-variant">New version</dt><dd>v${esc(sec.dataset.ver)} &rarr; <b>v${next}</b></dd><dt class="text-light-on-surface-variant">Changed by</dt><dd>${ME}</dd><dt class="text-light-on-surface-variant">When</dt><dd>3 Dec 2026, ${NOW()}</dd></dl></div>`;
+    function commitItem(sec, extra) {
+      const id = sec.dataset.sec, next = bump(sec.dataset.ver), d = diffCounts(S.snaps[id] || '', bodyOf(sec).innerHTML);
+      histOf(id); /* seed the trail from the version before this save */
+      sec.dataset.ver = next; sec.dataset.by = ME; sec.dataset.when = '3 Dec 2026, ' + NOW();
+      histOf(id).unshift({ v: next, by: ME, when: sec.dataset.when, what: d.added || d.removed ? 'Edited content' : 'Changed formatting, tables or images', words: `+${d.added} / \u2212${d.removed} words` });
+      unlockItem(sec); refresh();
+      KS.toast(`Saved ${sec.dataset.title} as v${next}. Recorded as ${ME}, ${NOW()}. The lock is released.`, extra || { duration: 6000 });
+    }
+    function saveItem(id) {
+      const sec = secEl(id); if (!sec || !isEditing(sec)) return;
+      const shared = sec.classList.contains('shared'), next = bump(sec.dataset.ver), d = diffCounts(S.snaps[id] || '', bodyOf(sec).innerHTML);
+      const fmt = OBJ.normHtml(S.snaps[id]) !== OBJ.normHtml(bodyOf(sec).innerHTML);
+      if (!d.added && !d.removed && !fmt && !sec.querySelectorAll('ins, del').length) { discardItem(id); return KS.toast(`No changes to save. ${sec.dataset.title} is unlocked.`); }
+      const delta = `<p class="text-body-md mb-md">Your change: <b class="text-light-on-success-container">+${d.added} words</b>, <b class="text-light-on-error-container">&minus;${d.removed} words</b>${fmt && !d.added && !d.removed ? ' (formatting, layout, table or image changes only)' : fmt ? ', plus formatting, layout, table or image changes' : ''}</p>`;
+      if (!shared) {
+        KS.dialog({
+          title: `Save ${sec.dataset.title}`, confirm: `Save v${next}`,
+          body: `${delta}${auditBox(sec, next)}<p class="text-body-sm text-light-on-surface-variant">Saving releases your lock. Other people can then edit this content item.</p>`,
+          onConfirm: () => commitItem(sec),
+        });
+        return;
+      }
+      const n = +sec.dataset.used, st = impactStats(n);
+      const box = KS.dialog({
+        title: `You are changing shared content`, confirm: `Save v${next} and apply to ${n} documents`, size: 'max-w-2xl',
+        body: `<div class="flex items-start gap-md rounded-md bg-light-warning-container text-light-on-warning-container p-md mb-md">${icon('warning_amber', 22)}
+            <div><p class="text-title-sm">${esc(sec.dataset.name)} is used in ${n} documents</p><p class="text-body-sm mt-xs">Your edit will appear in all of them. Check where it goes before you save.</p></div></div>
+          ${delta}
+          <div class="grid grid-cols-3 gap-sm mb-md">
+            ${[[n, 'documents change'], [st.verified, 'verifications reset'], [st.published, 'published need republishing'], [st.scheduled.length, 'scheduled publish affected'], [PROPOSALS.length, 'open proposed changes']].map(([v, k]) => `<div class="rounded-md border border-light-outline-subtle p-sm"><p class="text-headline-md tabular-nums">${v}</p><p class="text-body-sm text-light-on-surface-variant">${k}</p></div>`).join('')}</div>
+          <h3 class="text-label-lg mb-xs">Open proposed changes on this content</h3>
+          <ul class="mb-md text-body-sm">${PROPOSALS.map((p) => `<li class="py-xs border-b border-light-outline-subtle"><b>${esc(p.by)}</b> (${p.when}): ${esc(p.what)}</li>`).join('')}</ul>
+          <h3 class="text-label-lg mb-xs">Documents</h3>
+          <ul class="divide-y divide-light-outline-subtle max-h-40 overflow-y-auto mb-md border border-light-outline-subtle rounded-md px-md">${st.list.map(docRow).join('')}</ul>
+          ${auditBox(sec, next)}
+          <label class="flex items-start gap-sm text-body-md"><input id="ackBox" type="checkbox" class="mt-1 rounded-sm border-light-outline-input text-light-primary focus:ring-0"><span>I understand this change applies in all ${n} documents.</span></label>
+          <p class="mt-md text-body-sm text-light-on-surface-variant">Not ready to change every document? <button type="button" data-close data-propose class="text-light-primary font-semibold hover:underline">Submit as a proposed change for approval instead</button></p>`,
+        onConfirm: () => commitItem(sec, { action: { label: 'View impact', onClick: () => { S.sel = { kind: 'section', id, secId: id }; setPanel('impact'); } }, duration: 8000 }),
+      });
+      const ok = box.querySelector('[data-confirm]'), ack = box.querySelector('#ackBox');
+      ok.disabled = true; ok.classList.add('opacity-50', 'cursor-not-allowed');
+      ack.addEventListener('change', () => { ok.disabled = !ack.checked; ok.classList.toggle('opacity-50', !ack.checked); ok.classList.toggle('cursor-not-allowed', !ack.checked); });
+      box.querySelector('[data-propose]').addEventListener('click', () => {
+        S.proposed.add(id); bodyOf(sec).innerHTML = S.snaps[id]; unlockItem(sec); refresh();
+        KS.toast('Submitted as a proposed change, recorded under your name. Nothing changes in the other documents until it is approved. The lock is released.', { duration: 8000 });
+      });
+    }
+    const saveCurrent = () => { const sec = (S.lastRange && elOf(S.lastRange.commonAncestorContainer).closest('.ks-sec.editing')) || editingSecs()[0]; if (sec) saveItem(sec.dataset.sec); };
+
+    /* Changing the structure (adding or removing content items) locks the document's structure file */
+    function ensureStructure() { if (!S.structure) S.structure = { ids: [], renames: [], since: NOW() }; }
+    /* Section and sub-section titles belong to the document structure, so a rename locks the structure and creates a new structure version.
+       To keep it to one step, the title field has its own Save and Cancel and Save does it all: lock, new version, release the lock. */
+    function commitRename(sn, val) {
+      ensureStructure();
+      const st = S.structure; st.renames.push({ el: sn, from: sn.dataset.title, to: val });
+      sn.dataset.title = val; sn.querySelector('.t').textContent = val; saveStructure();
+    }
+    function startRename(sn, host) {
+      if (!sn || !host) return;
+      const open = document.querySelector('.ks-rn'); if (open) return open.focus();
+      const inTree = !!host.closest('#tree'), row = inTree ? host.closest('[data-nav-i]') : sn;
+      const input = document.createElement('input'); input.className = 'ks-rn'; input.value = sn.dataset.title; input.setAttribute('aria-label', 'Section title'); input.maxLength = 120;
+      const btns = document.createElement('span'); btns.className = 'ks-rn-acts';
+      btns.innerHTML = `<button type="button" class="ks-rn-btn pri" data-rn="save" title="Save (Enter)" aria-label="Save title">${icon('check', 16)}</button><button type="button" class="ks-rn-btn" data-rn="cancel" title="Cancel (Esc)" aria-label="Cancel rename">${icon('close', 16)}</button>`;
+      const cap = document.createElement('div'); cap.className = 'ks-rn-cap'; cap.setAttribute('role', 'status');
+      const say = (t, bad) => { cap.textContent = t; cap.classList.toggle('bad', !!bad); };
+      say('Enter to save, Esc to cancel. Saving creates a new structure version.');
+      host.replaceWith(input); input.after(btns); sn.classList.add('editing');
+      if (inTree) { cap.style.marginLeft = (parseInt(row.style.paddingLeft, 10) || 4) + 20 + 'px'; row.insertAdjacentElement('afterend', cap); } else sn.appendChild(cap);
+      input.focus(); input.select();
+      let done = false;
+      const close = () => { done = true; sn.classList.remove('editing'); cap.remove(); btns.remove(); if (input.isConnected) input.replaceWith(host); };
+      const save = () => {
+        const val = input.value.replace(/\s+/g, ' ').trim();
+        if (!val) { say('A title is required.', true); return input.focus(); }
+        close(); if (val !== sn.dataset.title) commitRename(sn, val);
+      };
+      const cancel = () => { if (!done) close(); };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } else if (e.key === 'Escape') { e.preventDefault(); cancel(); } e.stopPropagation(); });
+      input.addEventListener('input', () => say('Enter to save, Esc to cancel. Saving creates a new structure version.'));
+      input.addEventListener('blur', () => { if (!done && input.value.trim() === sn.dataset.title) cancel(); });
+      btns.addEventListener('mousedown', (e) => e.preventDefault());
+      btns.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-rn]'); if (b) b.dataset.rn === 'save' ? save() : cancel(); });
+    }
+    page.addEventListener('click', (e) => { const b = e.target.closest('[data-rename-node]'); if (b) { const sn = b.closest('.ks-snode'); startRename(sn, sn.querySelector('.t')); } });
+    page.addEventListener('dblclick', (e) => { const t = e.target.closest('.ks-snode .t'); if (t) startRename(t.closest('.ks-snode'), t); });
+    /* The save and discard options, and the message about the lock, sit where the change was made: under the section heading in the
+       document and under its row in the contents, or on the added content item. */
+    S.structDone = [];
+    const otherChanges = () => (S.structure ? S.structure.ids.length + S.structure.renames.length - 1 : 0);
+    const alsoSaves = () => { const n = otherChanges(); return n > 0 ? ` Saving also includes ${n} other structure ${n === 1 ? 'change' : 'changes'}.` : ''; };
+    const snButtons = (kind, key) => `<span class="sp"></span><button type="button" data-sn="discard" data-kind="${kind}" data-key="${esc(String(key))}">Discard</button><button type="button" class="pri" data-sn="save">Save</button>`;
+    function structNoteHtml(kind, key) {
+      return `<div class="ks-sn-note" role="status">${icon('lock', 16)}<span><b>Added to the document structure.</b> It is locked to you until you save or discard.${alsoSaves()}</span>${snButtons(kind, key)}</div>`;
+    }
+    const doneNoteHtml = (text) => `<div class="ks-sn-note ok" role="status">${icon('check_circle', 16)}<span>${esc(text)}</span></div>`;
+    function renderStructBar() {
+      page.querySelectorAll('.ks-sn-note:not(.hint)').forEach((n) => n.remove());
+      const st = S.structure;
+      if (st) {
+        st.ids.forEach((id) => { const sec = secEl(id); if (sec) sec.insertAdjacentHTML('afterbegin', structNoteHtml('add', id)); });
+      }
+      S.structDone = S.structDone.filter((d) => d.el.isConnected);
+      S.structDone.forEach((d) => d.el.insertAdjacentHTML(d.el.classList.contains('ks-snode') ? 'beforeend' : 'afterbegin', doneNoteHtml(d.text)));
+    }
+    /* The same message in the contents, under the row that changed */
+    function treeNote(el, depth) {
+      const st = S.structure, pad = `margin-left:${4 + depth * 14 + 20}px`, btn = (kind, key) => `<span class="flex gap-xs mt-0.5"><button type="button" data-sn="discard" data-kind="${kind}" data-key="${esc(String(key))}" class="px-sm py-0 rounded-sm border border-current font-semibold">Discard</button><button type="button" data-sn="save" class="px-sm py-0 rounded-sm bg-light-primary text-light-on-primary font-semibold">Save</button></span>`;
+      const wrap = (inner) => `<div class="mt-0.5 mb-xs mr-xs rounded-sm bg-light-warning-container text-light-on-warning-container px-sm py-xs text-label-sm" style="${pad}" role="status">${inner}</div>`;
+      const added = st ? st.ids.find((id) => secEl(id) === el) : null;
+      if (added) return wrap(`<span class="inline-flex items-start gap-xs">${icon('lock', 14, 'mt-0.5')}<span><b>Added, not saved.</b> Locked to you.</span></span>${btn('add', added)}`);
+      const d = S.structDone.find((x) => x.el === el);
+      return d ? `<div class="mt-0.5 mb-xs mr-xs rounded-sm bg-light-success-container text-light-on-success-container px-sm py-xs text-label-sm" style="${pad}" role="status">${esc(d.text)}</div>` : '';
+    }
+    const noteDone = (el, text) => { S.structDone = S.structDone.filter((x) => x.el !== el); const d = { el, text }; S.structDone.push(d); setTimeout(() => { S.structDone = S.structDone.filter((x) => x !== d); renderStructBar(); if (!document.querySelector('.ks-rn')) renderTree(); }, 5000); };
+    const releaseIfEmpty = () => { const st = S.structure; if (st && !st.ids.length && !st.renames.length) S.structure = null; };
+    function discardAdded(id) {
+      const st = S.structure; if (!st || !st.ids.includes(id)) return; const el = secEl(id), next = (el && (el.previousElementSibling || el.nextElementSibling)) || null;
+      const title = el ? el.dataset.title : 'The item'; if (el) el.remove(); st.ids = st.ids.filter((x) => x !== id);
+      const was = !st.ids.length && !st.renames.length; releaseIfEmpty();
+      if (S.sel.secId === id || S.sel.id === id) setSel({ kind: 'document' });
+      if (next && next.classList) noteDone(next, `${title} removed. ${was ? 'The structure is unlocked.' : ''}`.trim()); refresh();
+    }
+    function discardStructure() { (S.structure ? S.structure.ids : []).forEach((id) => { const e = secEl(id); if (e) e.remove(); }); (S.structure ? S.structure.renames : []).forEach((r) => { r.el.dataset.title = r.from; r.el.querySelector('.t').textContent = r.from; }); S.structure = null; refresh(); KS.toast('Structure changes discarded. The structure is unlocked.'); }
+    function saveStructure() {
+      const st = S.structure; if (!st) return;
+      const els = [...st.renames.map((r) => r.el), ...st.ids.map((id) => secEl(id)).filter(Boolean)];
+      if (!els.length) { S.structure = null; return refresh(); }
+      const next = bump(S.versions[0].v), names = st.ids.map((id) => secEl(id).dataset.title);
+      const what = [names.length ? `Added ${names.join(', ')}` : '', ...st.renames.map((r) => `Renamed \u2018${r.from}\u2019 to \u2018${r.to}\u2019`)].filter(Boolean);
+      S.versions.unshift({ v: next, by: ME, when: '3 Dec 2026, ' + NOW(), what: what.join('. ') }); S.structure = null;
+      els.forEach((el) => noteDone(el, `Saved. New structure version v${next}, recorded as ${ME}.`)); refresh();
+    }
+    function structAction(b) {
+      const a = b.dataset.sn;
+      if (a === 'save') return saveStructure();
+      return discardAdded(b.dataset.key);
+    }
+    page.addEventListener('click', (e) => { const b = e.target.closest('[data-sn]'); if (b) { e.stopPropagation(); structAction(b); } });
+
+    /* ---------- Change actions ---------- */
+    /* Accepting keeps an insertion and drops a deletion. Rejecting does the opposite. */
+    function actOnChange(el, accept) {
+      const sec = el.closest('.ks-sec'), keep = (el.tagName === 'INS') === accept;
+      if (!isEditing(sec)) { KS.toast(lockedByOther(sec) ? `${sec.dataset.lock} holds the lock on ${sec.dataset.title}.` : `Edit ${sec.dataset.title} first. Accepting or rejecting a change is an edit, so it needs the lock.`); return false; }
+      if (keep) { while (el.firstChild) el.before(el.firstChild); }
+      el.remove(); S.dirty.add(sec.dataset.sec); return true;
+    }
+
+    /* ---------- Panel and global actions ---------- */
+    function setPanel(id) { S.panel = S.panel === id && id !== 'props' ? S.panel : id; renderPanel(); }
+    $('rail').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; S.panel = b.dataset.tab; S.pendingQuote = S.panel === 'comments' ? S.pendingQuote : null; renderPanel(); });
+    const selectDocument = () => { setSel({ kind: 'document' }); $('canvas').scrollTo({ top: 0, behavior: 'smooth' }); };
+    $('docTitle').addEventListener('click', selectDocument);
+    $('docTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectDocument(); } });
+    $('tree').addEventListener('click', (e) => {
+      const sn = e.target.closest('[data-sn]'); if (sn) return structAction(sn);
+      if (e.target.closest('[data-doc-go]')) return selectDocument();
+      const rn = e.target.closest('[data-node-rename]'); if (rn) { const el = S.nav.targets[+rn.dataset.nodeRename], hostBtn = rn.closest('[data-nav-i]').querySelector('[data-nav-go]'); return startRename(el, hostBtn); }
+      const f = e.target.closest('[data-filter]'); if (f) { S.filter = f.dataset.filter; return renderTree(); }
+      const tg = e.target.closest('[data-toggle]'); if (tg) { const c = S.nav.collapsed, k = tg.dataset.toggle; if (c.has(k)) c.delete(k); else c.add(k); return renderTree(); }
+      const all = e.target.closest('[data-nav-all]'); if (all) { S.nav.collapsed = all.dataset.navAll === 'collapse' ? new Set(S.nav.keys) : new Set(); return renderTree(); }
+      const ng = e.target.closest('[data-nav-go]');
+      if (ng && S.nav.targets[+ng.dataset.navGo] && S.nav.targets[+ng.dataset.navGo].classList.contains('ks-snode') && e.detail > 1) return;
+      if (ng) {
+        const el = S.nav.targets[+ng.dataset.navGo]; if (!el) return;
+        const sec = el.closest('.ks-sec'); if (sec) setSel({ kind: 'section', id: sec.dataset.sec, secId: sec.dataset.sec });
+        el.scrollIntoView({ block: 'start', behavior: 'smooth' }); el.classList.add('ks-flash'); setTimeout(() => el.classList.remove('ks-flash'), 1400);
+        S.nav.active = +ng.dataset.navGo; return paintNavActive(false);
+      }
+      const g = e.target.closest('[data-goto]'); if (!g) return;
+      const sec = secEl(g.dataset.goto); flashEl(sec); setSel({ kind: 'section', id: g.dataset.goto, secId: g.dataset.goto });
+      const b = bodyOf(sec); if (b && b.contentEditable === 'true') b.focus({ preventScroll: true });
+    });
+    $('tree').addEventListener('dblclick', (e) => { const ng = e.target.closest('[data-nav-go]'); const el = ng && S.nav.targets[+ng.dataset.navGo]; if (el && el.classList.contains('ks-snode')) startRename(el, ng); });
+    document.addEventListener('click', (e) => {
+      const m = e.target.closest('[data-mode]');
+      if (m) { S.mode = m.dataset.mode; page.className = `ks-page ${S.mode}`; document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b === m))); return; }
+      const a = e.target.closest('[data-act]'); if (!a || a.disabled) return;
+      const act = a.dataset.act, el = changeEls()[+a.dataset.i];
+      if (act === 'goto-versions') { S.panel = 'versions'; return renderPanel(); }
+      if (act === 'edit-item') return lockItem(a.dataset.sec);
+      if (act === 'discard') return discardItem(a.dataset.sec);
+      if (act === 'save-item') return saveItem(a.dataset.sec);
+      if (act === 'release') return releaseLock(a.dataset.sec);
+      if (act === 'notify') return KS.toast(`You will be told when ${secEl(a.dataset.sec).dataset.lock} releases ${secEl(a.dataset.sec).dataset.title}.`);
+      if (act === 'discard-structure') return discardStructure();
+      if (act === 'save-structure') return saveStructure();
+      if (act === 'open-impact') return setPanel('impact');
+      if (act === 'stub') return KS.toast(`${a.dataset.label} isn't part of this prototype`);
+      if (act === 'goto-change') return flashEl(el);
+      if (act === 'accept' || act === 'reject') { if (actOnChange(el, act === 'accept')) refresh(); return; }
+      if (act === 'accept-all' || act === 'reject-all') { const n = changeEls().filter((c) => actOnChange(c, act === 'accept-all')).length; refresh(); return n && KS.toast(`${n} ${n === 1 ? 'change' : 'changes'} ${act === 'accept-all' ? 'accepted' : 'rejected'}. Save the content item to record it.`); }
+      if (act === 'goto-comment') { const c = S.comments.find((x) => x.id === a.dataset.id); return flashEl(page.querySelector(`mark[data-cid="${c.id}"]`) || secEl(c.sec || 'overview')); }
+      if (act === 'toggle-comment') { const c = S.comments.find((x) => x.id === a.dataset.id); c.open = !c.open; return refresh(); }
+      if (act === 'post-comment') {
+        const t = ($('cmtText').value || '').trim(); if (!t) return KS.toast('Write a comment first.');
+        const id = 'c' + (S.comments.length + 1) + Date.now() % 1000;
+        if (S.pendingRange && S.pendingQuote) { try { const mk = document.createElement('mark'); mk.className = 'ks-cmt'; mk.dataset.cid = id; S.pendingRange.surroundContents(mk); } catch (err) { /* spans blocks: keep the comment without a highlight */ } }
+        S.comments.unshift({ id, by: ME, when: 'now', quote: S.pendingQuote || '', text: t, open: true, replies: 0 }); S.pendingQuote = null; S.pendingRange = null; return refresh();
+      }
+    });
+    window.addEventListener('beforeunload', (e) => { if (S.dirty.size || editingSecs().length || S.structure) { e.preventDefault(); e.returnValue = ''; } });
+
+    EXT.seed(); applyView(); setSel({ kind: 'section', id: 'about', secId: 'about' }); refresh();
+    page.querySelectorAll('.ks-sec.sel').forEach((e) => e.classList.remove('sel')); // start with a clean page: no item highlighted until you click one
+
+    $('panel').addEventListener('click', () => setTimeout(renderRail, 0));
+  })();
+  </script>
+</body>
+</html>

@@ -36,19 +36,36 @@
   ];
 
   const LANGUAGES = ['Arabic', 'Chinese (Simplified)', 'Chinese (Traditional)', 'French', 'German', 'Hindi', 'Indonesian', 'Italian', 'Japanese', 'Korean', 'Māori', 'Spanish', 'Vietnamese'];
-  const FORMS = [
-    { id: 2714376, name: 'Word publish batch request', pages: [{ label: 'Request', qs: [
-      { id: 'q1', label: 'Output format', type: 'SELECT', opts: ['Word (.docx)', 'PDF', 'Web page'], req: true },
-      { id: 'q2', label: 'Include tracked changes', type: 'CHECKBOX' }, { id: 'q3', label: 'Required by', type: 'DATE', req: true }, { id: 'q4', label: 'Notes for the publisher', type: 'TEXTAREA' }] }] },
-    { id: 2188149, name: 'Datestamp_Form.xml', pages: [{ label: 'Dates', qs: [
-      { id: 'q1', label: 'Effective date', type: 'DATE', req: true }, { id: 'q2', label: 'Review date', type: 'DATE' }, { id: 'q3', label: 'Expiry date', type: 'DATE' }] }] },
-    { id: 2188148, name: 'Ordinance_Form.xml', pages: [{ label: 'Ordinance', qs: [
-      { id: 'q1', label: 'Ordinance number', type: 'TEXT', req: true, max: 20 }, { id: 'q2', label: 'Jurisdiction', type: 'SELECT', opts: ['Australia', 'New Zealand'] }, { id: 'q3', label: 'Commencement', type: 'DATE' }] }] },
-    { id: 1979731, name: 'Keystone Form Fields', pages: [{ label: 'Examples', qs: [
-      { id: 'q1', label: 'Short text', type: 'TEXT' }, { id: 'q2', label: 'Long text', type: 'TEXTAREA' }, { id: 'q3', label: 'Number', type: 'NUMBER' },
-      { id: 'q4', label: 'Risk rating', type: 'RADIO', opts: ['Low', 'Medium', 'High'] }, { id: 'q5', label: 'Brand colour', type: 'COLOUR' }] }] },
-    { id: 2714062, name: 'Metadata Form', pages: [{ label: 'Page One', qs: [{ id: 'q1', label: 'Untitled Question', type: 'TEXT' }, { id: 'q2', label: 'Untitled Question', type: 'TEXT' }] }] },
+  /* Form fields: the inputs a reader fills in on a published page. This is the Keystone Form Fields form. */
+  const FF = [
+    { id: 'text', type: 'text', name: 'Short text', icon: 'short_text', note: 'One line of text', cfg: {} },
+    { id: 'textarea', type: 'textarea', name: 'Long text', icon: 'notes', note: 'Several lines of text', cfg: { rows: '4' } },
+    { id: 'number', type: 'number', name: 'Number', icon: 'tag', note: 'A number', cfg: {} },
+    { id: 'date', type: 'date', name: 'Date', icon: 'calendar_today', note: 'A date picker', cfg: {} },
+    { id: 'risk', type: 'radio', name: 'Risk rating', icon: 'radio_button_checked', note: 'Choose one: radio buttons', cfg: { opts: ['Low', 'Medium', 'High'], layout: 'inline' } },
+    { id: 'select', type: 'select', name: 'Dropdown', icon: 'arrow_drop_down_circle', note: 'Choose one from a list', cfg: { opts: ['Option 1', 'Option 2', 'Option 3'], placeholder: 'Select\u2026' } },
+    { id: 'checkbox', type: 'checkbox', name: 'Checkbox', icon: 'check_box', note: 'Yes or no', cfg: {} },
+    { id: 'colour', type: 'colour', name: 'Brand colour', icon: 'palette', note: 'Choose a colour', cfg: { def: '#3560c1' } },
   ];
+  const FF_TYPE = { text: 'Short text', textarea: 'Long text', number: 'Number', date: 'Date', radio: 'Single choice', select: 'Dropdown', checkbox: 'Checkbox', colour: 'Colour' };
+  const ffCfg = (el) => { try { return JSON.parse(el.dataset.cfg || '{}'); } catch (e) { return {}; } };
+  function ffRender(el) {
+    const c = ffCfg(el), t = el.dataset.ff, a = (k, v) => (v === undefined || v === '' || v === null ? '' : ` ${k}="${esc(v)}"`), ro = c.readonly ? ' readonly' : '', nm = 'ff_' + (c.name || 'field');
+    const req = c.required ? '<span class="req" aria-hidden="true"> *</span>' : '';
+    const label = `<span class="ks-ff-label">${esc(c.label || 'Untitled field')}${req}</span>`;
+    const opts = c.opts || [];
+    let ctl = '';
+    if (t === 'text') ctl = `<input type="text" tabindex="-1"${ro}${a('placeholder', c.placeholder)}${a('value', c.def)}${a('maxlength', c.maxlen)}>`;
+    else if (t === 'textarea') ctl = `<textarea tabindex="-1" rows="${esc(c.rows || 4)}"${ro}${a('placeholder', c.placeholder)}${a('maxlength', c.maxlen)}>${esc(c.def || '')}</textarea>`;
+    else if (t === 'number') ctl = `<input type="number" tabindex="-1"${ro}${a('placeholder', c.placeholder)}${a('value', c.def)}${a('min', c.min)}${a('max', c.max)}${a('step', c.step)}>`;
+    else if (t === 'date') ctl = `<input type="date" tabindex="-1"${ro}${a('value', c.def)}${a('min', c.min)}${a('max', c.max)}>`;
+    else if (t === 'radio') ctl = `<div class="ks-ff-opts ${c.layout === 'inline' ? 'inline' : ''}" role="radiogroup">${opts.map((o) => `<label class="ks-ff-opt"><input type="radio" tabindex="-1" name="${nm}" ${c.def === o ? 'checked' : ''}>${esc(o)}</label>`).join('') || '<span class="ks-ff-help">Add options in Properties.</span>'}</div>`;
+    else if (t === 'select') ctl = `<select tabindex="-1"><option>${esc(c.placeholder || 'Select\u2026')}</option>${opts.map((o) => `<option ${c.def === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+    else if (t === 'checkbox') ctl = `<label class="ks-ff-opt"><input type="checkbox" tabindex="-1" ${c.def ? 'checked' : ''}>${esc(c.label || 'Untitled field')}${req}</label>`;
+    else if (t === 'colour') ctl = `<input type="color" tabindex="-1" value="${esc(c.def || '#3560c1')}">`;
+    el.setAttribute('role', 'group'); el.setAttribute('aria-label', `Form field: ${c.label || 'Untitled field'}`); el.dataset.width = c.width || 'full';
+    el.innerHTML = `${t === 'checkbox' ? '' : label}${ctl}${c.help ? `<span class="ks-ff-help">${esc(c.help)}</span>` : ''}`;
+  }
 
   const CSS = `
     .ks-box { --bx:#6B7280; --bg:#F8F9FA; position:relative; border:1px solid var(--bx); border-left-width:4px; background:var(--bg); border-radius:6px; padding:10px 14px 2px; margin:14px 0; }
@@ -58,6 +75,15 @@
     .ks-box-title { display:flex; gap:8px; align-items:baseline; margin:0 0 6px !important; font-weight:700; font-size:15px; }
     .ks-box-num { color:var(--bx); font-variant-numeric:tabular-nums; white-space:nowrap; user-select:none; } .ks-box-num:empty { display:none; }
     .ks-box-name:empty::before { content:'Box title'; color:#9CA3AF; font-weight:400; }
+    .ks-ff { display:block; margin:12px 0; padding:8px 10px; border:1px dashed #B8C2D3; border-radius:6px; background:#FBFCFE; user-select:none; cursor:pointer; }
+    .ks-ff * { pointer-events:none; } .ks-ff[data-width="half"] { max-width:50%; } .ks-ff[data-width="third"] { max-width:33%; }
+    .ks-ff-label { display:block; font-weight:600; font-size:13px; margin-bottom:4px; color:#2B3240; } .ks-ff .req { color:#C0392B; }
+    .ks-ff input[type=text], .ks-ff input[type=number], .ks-ff input[type=date], .ks-ff textarea, .ks-ff select { width:100%; box-sizing:border-box; border:1px solid #BCC3CE; border-radius:4px; padding:5px 8px; font:inherit; font-size:14px; background:#fff; }
+    .ks-ff input[type=color] { width:56px; height:30px; padding:0; border:1px solid #BCC3CE; border-radius:4px; background:#fff; }
+    .ks-ff-help { display:block; font-size:12px; color:#6B7280; margin-top:4px; }
+    .ks-ff-opts { display:flex; flex-direction:column; gap:2px; } .ks-ff-opts.inline { flex-direction:row; flex-wrap:wrap; gap:4px 16px; }
+    .ks-ff-opt { display:flex; align-items:center; gap:6px; font-size:14px; }
+    .ks-ff.selected { box-shadow:0 0 0 2px #3560C1; border-style:solid; }
     .ks-box.selected, .ks-toc.selected, .ks-sheet.selected { box-shadow:0 0 0 2px #3560C1; }
     .ks-body a[data-link] { color:#1D5FA8; text-decoration:underline; text-underline-offset:2px; cursor:pointer; }
     .ks-body a[data-link="web"]::after { content:'\\2197'; font-size:.8em; margin-left:2px; } .ks-body a[data-link="email"]::before { content:'\\2709\\00a0'; font-size:.85em; }
@@ -89,12 +115,14 @@
   const colName = (i) => String.fromCharCode(65 + i);
 
   g.KSEditorExtras = {
-    SHEETS, TYPES,
+    SHEETS, TYPES, FF,
     create(ctx) {
       const { page, S, $, ME, elOf } = ctx;
+      /* An edition of the editor can switch features off, for example ctx.off = ['forms', 'translations'] */
+      const off = new Set(ctx.off || []);
       S.ext = {
-        formOpen: 2714376, answers: {}, saved: {}, attached: { doc: [2714376, 2188149, 2188148, 1979731, 2714062] },
-        transl: [
+        fq: '',
+        transl: off.has('translations') ? [] : [
           { id: 't1', name: `${ctx.DOC.name} (French)`, lang: 'French', locale: 'fr', cat: 'Replica', state: 'In progress', created: '12 Nov 2026', items: { about: '0.4', overview: '0.1', facts: '0.1', structure: '0.3' } },
           { id: 't2', name: `${ctx.DOC.name} (Chinese Simplified)`, lang: 'Chinese (Simplified)', locale: 'zh_CN', cat: 'Replica', state: 'Complete', created: '2 Nov 2026', items: { about: '0.4', overview: '0.2', facts: '0.1', structure: '0.3', alloc: '0.2', perf: '0.4', comm: '0.4' } },
         ],
@@ -409,6 +437,7 @@
         const toc = el.closest('.ks-toc'); if (toc) return { kind: 'toc', el: toc, secId: sec.dataset.sec };
         const a = el.closest('a[data-link]'); if (a) return { kind: 'link', el: a, secId: sec.dataset.sec };
         const bx = el.closest('.ks-box'); if (bx) return { kind: 'box', el: bx, secId: sec.dataset.sec };
+        const ff = !off.has('forms') && el.closest('.ks-ff'); if (ff) return { kind: 'formfield', el: ff, secId: sec.dataset.sec };
         return null;
       }
       const field = (id, label, input) => `<div class="mb-sm"><label for="${id}" class="block text-label-md text-light-on-surface-variant mb-xs">${label}</label>${input}</div>`;
@@ -447,6 +476,32 @@
             <p class="text-body-sm text-light-on-surface-muted mb-md">The list follows your section titles. Rename a section and the contents update.</p>
             <div class="flex flex-col gap-sm">${xbtn('toc-remove', 'Remove table of contents', 'delete_outline', 'danger', dis)}</div>`;
         }
+        if (s.kind === 'formfield') {
+          const c = ffCfg(el), t = el.dataset.ff, K = (k) => `data-xi="ff:${k}"`;
+          const txt = (id, k, label, v, ph = '') => field(id, label, `<input id="${id}" ${K(k)} type="text" value="${esc(v || '')}" placeholder="${esc(ph)}" ${dis} class="${inCls}">`);
+          const num = (id, k, label, v, extra = '') => field(id, label, `<input id="${id}" ${K(k)} type="number" value="${esc(v == null ? '' : v)}" ${extra} ${dis} class="${inCls}">`);
+          const dat = (id, k, label, v) => field(id, label, `<input id="${id}" ${K(k)} type="date" value="${esc(v || '')}" ${dis} class="${inCls}">`);
+          const chk = (k, label, v, hint = '') => `<label class="flex items-start gap-sm text-body-md py-0.5"><input type="checkbox" ${K(k)} ${v ? 'checked' : ''} ${dis} class="mt-1 rounded-sm text-light-primary focus:ring-0"><span>${label}${hint ? `<span class="block text-body-sm text-light-on-surface-muted">${hint}</span>` : ''}</span></label>`;
+          const dupe = ffIn().filter((x) => x !== el && ffCfg(x).name === c.name).length > 0;
+          let more = '';
+          if (t === 'text') more = `${txt('ffPh', 'placeholder', 'Placeholder', c.placeholder, 'Hint shown inside the empty field')}${txt('ffDef', 'def', 'Default value', c.def)}${num('ffMl', 'maxlen', 'Maximum length', c.maxlen, 'min="1"')}`;
+          else if (t === 'textarea') more = `${txt('ffPh', 'placeholder', 'Placeholder', c.placeholder, 'Hint shown inside the empty field')}${txt('ffDef', 'def', 'Default value', c.def)}${field('ffRows', 'Visible rows', optSel('ffRows', 'ff:rows', ['2', '3', '4', '5', '6', '8', '10'].map((n) => [n, n]), String(c.rows || '4'), dis))}${num('ffMl', 'maxlen', 'Maximum length', c.maxlen, 'min="1"')}`;
+          else if (t === 'number') more = `${txt('ffPh', 'placeholder', 'Placeholder', c.placeholder)}${num('ffDef', 'def', 'Default value', c.def)}<div class="grid grid-cols-3 gap-sm">${num('ffMin', 'min', 'Minimum', c.min)}${num('ffMax', 'max', 'Maximum', c.max)}${num('ffStep', 'step', 'Step', c.step, 'min="0" step="any"')}</div>`;
+          else if (t === 'date') more = `${dat('ffDef', 'def', 'Default date', c.def)}<div class="grid grid-cols-2 gap-sm">${dat('ffMin', 'min', 'Earliest date', c.min)}${dat('ffMax', 'max', 'Latest date', c.max)}</div>`;
+          else if (t === 'radio' || t === 'select') more = `${field('ffOpts', 'Options, one per line', `<textarea id="ffOpts" ${K('opts')} rows="5" ${dis} class="${inCls}">${esc((c.opts || []).join('\n'))}</textarea>`)}
+            ${field('ffDef', 'Selected to start with', optSel('ffDef', 'ff:def', [['', 'None'], ...(c.opts || []).map((o) => [o, o])], c.def || '', dis))}
+            ${t === 'radio' ? field('ffLay', 'Layout', optSel('ffLay', 'ff:layout', [['stacked', 'One under another'], ['inline', 'Side by side']], c.layout || 'stacked', dis)) : txt('ffPh', 'placeholder', 'Prompt shown first', c.placeholder, 'Select\u2026')}`;
+          else if (t === 'checkbox') more = chk('def', 'Ticked to start with', c.def);
+          else if (t === 'colour') more = field('ffDef', 'Default colour', `<input id="ffDef" ${K('def')} type="color" value="${esc(c.def || '#3560c1')}" ${dis} class="h-9 w-16 rounded-sm border border-light-outline p-0">`);
+          return `${ctx.head((FF.find((f) => f.id === el.dataset.preset) || FF[0]).icon, esc(c.label || 'Untitled field'), `Form field \u00B7 ${FF_TYPE[t]}`)}${lockNote(can, sec)}
+            ${txt('ffLabel', 'label', 'Label', c.label)}
+            ${field('ffName', 'Field name', `<input id="ffName" ${K('name')} type="text" value="${esc(c.name || '')}" ${dis} aria-describedby="ffNameNote" class="${inCls}"><p id="ffNameNote" class="text-body-sm mt-xs ${dupe ? 'text-light-error' : 'text-light-on-surface-muted'}">${dupe ? 'Another form field already uses this name. Choose a different one.' : 'Identifies the answer. Letters, numbers and underscores.'}</p>`)}
+            ${txt('ffHelp', 'help', 'Help text', c.help, 'Shown under the field')}
+            <div class="mb-sm">${chk('required', 'Required', c.required, 'The reader must answer before they can submit.')}${chk('readonly', 'Read only', c.readonly, 'Shown, but the reader cannot change it.')}</div>
+            ${more}
+            ${field('ffWidth', 'Width', optSel('ffWidth', 'ff:width', [['full', 'Full width'], ['half', 'Half width'], ['third', 'One third']], c.width || 'full', dis))}
+            <div class="flex flex-col gap-sm mt-md">${xbtn('ff-more', 'Insert another form field\u2026', 'add')}${xbtn('ff-remove', 'Remove form field', 'delete_outline', 'danger', dis)}</div>`;
+        }
         if (s.kind === 'sheet') {
           const def = sheetDef(el.dataset.sheet), wi = +el.dataset.ws || 0;
           return `${ctx.head('grid_on', esc(def.name), el.dataset.linked ? 'Linked spreadsheet' : 'Spreadsheet')}${lockNote(can, sec)}
@@ -473,11 +528,20 @@
           renumberBoxes();
         } else if (kind === 'toc') { el.dataset[key] = f.value; renderToc(el); rerender = key === 'level'; }
         else if (kind === 'sheet') { el.dataset.ws = f.value; renderSheet(el); }
+        else if (kind === 'ff') {
+          const c = ffCfg(el), v = f.type === 'checkbox' ? f.checked : f.value, live = e.type === 'input';
+          if (key === 'opts') { c.opts = String(v).split('\n').map((x) => x.trim()).filter(Boolean); if (!c.opts.includes(c.def)) c.def = ''; rerender = !live; }
+          else if (key === 'name') { c.name = String(v).replace(/[^A-Za-z0-9_]/g, '_'); if (!live) f.value = c.name; const dupe = ffIn().some((x) => x !== el && ffCfg(x).name === c.name), n = panel.querySelector('#ffNameNote'); if (n) { n.textContent = dupe ? 'Another form field already uses this name. Choose a different one.' : 'Identifies the answer. Letters, numbers and underscores.'; n.classList.toggle('text-light-error', dupe); n.classList.toggle('text-light-on-surface-muted', !dupe); } }
+          else c[key] = v;
+          if (key === 'label') { const h = panel.querySelector('h3'); if (h) h.textContent = c.label || 'Untitled field'; }
+          S.chipPin = Date.now(); /* redrawing the field moves the page selection; keep this field selected */
+          el.dataset.cfg = JSON.stringify(c); ffRender(el);
+        }
         ctx.touch(sec);
         if (rerender || (kind === 'box' && key === 'type')) ctx.renderPanel();
       }
-      panel.addEventListener('input', (e) => { if (e.target.matches('input[type="text"], input:not([type])')) onField(e); });
-      panel.addEventListener('change', (e) => { if (!e.target.matches('input[type="text"]')) onField(e); });
+      panel.addEventListener('input', (e) => { if (e.target.matches('input[type="text"], input:not([type])') || e.target.matches('[data-xi^="ff:"]:is(textarea, input[type="number"], input[type="color"], input[type="date"])')) onField(e); });
+      panel.addEventListener('change', (e) => { if (!e.target.matches('input[type="text"]') || e.target.dataset.xi === 'ff:name') onField(e); });
       panel.addEventListener('click', (e) => {
         const b = e.target.closest('[data-x]'); if (!b || b.disabled) return; const el = S.sel.el, a = b.dataset.x;
         if (a === 'box-remove') removeBox(el);
@@ -534,59 +598,85 @@
         box.querySelector('#trLang').addEventListener('change', (e) => { if (!edited && LANGUAGES.includes(e.target.value)) box.querySelector('#trName').value = `${ctx.DOC.name} (${e.target.value})`; });
       }
 
-      /* ---------- Forms ---------- */
-      const formKey = () => (S.sel.kind === 'document' || !scopeItem() ? 'doc' : scopeItem().dataset.sec);
-      const attachedTo = (k) => S.ext.attached[k] || (S.ext.attached[k] = k === 'doc' ? [] : [2188149]);
-      function qHtml(f, q, key) {
-        const id = `${f.id}-${q.id}`, ans = (S.ext.answers[key + ':' + f.id] || {})[q.id], v = ans == null ? '' : ans, lab = `${esc(q.label)}${q.req ? ' <span class="text-light-error" aria-hidden="true">*</span>' : ''}`;
-        const dat = `data-xi="form:${f.id}:${q.id}"`;
-        if (q.type === 'CHECKBOX') return `<label class="flex items-center gap-sm text-body-md py-xs"><input type="checkbox" ${dat} ${v ? 'checked' : ''} class="rounded-sm text-light-primary focus:ring-0">${lab}</label>`;
-        if (q.type === 'RADIO') return `<fieldset class="mb-sm"><legend class="block text-label-md text-light-on-surface-variant mb-xs">${lab}</legend>${q.opts.map((o) => `<label class="flex items-center gap-sm text-body-md py-0.5"><input type="radio" name="${id}" value="${esc(o)}" ${dat} ${v === o ? 'checked' : ''} class="text-light-primary focus:ring-0">${esc(o)}</label>`).join('')}</fieldset>`;
-        const ctl = q.type === 'TEXTAREA' ? `<textarea id="${id}" ${dat} rows="3" class="${inCls}">${esc(v)}</textarea>`
-          : q.type === 'SELECT' ? `<select id="${id}" ${dat} class="${inCls}"><option value="">Select…</option>${q.opts.map((o) => `<option ${v === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
-          : `<input id="${id}" ${dat} type="${{ DATE: 'date', NUMBER: 'number', COLOUR: 'color' }[q.type] || 'text'}" value="${esc(v || (q.type === 'COLOUR' ? '#3560c1' : ''))}" ${q.max ? `maxlength="${q.max}"` : ''} class="${inCls}">`;
-        return field(id, lab, ctl);
+      /* ---------- Forms: form fields to place in the content ---------- */
+      const canPlace = () => ctx.editingSecs().length > 0;
+      const ffToks = (q) => q.toLowerCase().split(/\s+/).filter(Boolean);
+      const ffMark = (t, toks) => {
+        if (!toks.length) return esc(t);
+        const rx = new RegExp('(' + toks.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'ig');
+        return String(t).split(rx).map((p, i) => (i % 2 ? `<mark class="bg-transparent font-bold text-light-primary">${esc(p)}</mark>` : esc(p))).join('');
+      };
+      const ffIn = (scope) => [...(scope || page).querySelectorAll('.ks-ff')];
+      const ffUniqueName = (base) => {
+        const root = base.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'field', taken = new Set(ffIn().map((x) => ffCfg(x).name));
+        let n = root, i = 2; while (taken.has(n)) n = root + '_' + i++; return n;
+      };
+      function ffList() {
+        const toks = ffToks(S.ext.fq || ''), can = canPlace();
+        const used = {}; ffIn().forEach((x) => { used[x.dataset.preset] = (used[x.dataset.preset] || 0) + 1; });
+        const shown = FF.filter((f) => toks.every((t) => (f.name + ' ' + f.note + ' ' + FF_TYPE[f.type]).toLowerCase().includes(t)));
+        return `${can ? '' : `<p class="mb-sm text-body-sm rounded-sm bg-light-info-container text-light-on-info-container px-sm py-xs flex items-start gap-xs">${icon('info', 16, 'mt-0.5 shrink-0')}<span>Choose Edit on a content item and place the cursor where the field should go. Then choose Insert beside a form field.</span></p>`}
+          <div class="flex items-center justify-between mb-xs"><h4 class="text-label-lg">Keystone Form Fields</h4><span class="text-label-sm text-light-on-surface-muted" aria-live="polite">${toks.length ? `${shown.length} of ${FF.length}` : FF.length}</span></div>
+          ${shown.length ? `<ul class="flex flex-col gap-xs">${shown.map((f) => `<li><button type="button" data-x="ffield" data-id="${f.id}" ${can ? '' : 'disabled'} aria-label="Insert ${esc(f.name)}" class="w-full flex items-center gap-sm px-sm py-sm rounded-md border border-light-outline-subtle text-left hover:bg-light-surface-subtle disabled:cursor-not-allowed disabled:hover:bg-transparent">
+            ${icon(f.icon, 22, can ? 'text-light-primary shrink-0' : 'text-light-on-surface-disabled shrink-0')}
+            <span class="min-w-0 flex-1"><span class="block text-body-md font-semibold ${can ? '' : 'text-light-on-surface-muted'}">${ffMark(f.name, toks)}</span><span class="block text-label-sm text-light-on-surface-muted">${ffMark(f.note, toks)}${used[f.id] ? ` \u00B7 in this document \u00D7${used[f.id]}` : ''}</span></span>
+            <span class="shrink-0 inline-flex items-center gap-xs text-label-md ${can ? 'text-light-primary' : 'text-light-on-surface-disabled'}">${icon('add', 16)}Insert</span></button></li>`).join('')}</ul>`
+    : `<p class="px-sm py-md text-center text-body-md text-light-on-surface-muted">No form field matches \u201C${esc(S.ext.fq)}\u201D. Try fewer or different words.</p>`}`;
+      }
+      function ffHere() {
+        const item = scopeItem(), list = ffIn(item || undefined);
+        if (!list.length) return `<p class="text-body-sm text-light-on-surface-muted">No form fields in this ${item ? 'content item' : 'document'} yet.</p>`;
+        const all = ffIn();
+        return `<ul class="flex flex-col gap-xs">${list.map((x) => { const c = ffCfg(x); return `<li><button type="button" data-x="ff-go" data-i="${all.indexOf(x)}" class="w-full flex items-center gap-sm px-sm py-xs rounded-sm text-left hover:bg-light-surface-subtle">${icon((FF.find((f) => f.id === x.dataset.preset) || FF[0]).icon, 18, 'text-light-on-surface-variant shrink-0')}<span class="min-w-0 flex-1"><span class="block text-body-md truncate">${esc(c.label || 'Untitled field')}${c.required ? ' <span class="text-light-error" aria-hidden="true">*</span>' : ''}</span><span class="block text-label-sm text-light-on-surface-muted">${FF_TYPE[x.dataset.ff]} \u00B7 ${esc(c.name)}</span></span></button></li>`; }).join('')}</ul>`;
+      }
+      const paintFF = () => { const p = $('panel'), a = p.querySelector('#fmFields'), b = p.querySelector('#ffHere'); if (a) a.innerHTML = ffList(); if (b) b.innerHTML = ffHere(); };
+      function insertFF(id) {
+        const p = FF.find((x) => x.id === id); if (!p) return;
+        if (!canPlace()) { KS.toast('Choose Edit on a content item first. Then place the cursor where the form field should go.'); return; }
+        const cfg = Object.assign({ label: p.name, name: ffUniqueName(p.name), required: false, help: '', width: 'full', readonly: false }, JSON.parse(JSON.stringify(p.cfg)));
+        const tmp = document.createElement('div');
+        tmp.innerHTML = `<div class="ks-ff" contenteditable="false" tabindex="0" data-ff="${p.type}" data-preset="${p.id}"></div>`;
+        const node = tmp.firstElementChild; node.dataset.cfg = JSON.stringify(cfg); ffRender(node);
+        if (!insertBlock(node)) return;
+        ctx.refresh({ panel: false }); touchEl(node);
+        /* Placing the cursor moves the selection after this click, so choose the new field once that has settled */
+        setTimeout(() => { select(node); ctx.setPanel('props'); }, 90);
+        KS.toast(`${p.name} inserted. Set it up in Properties.`);
+      }
+      panel.addEventListener('input', (e) => { if (e.target.id === 'fmQ') { S.ext.fq = e.target.value; paintFF(); } });
+      panel.addEventListener('keydown', (e) => {
+        if (e.target.id !== 'fmQ') return;
+        if (e.key === 'Escape' && e.target.value) { e.stopPropagation(); e.target.value = ''; S.ext.fq = ''; paintFF(); }
+        else if (e.key === 'Enter') { const first = $('panel').querySelector('#fmFields [data-x="ffield"]:not([disabled])'); if (first) { e.preventDefault(); insertFF(first.dataset.id); } }
+      });
+      page.addEventListener('click', (e) => { const x = e.target.closest('.ks-ff'); if (x) select(x); });
+      page.addEventListener('keydown', (e) => {
+        const x = e.target.closest && e.target.closest('.ks-ff'); if (!x) return;
+        if ((e.key === 'Delete' || e.key === 'Backspace') && editable(x)) { e.preventDefault(); removeFF(x); }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(x); }
+      });
+      function removeFF(x) {
+        const sec = secOf(x); if (!editable(x)) return; x.remove(); ctx.touch(sec);
+        ctx.setSel({ kind: 'section', id: sec.dataset.sec, secId: sec.dataset.sec }); ctx.refresh(); KS.toast('Form field removed.');
       }
       function formsBody() {
-        const key = formKey(), item = key === 'doc' ? null : scopeItem(), list = attachedTo(key).map((id) => FORMS.find((f) => f.id === id)).filter(Boolean);
-        const open = S.ext.formOpen, stamp = (f) => S.ext.saved[key + ':' + f.id];
+        const item = scopeItem();
         return `${ctx.head('dynamic_form', 'Forms', item ? esc(item.dataset.title) : esc(ctx.DOC.name))}
-          <p class="text-body-sm text-light-on-surface-variant mb-md">Forms hold information about the ${item ? 'content item' : 'document'}, such as dates and publishing requests. Answers are saved separately from the content, so you do not need to lock anything. Each save is recorded with your name.</p>
-          <ul class="flex flex-col gap-sm mb-md">${list.map((f) => `<li class="rounded-md border border-light-outline-subtle">
-            <button type="button" data-x="form-open" data-id="${f.id}" aria-expanded="${open === f.id}" class="w-full flex items-center gap-sm px-sm py-sm text-left hover:bg-light-surface-subtle rounded-md">${icon(open === f.id ? 'expand_more' : 'chevron_right', 18)}<span class="flex-1 min-w-0 truncate text-body-md font-semibold">${esc(f.name)}</span>${stamp(f) ? chip('Saved', 'success') : ''}</button>
-            ${open === f.id ? `<div class="px-md pb-md">${f.pages.map((pg) => `<p class="text-label-md text-light-on-surface-muted uppercase tracking-wider mb-xs mt-xs">${esc(pg.label)}</p>${pg.qs.map((q) => qHtml(f, q, key)).join('')}`).join('')}
-              <p class="text-body-sm text-light-error min-h-[1.25rem]" id="fmErr" role="alert"></p>
-              <div class="grid grid-cols-2 gap-sm">${xbtn('form-reset', 'Clear', 'restart_alt')}${xbtn('form-save', 'Save form', 'save', 'primary')}</div>
-              ${stamp(f) ? `<p class="mt-sm text-body-sm text-light-on-surface-muted">Saved by ${esc(stamp(f).by)}, ${esc(stamp(f).when)}</p>` : ''}</div>` : ''}</li>`).join('') || '<li class="text-body-sm text-light-on-surface-muted">No forms are attached.</li>'}</ul>
-          ${xbtn('form-attach', 'Attach a form…', 'add')}`;
+          <p class="text-body-sm text-light-on-surface-variant mb-sm">Choose a form field to place it in the content at the cursor. Then use Properties to set its label, whether it is required, its options and more.</p>
+          <label for="fmQ" class="sr-only">Search form fields</label>
+          <input id="fmQ" type="search" autocomplete="off" value="${esc(S.ext.fq || '')}" placeholder="Search form fields" class="${inCls} mb-sm">
+          <div id="fmFields" class="mb-lg">${ffList()}</div>
+          <h4 class="text-label-lg mb-xs border-t border-light-outline-subtle pt-md">Form fields in this ${item ? 'content item' : 'document'}</h4>
+          <div id="ffHere">${ffHere()}</div>`;
       }
-      function formDialog() {
-        const key = formKey(), have = attachedTo(key);
-        KS.dialog({
-          title: 'Attach a form', confirm: 'Attach', size: 'max-w-md',
-          body: `<p class="text-body-sm text-light-on-surface-variant mb-md">Choose a metadata form from the content library.</p><ul class="flex flex-col gap-xs">${FORMS.filter((f) => !have.includes(f.id)).map((f, i) => `<li><label class="flex items-center gap-sm px-sm py-xs rounded-sm cursor-pointer hover:bg-light-surface-subtle has-[:checked]:bg-light-primary-container"><input type="radio" name="fmPick" value="${f.id}" ${i === 0 ? 'checked' : ''} class="text-light-primary focus:ring-0">${icon('dynamic_form', 18, 'text-light-on-surface-variant')}${esc(f.name)}</label></li>`).join('') || '<li class="text-body-sm text-light-on-surface-muted">Every form is already attached.</li>'}</ul>`,
-          onConfirm: (b) => { const p = b.querySelector('input[name="fmPick"]:checked'); if (!p) return; have.push(+p.value); S.ext.formOpen = +p.value; ctx.renderPanel(); },
-        });
-      }
-      const keepAnswer = (e) => {
-        const f = e.target.closest('[data-xi^="form:"]'); if (!f) return; const [, fid, qid] = f.dataset.xi.split(':'), k = formKey() + ':' + fid;
-        (S.ext.answers[k] = S.ext.answers[k] || {})[qid] = f.type === 'checkbox' ? f.checked : f.value;
-      };
-      panel.addEventListener('input', keepAnswer); panel.addEventListener('change', keepAnswer);
       panel.addEventListener('click', (e) => {
         const b = e.target.closest('[data-x]'); if (!b || b.disabled) return; const a = b.dataset.x;
-        if (a === 'tr-new') translationDialog();
+        if (a === 'ffield') insertFF(b.dataset.id);
+        else if (a === 'ff-go') { const x = ffIn()[+b.dataset.i]; if (x) { x.scrollIntoView({ block: 'center', behavior: 'smooth' }); select(x); ctx.setPanel('props'); ctx.flashEl(x); } }
+        else if (a === 'ff-more') ctx.setPanel('forms');
+        else if (a === 'ff-remove') removeFF(S.sel.el);
+        else if (a === 'tr-new') translationDialog();
         else if (a === 'tr-open') KS.toast(`Opens ${S.ext.transl.find((t) => t.id === b.dataset.id).name} in a new tab.`);
-        else if (a === 'form-open') { S.ext.formOpen = S.ext.formOpen === +b.dataset.id ? null : +b.dataset.id; ctx.renderPanel(); }
-        else if (a === 'form-attach') formDialog();
-        else if (a === 'form-reset') { delete S.ext.answers[formKey() + ':' + S.ext.formOpen]; ctx.renderPanel(); }
-        else if (a === 'form-save') {
-          const f = FORMS.find((x) => x.id === S.ext.formOpen), k = formKey() + ':' + f.id, ans = S.ext.answers[k] || {};
-          const miss = f.pages.flatMap((p) => p.qs).filter((q) => q.req && !ans[q.id]);
-          if (miss.length) { panel.querySelector('#fmErr').textContent = `Answer ${miss.map((q) => q.label).join(', ')} before saving.`; return; }
-          S.ext.saved[k] = { by: ME, when: '4 Dec 2026, ' + new Date().toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase() };
-          KS.toast(`${f.name} saved. Recorded as ${ME}.`); ctx.renderPanel();
-        }
       });
 
       /* ---------- Back to the item being edited ---------- */

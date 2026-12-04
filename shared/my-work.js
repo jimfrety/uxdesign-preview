@@ -175,5 +175,6 @@
     });
   }
 
-  KS.myWork = { mount, count: () => open().length };
+  /* The editor's Workflow tab completes a task here too, so the two lists agree */
+  KS.myWork = { mount, count: () => open().length, resolve: (id) => st.gone.set(id, 'done'), unresolve: (id) => st.gone.delete(id) };
 })();
