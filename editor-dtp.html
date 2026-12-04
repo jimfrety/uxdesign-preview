@@ -127,7 +127,7 @@
     const ME = 'Jennifer Park';
 
     /* ---------- Sample data (shaped like the live fact sheet document) ---------- */
-    const DOC = { name: 'MyOrg Monthly Fact Sheet Foundation Document', path: '\\Root\\00. CAB Demo\\', version: '0.11', id: '2749165' };
+    const DOC = { name: 'Amendment C49arat', path: '\\Planning Scheme: arat - Ararat\\', version: '0.1', id: '9801592' };
     const LIBRARY = [
       { id: 'warn', name: 'Regulated warning: past performance', used: 9, ver: '1.4', html: '<p>Past performance is not a reliable indicator of future performance.</p>' },
       { id: 'priv', name: 'Privacy statement (short)', used: 22, ver: '3.0', html: '<p>We collect and use your personal information to administer your investment. Read our full privacy policy before you invest.</p>' },
@@ -203,68 +203,31 @@
     const stripHtml = (s) => `<div class="ks-strip" contenteditable="false"></div>`;
 
     const SECTIONS = [
-      { id: 'about', title: 'About Us', kind: 'plain', cid: '2749130', ver: '0.4', by: 'Priya Nair', when: '14 Nov 2026', html: `<h1>About Us</h1>
-        <h2>Who we are</h2>
-        <p>MyOrg has managed money for Australian and New Zealand investors since 2004. MyOrg Balanced Fund is one of our diversified options, designed for investors who want a steady return without needing to choose individual investments.</p>
-        <h2>What this fact sheet covers</h2>
-        <p>This fact sheet is updated every month. It shows how the fund is invested, what it costs and how it has performed.</p>` },
-      { id: 'overview', title: 'Fund Overview', kind: 'shared', name: 'Fund Overview', cid: '2749142', ver: '0.2', by: 'Jennifer Park', when: '17 Nov 2026', used: 14, html: `<h2>Fund Overview</h2><p>Aims to deliver a return of 6.55% pa above inflation, before fees, over 2 year periods by limiting the risk of negative returns over this timeframe. We take a conservative approach to meet our investment goal. This means the investment option may not always reach its target return, but in most cases we expect it to make a profit over its investment period.</p>` },
-      { id: 'structure', title: 'How the fund is invested', kind: 'plain', cid: '2749171', ver: '0.3', by: 'Michael Torres', when: '10 Nov 2026', html: `<h2>How the fund is invested</h2>
-        <p>The fund spreads your money across five asset classes. The chart shows the target mix, which we review every quarter.</p>${KSEditorObjects.figureHtml(KSEditorObjects.LIBRARY[0], { alt: 'Donut chart of the target asset mix: Australian shares 30%, International shares 25%, Property 10%, Bonds 25% and Cash 10%', caption: 'Target asset mix', numbering: 'auto', numtype: 'figure', align: 'block-center' })}
-        <h3>Growth assets</h3><p>Shares and property aim to grow your money over the long term. They can fall in value in the short term.</p>
-        <h3>Defensive assets</h3><p>Bonds and cash aim to steady returns when markets fall.</p>` },
-      { id: 'facts', title: 'Key Facts', kind: 'plain', cid: '2749151', ver: '0.6', by: 'Sarah Chen', when: '18 Nov 2026', lock: 'Sarah Chen', since: '1:52 pm', html: `<h2>Key Facts</h2>
-        <table><tbody>
-          <tr><th>Fund APIR</th><td>MOA0001AU</td></tr>
-          <tr><th>Inception date</th><td>14 March 2012</td></tr>
-          <tr><th>Fund size</th><td>$412.6m</td></tr>
-          <tr><th>Management fee</th><td>0.85% pa</td></tr>
-          <tr><th>Buy/sell spread</th><td>0.10% / 0.10%</td></tr>
-          <tr><th>Establishment fee</th><td>Nil</td></tr>
-          <tr><th>Distribution frequency</th><td>Quarterly</td></tr>
-        </tbody></table>` },
-      { id: 'alloc', title: 'Asset allocation', kind: 'plain', cid: '2749172', ver: '0.2', by: 'Michael Torres', when: '11 Nov 2026', html: `<h2>Asset allocation</h2>
-        <p>Ranges show how far the mix can move before we rebalance it.</p>
-        <table style="width:100%" class="blue wob" data-ts="wob blue" data-numbering="auto" data-caption="Target allocation and ranges"><tbody>
-          <tr><th>Asset class</th><th>Target</th><th>Range</th><th>Current</th></tr>
-          <tr><td>Australian shares</td><td>30%</td><td>20&ndash;40%</td><td>31.2%</td></tr>
-          <tr><td>International shares</td><td>25%</td><td>15&ndash;35%</td><td>24.1%</td></tr>
-          <tr><td>Property and infrastructure</td><td>10%</td><td>5&ndash;15%</td><td>9.6%</td></tr>
-          <tr><td>Bonds</td><td>25%</td><td>15&ndash;35%</td><td>26.4%</td></tr>
-          <tr><td>Cash</td><td>10%</td><td>0&ndash;20%</td><td>8.7%</td></tr>
-        </tbody></table>` },
-      { id: 'feetbl', title: 'Fee schedule (linked table)', kind: 'plain', cid: '2749173', ver: '0.1', by: 'Sarah Chen', when: '9 Nov 2026', html: `<h2>Fees at a glance</h2>
-        <table style="width:100%" contenteditable="false" data-linked="Fee schedule 2026.xlsx" data-numbering="auto" data-caption="Fees by investment option"><tbody>
-          <tr><th>Fee</th><th>Balanced</th><th>Conservative Balanced</th></tr>
-          <tr><td>Management fee</td><td>0.85% pa</td><td>0.62% pa</td></tr>
-          <tr><td>Buy/sell spread</td><td>0.10% / 0.10%</td><td>0.08% / 0.08%</td></tr>
-          <tr><td>Establishment fee</td><td>Nil</td><td>Nil</td></tr>
-        </tbody></table>` },
-      { id: 'perf', title: 'Performance', kind: 'plain', cid: '2749156', ver: '0.3', by: 'Michael Torres', when: '12 Nov 2026', html: `<h2>Performance</h2>
-        <p>Returns are shown after fees and before tax, for periods to the end of last month. Past performance is not a reliable indicator of future performance.</p>
-        <h3>Returns to the end of last month</h3><p>The table below shows fund and benchmark returns.</p>
-        <table><tbody><tr><th></th><th>1 month</th><th>3 months</th><th>1 year</th><th>3 years pa</th></tr>
-          <tr><td>Fund</td><td>0.8%</td><td>2.1%</td><td>6.4%</td><td>5.2%</td></tr><tr><td>Benchmark</td><td>0.7%</td><td>1.9%</td><td>5.9%</td><td>4.8%</td></tr></tbody></table>` },
-      { id: 'comm', title: 'Fund Commentary', kind: 'plain', cid: '2749163', ver: '0.5', by: 'Sarah Chen', when: '18 Nov 2026', html: `<h2>Fund Commentary</h2>
-        <h3>Market review</h3>
-        <p>Markets were <del data-author="Sarah Chen" data-t="2 Dec">volatile</del><ins data-author="Sarah Chen" data-t="2 Dec">mixed</ins> over the month. <mark class="ks-cmt" data-cid="c1">Global shares rose on easing inflation data</mark>, while bond yields moved lower. The fund's defensive assets helped limit the impact of weaker local property returns.</p>
-        <h3>Outlook</h3>
-        <p>We continue to hold a balanced mix of growth and defensive assets <ins data-author="Priya Nair" data-t="1 Dec">and expect to review that mix at the next quarterly meeting</ins>.</p>` },
+      { id: 's1_2', title: '2.0 Landscape character objectives to be achieved', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>To recognise the significance of the environmental and landscape values of the Grampians National Park and the Black Range in the local context and as a major natural feature tourist attraction.</p><p>To minimise the intrusion of development upon the landscape of the Grampians National Park and Black Range, whether the development detracts from the view towards the park, or views obtained from within the park.</p><p>To minimise the intrusion of development upon access roads leading towards the Grampians National Park and Black Range</p>` },
+      { id: 's1_3', title: '3.0 Permit requirement', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>A permit is not required to construct the following buildings or to construct or carry out the following works:</p><h3>Agricultural Activities:</h3><ul><li>To conduct agricultural activities including ploughing and fencing but not for the construction of a dam with a capacity of 3000 cubic metres or greater.</li><li>To construct a building or construct or carry out works where such buildings or works are specifically identified in a whole farm plan prepared to the satisfaction of the responsible authority.</li></ul><h3>Floodplain Works:</h3><ul><li>To construct or carry out floodplain management works by or on behalf of a floodplain management authority.</li></ul><h3>Infrastructure:</h3><ul><li>The lay-out of underground sewerage, water and gas mains, oil pipelines, underground telephone lines and underground power lines provided they do not alter the topography of the land.</li></ul><h3>Power Lines:</h3><ul><li>To erect telephone or power lines provided they do not involve the construction of towers or poles.</li></ul><h3>Small Buildings:</h3><ul><li>To construct a building that is ancillary to a dwelling, has a floor area of less than 100 square metres and is not used for accommodation.</li><li>To construct a building or extend an existing building where the total resultant floor area is less than 200 square metres.</li></ul><p>A permit is not required to remove, destroy or lop vegetation, as follows:</p><h3>Gardens</h3><ul><li>In a domestic garden.</li></ul><h3>Firewood</h3><ul><li>For use as firewood for heating or cooking purposes within the dwelling on the lot from which the wood was collected.</li></ul><h3>Non-Native</h3><ul><li>For the removal, destruction or lopping of non-native vegetation.</li></ul><h3>Other Requirements</h3><p>Buildings are to be clad in non-reflective materials in muted shades of green, brown, or grey, unless there are other visual means of limiting the appearance of the buildings as considered appropriate by the responsible authority.</p>` },
+      { id: 's1_4', title: '4.0 Application requirements', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>Council must seek the comments on any application in accordance with Section 52(1)(c) of the Act from the authority specified in Clause 66.06 or a schedule to that clause.</p>` },
+      { id: 's1_5', title: '5.0 Decision guidelines', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>The following decision guidelines apply to an application for a permit under Clause 42.03, in addition to those specified in Clause 42.03 and elsewhere in the scheme which must be considered, as appropriate, by the responsible authority:</p><ul><li>The views of the Department of Environment, Land, Water and Planning.</li><li>The ability to view the proposed building from prominent locations within Grampians National Park and Black Range.</li><li>The ability of the building to detract from views of the Grampians National Park and Black Range State Park.</li><li>The ability of the building to detract from the landscape values from the entry roads to the Grampians National Park and Black Range State Park.</li><li>The size and bulk of the proposed building.</li><li>The ability of existing vegetation to screen the proposed building from view.</li><li>The desirability of planting indigenous vegetation to screen the proposed building, in addition to requiring the building to be clad in muted shades.</li><li>The desirability of maintaining existing vegetation.</li></ul><h3>Background documents</h3><p>The Grampians National Park Plan of Management, (Parks Victoria. March 2003 )</p><p>The Grampians Surround Strategy, September 1991 Department of Planning</p><p>Black Range Information and Management Guide</p>` },
+      { id: 's2_2', title: '2.0 Landscape character objectives to be achieved', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>To recognise and protect the significance of the environmental and landscape values of the Mount Rouse area.</p><p>To minimise the intrusion of development upon the landscape of Mount Rouse.</p><p>To protect natural resources including flora and fauna.</p>` },
+      { id: 's2_3', title: '3.0 Permit requirement', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>A permit is not required to construct the following buildings or to construct or carry out the following works:</p><h3>Agricultural activities</h3><ul><li>To conduct agricultural activities including ploughing and fencing but not for the construction of a dam with a capacity of 3000 cubic metres or greater.</li><li>To construct a building or construct or carry out works where such buildings or works are specifically identified in a whole farm plan prepared to the satisfaction of the responsible authority.</li></ul><h3>Floodplain works</h3><ul><li>To construct or carry out floodplain management works by or on behalf of a floodplain management authority.</li></ul><h3>Infrastructure</h3><ul><li>The layout of underground sewerage, water and gas mains, oil pipelines, underground telephone lines and underground power lines provided they do not alter the topography of the land.</li></ul><h3>Power lines</h3><ul><li>To erect telephone or power lines provided they do not involve the construction of towers or poles.</li></ul><h3>Small buildings</h3><ul><li>To construct a building which is ancillary to a dwelling, has a floor area of less than 100 square metres and is not used for accommodation.</li><li>To construct a building or extend an existing building where the total resultant floor area is less than 200 square metres.</li></ul><p>A permit is not required to remove, destroy or lop vegetation, as follows:</p><h3>Gardens</h3><ul><li>In a domestic garden.</li></ul><h3>Firewood</h3><ul><li>For use as firewood for heating or cooking purposes within the dwelling on the lot from which the wood was collected.</li></ul><h3>Non-native</h3><ul><li>For the removal, destruction or lopping of non-native vegetation.</li></ul><h3>Other requirements</h3><p>Buildings should be clad in non-reflective materials in muted shades of green, brown, or grey, unless there are other visual means of limiting the appearance of the buildings as considered appropriate by the responsible authority.</p>` },
+      { id: 's2_4', title: '4.0 Application requirements', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>None specified.</p>` },
+      { id: 's2_5', title: '5.0 Decision guidelines', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>The following decision guidelines apply to an application for a permit under Clause 42.03, in addition to those specified in Clause 42.03 and elsewhere in the scheme which must be considered, as appropriate, by the responsible authority:</p><ul><li>The views of the Department of Environment, Land, Water and Planning.</li><li>The ability of the building to detract from the landscape values of the area.</li><li>The size and bulk of the proposed building.</li><li>The ability of existing vegetation to screen the proposed building from view.</li><li>The desirability of planting indigenous vegetation to screen the proposed building, in addition to requiring the building to be clad in muted shades.</li><li>The desirability of maintaining all existing vegetation.</li></ul>` },
+      { id: 'sn_s1_2', title: 'System note: Schedule 1, before 2.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s1_3', title: 'System note: Schedule 1, before 3.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s1_4', title: 'System note: Schedule 1, before 4.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s1_5', title: 'System note: Schedule 1, before 5.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s2_2', title: 'System note: Schedule 2, before 2.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s2_3', title: 'System note: Schedule 2, before 3.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s2_4', title: 'System note: Schedule 2, before 4.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s2_5', title: 'System note: Schedule 2, before 5.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
     ];
 
     /* ---------- State ---------- */
     const S = {
       mode: 'web', track: false, panel: 'props', filter: 'all', admin: true, spot: true,
-      sel: { kind: 'section', id: 'about' }, lastRange: null, dirty: new Set(), snaps: {}, hist: {}, structure: null, proposed: new Set(),
-      comments: [
-        { id: 'c1', by: 'Sarah Chen', when: '2 Dec', quote: 'Global shares rose on easing inflation data', text: 'Can we cite the source for this? Compliance will ask.', open: true, replies: 1 },
-        { id: 'c2', by: 'Priya Nair', when: '30 Nov', quote: 'Fund Overview', text: 'Objective return needs updating once the new target is signed off.', open: true, replies: 0, sec: 'overview' },
-      ],
+      sel: { kind: 'section', id: 's1_2' }, lastRange: null, dirty: new Set(), snaps: {}, hist: {}, structure: null, proposed: new Set(),
+      comments: [],
       versions: [
-        { v: '0.11', by: 'Jennifer Park', when: '19 Nov 2026', what: 'Updated document setting' },
-        { v: '0.10', by: 'Sarah Chen', when: '18 Nov 2026', what: 'Edited Fund Commentary' },
-        { v: '0.9', by: 'Jennifer Park', when: '17 Nov 2026', what: 'Added Performance returns table' },
-        { v: '0.8', by: 'Priya Nair', when: '14 Nov 2026', what: 'Edited Key Facts' },
+        { v: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', what: 'Copied from Keystone document 9801592' },
       ],
     };
 
@@ -344,9 +307,10 @@
     }
     /* The document structure: sections and sub-sections that group the content items, in order */
     const LAYOUT = [
-      { node: 1, title: 'About the fund' }, 'about', 'overview', { node: 2, title: 'Key facts' }, 'facts',
-      { node: 1, title: 'Investments' }, 'structure', { node: 2, title: 'Asset allocation' }, 'alloc', { node: 2, title: 'Fees' }, 'feetbl',
-      { node: 1, title: 'Performance and commentary' }, 'perf', 'comm',
+      { node: 1, title: 'SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY' }, 'sn_s1_2', { node: 2, title: '2.0 Landscape character objectives to be achieved' }, 's1_2',
+      'sn_s1_3', { node: 2, title: '3.0 Permit requirement' }, 's1_3', 'sn_s1_4', { node: 2, title: '4.0 Application requirements' }, 's1_4', 'sn_s1_5', { node: 2, title: '5.0 Decision guidelines' }, 's1_5',
+      { node: 1, title: 'SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY' }, 'sn_s2_2', { node: 2, title: '2.0 Landscape character objectives to be achieved' }, 's2_2',
+      'sn_s2_3', { node: 2, title: '3.0 Permit requirement' }, 's2_3', 'sn_s2_4', { node: 2, title: '4.0 Application requirements' }, 's2_4', 'sn_s2_5', { node: 2, title: '5.0 Decision guidelines' }, 's2_5',
     ];
     const snodeHtml = (n) => `<div class="ks-snode" data-level="${n.node}" data-title="${esc(n.title)}" contenteditable="false" role="heading" aria-level="${n.node}"><span class="n"></span><span class="t">${esc(n.title)}</span><small><span>Document section</span><button type="button" data-rename-node title="Rename this section" aria-label="Rename section ${esc(n.title)}">${icon('edit', 13)} Rename</button></small></div>`;
     page.innerHTML = LAYOUT.map((x) => (typeof x === 'string' ? sectionHtml(SECTIONS.find((s) => s.id === x)) : snodeHtml(x))).join('');
@@ -530,7 +494,7 @@
     function currentShared() {
       const id = S.sel.secId || S.sel.id;
       const s = id && secEl(id);
-      return s && s.classList.contains('shared') ? s : secEl('overview');
+      return s && s.classList.contains('shared') ? s : null;
     }
 
     function panelBody() {
@@ -565,7 +529,7 @@
           <div class="mt-sm">${pbtn('post-comment', 'Post comment', 'send', 'primary')}</div>`;
       }
       if (p === 'versions') {
-        const sec = secEl(S.sel.secId || S.sel.id) || secEl('about'), h = histOf(sec.dataset.sec);
+        const sec = secEl(S.sel.secId || S.sel.id) || secEl('s1_2'), h = histOf(sec.dataset.sec);
         const row = (v, i, extra) => v.event ? `<li class="py-sm border-b border-light-outline-subtle"><p class="text-label-md text-light-on-warning-container flex items-center gap-xs">${icon('lock_open', 14)}Lock released</p><p class="text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</p><p class="text-body-sm text-light-on-surface-muted">${esc(v.by)} · ${esc(v.when)}</p></li>` : `<li class="py-sm border-b border-light-outline-subtle"><div class="flex items-center justify-between"><span class="text-title-sm tabular-nums">v${v.v}</span>${v === h.find((x) => !x.event) ? chip('Current', 'success') : `<button type="button" data-act="stub" data-label="Compare versions" class="text-label-md text-light-primary hover:underline">Compare</button>`}</div>
           <p class="text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</p><p class="text-body-sm text-light-on-surface-muted">${avatar(v.by, 'w-4 h-4')} ${esc(v.by)} · ${esc(v.when)}${v.words ? ` · ${esc(v.words)}` : ''}</p></li>`;
         const structRows = S.versions.map((v, i) => `<li class="py-sm border-b border-light-outline-subtle"><div class="flex items-center justify-between"><span class="text-title-sm tabular-nums">v${v.v}</span>${i === 0 ? chip('Current', 'success') : `<button type="button" data-act="stub" data-label="Compare versions" class="text-label-md text-light-primary hover:underline">Compare</button>`}</div>
@@ -582,7 +546,9 @@
           <p class="text-body-sm text-light-on-surface-muted">To see the document versions, select the document title in Contents.</p>`;
       }
       if (p === 'impact') {
-        const sec = currentShared(), n = +sec.dataset.used, st = impactStats(n);
+        const sec = currentShared();
+        if (!sec) return `${head('hub', 'Impact', 'Shared content is not used in this document.')}<p class="text-body-sm text-light-on-surface-variant">Impact shows where a shared content item is used and what an edit changes in each document. This document has no shared content.</p>`;
+        const n = +sec.dataset.used, st = impactStats(n);
         return `${head('hub', 'Impact of editing shared content', `${esc(sec.dataset.name)} is used in ${n} documents. Edits apply in all of them.`)}
           <div class="grid grid-cols-2 gap-sm mb-md">
             ${[['Documents', n], ['Verified', st.verified], ['Published', st.published], ['Scheduled', st.scheduled.length], ['Open proposals', PROPOSALS.length]].map(([k, v]) => `<div class="rounded-md border border-light-outline-subtle p-sm"><p class="text-headline-md tabular-nums">${v}</p><p class="text-body-sm text-light-on-surface-variant">${k}</p></div>`).join('')}</div>
@@ -611,7 +577,7 @@
       }
       if (s.kind === 'table' && s.el && s.el.isConnected) return OBJ.tableBody();
       if (s.kind === 'image' && s.el && s.el.isConnected) return OBJ.imageBody();
-      const sec = secEl(s.id || s.secId) || secEl('about'), k = sec.dataset.kind;
+      const sec = secEl(s.id || s.secId) || secEl('s1_2'), k = sec.dataset.kind;
       const shared = k === 'shared', st = shared ? impactStats(+sec.dataset.used) : null, id = sec.dataset.sec;
       const lock = isEditing(sec) ? chip('Locked to you', 'warning') : lockedByOther(sec) ? chip(`Locked by ${sec.dataset.lock}`, 'paused') : chip('Not locked', 'neutral');
       const action = isEditing(sec) ? `${pbtn('save-item', 'Save…', 'save', 'primary', `data-sec="${id}"`)}${pbtn('discard', 'Discard and unlock', 'close', 'secondary', `data-sec="${id}"`)}`
@@ -1191,7 +1157,7 @@
     });
     window.addEventListener('beforeunload', (e) => { if (S.dirty.size || editingSecs().length || S.structure) { e.preventDefault(); e.returnValue = ''; } });
 
-    EXT.seed(); applyView(); setSel({ kind: 'section', id: 'about', secId: 'about' }); refresh();
+    applyView(); setSel({ kind: 'section', id: 's1_2', secId: 's1_2' }); refresh();
     page.querySelectorAll('.ks-sec.sel').forEach((e) => e.classList.remove('sel')); // start with a clean page: no item highlighted until you click one
 
     $('panel').addEventListener('click', () => setTimeout(renderRail, 0));
