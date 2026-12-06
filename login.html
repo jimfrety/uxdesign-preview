@@ -26,7 +26,7 @@
       <section class="flex flex-col gap-md" aria-label="About this sign-in">
         <p class="text-label-md text-brand-teal uppercase tracking-wider">Prototype review</p>
         <h1 class="font-headline text-headline-lg">Review the Keystone capability</h1>
-        <p class="text-body-lg text-light-on-surface-variant max-w-md">Choose a Keystone system and sign in. The prototype then works against that system, so you can review the package builder and process control with real access.</p>
+        <p class="text-body-lg text-light-on-surface-variant max-w-md">Sign in to a Keystone system to review the prototype with your own access, or carry on with sample data. Signing in is optional, and you can do it later from the header.</p>
         <ul class="flex flex-col gap-sm text-body-md text-light-on-surface-variant">
           <li class="flex items-start gap-sm"><span class="material-symbols-outlined text-[18px] text-light-primary mt-0.5" aria-hidden="true">lock</span>Your sign-in stays on this computer, held by the local prototype server.</li>
           <li class="flex items-start gap-sm"><span class="material-symbols-outlined text-[18px] text-light-primary mt-0.5" aria-hidden="true">visibility</span>The prototype only reads from Keystone. It does not change anything in the system.</li>
@@ -127,6 +127,12 @@
 
           <p id="login-error" hidden role="alert" class="rounded-sm px-md py-sm text-body-sm bg-light-error-container text-light-on-error-container"></p>
         </form>
+
+        <!-- Signing in is optional: the prototype also works with sample data -->
+        <div class="border-t border-light-outline-subtle pt-lg flex flex-col gap-sm">
+          <p class="text-body-md text-light-on-surface-variant">No Keystone account to hand? Review the whole prototype with sample data instead.</p>
+          <button type="button" id="btn-sample" class="self-start inline-flex items-center gap-xs px-lg py-sm rounded-sm border border-light-outline text-light-primary hover:bg-light-primary-container text-label-lg"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">dataset</span>Continue with sample data</button>
+        </div>
       </section>
     </div>
   </main>
@@ -145,6 +151,9 @@
       const n = new URLSearchParams(location.search).get('next') || '';
       return /^[A-Za-z0-9_\-./]+\.html(\?[A-Za-z0-9_=&%.\-]*)?$/.test(n) && !n.startsWith('//') ? n : 'process-control.html';
     };
+    /* "ks.sample" records that you chose sample data, so the prototype stops asking you to sign in */
+    const SAMPLE_KEY = 'ks.sample';
+    const setSample = (on) => { try { if (on) localStorage.setItem(SAMPLE_KEY, '1'); else localStorage.removeItem(SAMPLE_KEY); } catch (e) { /* storage not available */ } };
     const go = () => location.replace(nextUrl());
 
     const api = async (path, opts) => {
@@ -239,6 +248,7 @@
       state.challengeId = null;
       $('password').value = ''; $('manual-token').value = '';
       remember(envUrl());
+      setSample(false);
       go();
     }
 
@@ -284,7 +294,8 @@
     $('btn-mfa').addEventListener('click', doMfa);
     $('mfa-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doMfa(); } });
     $('btn-mfa-cancel').addEventListener('click', () => { state.challengeId = null; showError(''); setPhase('credentials'); });
-    $('si-continue').addEventListener('click', go);
+    $('si-continue').addEventListener('click', () => { setSample(false); go(); });
+    $('btn-sample').addEventListener('click', () => { setSample(true); go(); });
     $('si-switch').addEventListener('click', async () => { await api('/api/logout', { method: 'POST' }).catch(() => {}); showForm(); });
 
     function showForm() {

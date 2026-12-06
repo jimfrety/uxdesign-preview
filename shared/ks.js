@@ -371,17 +371,20 @@
 
   /* ---------- Keystone sign-in ----------
      Served by the prototype server on this computer (server/start.sh), every page needs a signed-in
-     Keystone session and sends you to login.html without one. A shared copy on the web, or a file
-     opened directly, shows the sample data instead. */
+     Keystone session and sends you to login.html the first time you open it. Signing in is optional:
+     "Continue with sample data" there is remembered (ks.sample), and the header keeps a Sign in link.
+     A shared copy on the web, or a file opened directly, shows the sample data instead. */
   const served = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
-  KS.session = { served, me: null, check: null, menu: false };
+  const sampleChosen = () => { try { return localStorage.getItem('ks.sample') === '1'; } catch (e) { return false; } };
+  KS.session = { served, me: null, check: null, menu: false, sample: sampleChosen() };
   const personaHtml = () => `<div class="flex items-center gap-sm">${KS.avatar('Jennifer Park', 'w-7 h-7')}<span class="text-body-sm">Jennifer Park</span></div>`;
   KS.session.paint = () => {
     const el = document.getElementById('sessionArea');
     if (!el) return;
     const { me, check, menu } = KS.session;
     if (!me) {
-      el.innerHTML = served ? '' : `<div class="flex items-center gap-md"><a href="login.html" class="text-label-md text-light-primary hover:underline">Sign in to Keystone</a>${personaHtml()}</div>`;
+      const next = served ? '?next=' + encodeURIComponent(location.pathname.replace(/^\//, '') + location.search) : '';
+      el.innerHTML = served && !KS.session.sample ? '' : `<div class="flex items-center gap-md"><span class="inline-flex items-center gap-xs text-label-sm text-light-on-surface-muted" title="This page shows sample data. Sign in to Keystone to use your own system.">${KS.icon('dataset', 14)}Sample data</span><a href="login.html${next}" class="text-label-md text-light-primary hover:underline">Sign in to Keystone</a>${personaHtml()}</div>`;
       return;
     }
     const user = (check && check.user) || {};
@@ -402,7 +405,7 @@
         </div></div>` : ''}`;
   };
   KS.session.signOut = () => fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {}).finally(() => { location.href = 'login.html'; });
-  if (served && !/\/login\.html$/.test(location.pathname)) {
+  if (served && !/\/login\.html$/.test(location.pathname) && !KS.session.sample) {
     const toLogin = () => location.replace('login.html?next=' + encodeURIComponent(location.pathname.replace(/^\//, '') + location.search));
     document.documentElement.style.visibility = 'hidden';
     KS.session.ready = fetch('/api/me', { credentials: 'same-origin' })
@@ -454,9 +457,9 @@
   KS.mountShell = (active, opts = {}) => {
     document.body.className = 'bg-light-surface text-light-on-surface font-body antialiased';
     const nav = [['dashboard', 'Dashboard'], ['folder_open', 'Browse & find'], ['verified_user', 'Verifications'], ['library_books', 'Clause banks'],
-      ['task_alt', 'My tasks'], ['work_outline', 'Portfolio management'], ['edit_document', 'Editor'], ['publish', 'Publishing'], ['group', 'Users & teams'], ['tune', 'Settings']];
-    const hrefs = { Dashboard: 'dashboard.html', 'Portfolio management': 'process-control.html', Editor: opts.editorHref || 'editor.html' };
-    const activeNav = ['Editor', 'Dashboard'].includes(active) ? active : 'Portfolio management';
+      ['task_alt', 'My tasks'], ['work_outline', 'Portfolio management'], ['edit_document', 'Editor'], ['edit_note', 'DTP editor'], ['publish', 'Publishing'], ['group', 'Users & teams'], ['tune', 'Settings']];
+    const hrefs = { Dashboard: 'dashboard.html', 'Portfolio management': 'process-control.html', Editor: 'editor.html', 'DTP editor': 'editor-dtp.html' };
+    const activeNav = ['Editor', 'DTP editor', 'Dashboard'].includes(active) ? active : 'Portfolio management';
     const navHtml = nav.map(([ic, t]) => {
       if (hrefs[t]) {
         const on = t === activeNav;

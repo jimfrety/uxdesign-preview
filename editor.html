@@ -111,8 +111,11 @@
     #ribbon.idle #ribbonTabs, #ribbon.idle #ribbonHome, #ribbon.idle #ribbonPane { display:none !important; }
     .ks-dv { border:1px dashed #9C9C9C; border-radius:6px; background:#F5F5F5; padding:12px 14px; margin:4px 0 10px; cursor:pointer; user-select:none; }
     .ks-dv.selected { border:1px solid #3560C1; background:#E0F3FE; }
-    ins { color:#0E6027; background:#E4F7E4; text-decoration:underline; text-underline-offset:2px; }
-    del { color:#750E13; background:#F7E4E6; text-decoration:line-through; }
+    /* Change markup only shows while the Track changes switch is on. When it is off the text reads as if every change were accepted. */
+    body.ks-tracking ins { color:#0E6027; background:#E4F7E4; text-decoration:underline; text-underline-offset:2px; }
+    body.ks-tracking del { color:#750E13; background:#F7E4E6; text-decoration:line-through; }
+    body:not(.ks-tracking) ins { color:inherit; background:none; text-decoration:none; }
+    body:not(.ks-tracking) .ks-page del, body:not(.ks-tracking) .ks-page li:has(> del:only-child) { display:none; }
     mark.ks-cmt { background:#FDEED3; border-bottom:2px solid #F3AD2E; }
 
     /* ---- Preview as a stakeholder ---- */
@@ -151,6 +154,9 @@
   <script src="shared/editor-objects.js"></script>
   <script src="shared/editor-word.js"></script>
   <script src="shared/editor-extras.js"></script>
+  <script src="shared/editor-panels.js"></script>
+  <script src="shared/editor-preview.js"></script>
+  <script src="shared/folder-nav.js"></script>
   <script src="shared/editor-dynamic.js"></script>
   <script src="shared/editor-workflow.js"></script>
   <script>
@@ -337,7 +343,7 @@
     $('bareMain').innerHTML = `
       <div class="px-lg py-sm border-b border-light-outline-subtle flex flex-wrap items-center justify-between gap-md shrink-0">
         <div class="min-w-0">
-          <p class="text-body-sm text-light-on-surface-muted truncate font-mono">${esc(DOC.path)}</p>
+          <div id="folderNav" class="relative min-w-0"></div>
           <div class="flex items-center gap-sm min-w-0">
             ${icon('edit_document', 20, 'text-light-primary')}
             <h1 class="text-title-md truncate cursor-pointer hover:underline" id="docTitle" role="button" tabindex="0" title="Select the document">${esc(DOC.name)}</h1>
@@ -346,13 +352,16 @@
           </div>
         </div>
         <div class="flex items-center gap-md">
-          <label class="flex items-center gap-sm text-body-sm text-light-on-surface-variant" for="viewSel">View
+          <div role="group" aria-label="Editor or published preview" class="flex rounded-sm border border-light-outline overflow-hidden">
+            <button type="button" data-view="edit" aria-pressed="true" title="Edit the document" class="inline-flex items-center gap-xs px-md py-xs text-label-md aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon('edit', 16)}Edit</button>
+            <button type="button" data-view="preview" aria-pressed="false" title="Preview the published output" class="inline-flex items-center gap-xs px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon('visibility', 16)}Preview</button>
+          </div>
+          <label id="viewGroup" class="flex items-center gap-sm text-body-sm text-light-on-surface-variant" for="viewSel">View
             <select id="viewSel" class="rounded-sm border border-light-outline bg-light-surface pl-sm pr-xl py-xs text-body-sm text-light-on-surface focus:border-light-primary focus:ring-0">
               <option value="authoring">Authoring (fields and conditions)</option>
               ${VARIANTS.map((v) => `<option value="${v.id}">Preview as ${esc(v.name)}</option>`).join('')}
             </select></label>
-          <a href="editor-dtp.html" class="text-label-md text-light-primary hover:underline" title="Open the DTP editor, which leaves out fields, conditions, data views, owners, workflow, forms and translations">DTP editor</a>
-          <div role="group" aria-label="Page layout" class="flex rounded-sm border border-light-outline overflow-hidden">
+          <div id="layoutGroup" role="group" aria-label="Page layout" class="flex rounded-sm border border-light-outline overflow-hidden">
             <button type="button" data-mode="web" aria-pressed="true" class="px-md py-xs text-label-md aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">Web</button>
             <button type="button" data-mode="doc" aria-pressed="false" class="px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">Document</button>
           </div>
@@ -360,7 +369,7 @@
         </div>
       </div>
       <div id="banner" class="hidden px-lg py-sm bg-light-info-container text-light-on-info-container text-body-sm items-center gap-md shrink-0"></div>
-      <div class="flex-1 flex min-h-0">
+      <div id="bodyRow" class="relative flex-1 flex min-h-0">
         <aside id="tree" aria-label="Document contents" class="w-72 bg-light-surface border-r border-light-outline-subtle flex flex-col shrink-0"></aside>
         <div class="flex-1 min-w-0 flex flex-col min-h-0">
           <div id="ribbon" role="toolbar" aria-label="Formatting" class="shrink-0 bg-light-surface border-b border-light-outline-subtle">
@@ -584,16 +593,16 @@
         if (n.type === 'node') {
           const key = 'n:' + n.num, open = !nav.collapsed.has(key);
           return `<li role="treeitem" aria-expanded="${open}" aria-level="${depth + 1}"><div data-nav-i="${T(n.el)}" class="group flex items-center gap-0.5 rounded-sm pr-sm mt-xs" style="${pad}">${chev(key, open, n.kids.length)}
-            <button type="button" data-nav-go="${nav.targets.length - 1}" class="flex-1 min-w-0 text-left flex items-baseline gap-xs py-xs rounded-sm hover:bg-light-surface-subtle"><span class="tabular-nums text-label-md text-light-primary">${n.num}</span><span class="truncate ${n.level === 1 ? 'text-title-sm' : 'text-label-lg'}">${esc(n.title)}</span></button>
+            <button type="button" data-nav-go="${nav.targets.length - 1}" class="flex-1 min-w-0 text-left flex items-baseline gap-xs py-xs rounded-sm hover:bg-light-surface-subtle"><span class="tabular-nums text-label-md text-light-primary">${n.num}</span><span class="min-w-0 break-words ${n.level === 1 ? 'text-title-sm' : 'text-label-lg'}">${esc(n.title)}</span></button>
             <button type="button" data-node-rename="${nav.targets.length - 1}" title="Rename ${esc(n.title)}" aria-label="Rename section ${esc(n.title)}" class="w-6 h-6 shrink-0 rounded-sm flex items-center justify-center text-light-on-surface-variant opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-light-surface-subtle">${icon('edit', 14)}</button>
             <span class="text-label-sm text-light-on-surface-muted tabular-nums" title="${countItems(n)} content items">${countItems(n)}</span></div>${treeNote(n.el, depth)}${open ? `<ul role="group">${draw(n.kids, depth + 1)}</ul>` : ''}</li>`;
         }
         if (n.type === 'item') {
           const i = n.info, key = 'i:' + i.id, open = !nav.collapsed.has(key), on = S.sel.secId === i.id || (S.sel.kind === 'section' && S.sel.id === i.id);
           return `<li role="treeitem" aria-level="${depth + 1}"><div data-nav-i="${T(n.el)}" class="flex items-center gap-0.5 rounded-sm" style="${pad}">${chev(key, open, 0)}
-            <button type="button" data-goto="${i.id}" aria-current="${on}" class="flex-1 min-w-0 text-left pl-xs pr-sm py-xs rounded-sm flex items-center gap-sm ${on ? 'bg-light-primary-container text-light-on-primary-container' : 'hover:bg-light-surface-subtle'}">
-              ${icon(ic[i.kind], 16, i.kind === 'shared' ? 'text-light-primary' : 'text-light-on-surface-variant')}
-              <span class="flex-1 min-w-0 truncate text-body-md">${esc(i.title)}</span>
+            <button type="button" data-goto="${i.id}" aria-current="${on}" class="flex-1 min-w-0 text-left pl-xs pr-sm py-xs rounded-sm flex items-start gap-sm ${on ? 'bg-light-primary-container text-light-on-primary-container' : 'hover:bg-light-surface-subtle'}">
+              ${icon(ic[i.kind], 16, (i.kind === 'shared' ? 'text-light-primary' : 'text-light-on-surface-variant') + ' mt-0.5 shrink-0')}
+              <span class="flex-1 min-w-0 break-words text-body-md">${esc(i.title)}</span>
               ${i.changes ? `<span class="inline-flex items-center gap-0.5 text-label-sm text-light-on-success-container" title="${i.changes} tracked ${i.changes === 1 ? 'change' : 'changes'}">${icon('rate_review', 14)}${i.changes}</span>` : ''}
               ${i.comments ? `<span class="inline-flex items-center gap-0.5 text-label-sm text-light-on-warning-container" title="${i.comments} open ${i.comments === 1 ? 'comment' : 'comments'}">${icon('chat_bubble_outline', 14)}${i.comments}</span>` : ''}
               ${myRoleNames(i.id).length ? `<span class="text-light-primary" title="You are ${esc(myRoleNames(i.id).join(', '))}">${icon('person', 14)}</span>` : ''}
@@ -679,6 +688,7 @@
         const els = changeEls();
         if (!els.length) return `${head('rate_review', 'Changes', 'Tracked changes in this document')}<p class="text-body-sm text-light-on-surface-muted">No tracked changes. Turn on Track changes in the toolbar and your edits will be listed here.</p>`;
         return `${head('rate_review', `${els.length} tracked ${els.length === 1 ? 'change' : 'changes'}`, 'Review each one, or accept or reject all.')}
+          ${S.track ? '' : `<div class="rounded-md bg-light-surface-subtle p-sm mb-md flex items-center justify-between gap-sm"><p class="text-body-sm text-light-on-surface-variant">The markup is hidden because Track changes is off.</p><button type="button" data-act="track-on" class="shrink-0 text-label-md text-light-primary hover:underline">Show markup</button></div>`}
           <div class="grid grid-cols-2 gap-sm mb-md">${pbtn('accept-all', 'Accept all', 'done_all')}${pbtn('reject-all', 'Reject all', 'close')}</div>
           <ul class="flex flex-col gap-sm">${els.map((el, i) => {
             const ins = el.tagName === 'INS', sec = el.closest('.ks-sec');
@@ -734,7 +744,7 @@
           ${[[changeEls().length, 'tracked changes to review', 'rate_review'], [openComments().length, 'open comments', 'chat_bubble_outline'], [editingSecs().length + (S.structure ? 1 : 0), 'items still locked for editing', 'lock'], [1, 'section not yet verified', 'verified_user']].map(([n, l, ic]) => `<li class="flex items-center gap-sm text-body-md">${icon(n ? 'warning_amber' : 'check_circle', 18, n ? 'text-light-warning' : 'text-light-success')}<span><b class="tabular-nums">${n}</b> ${l}</span></li>`).join('')}</ul>
         <fieldset class="mb-md"><legend class="text-label-md text-light-on-surface-variant mb-xs">Outputs</legend>
           ${['Web (HTML)', 'PDF', 'Word (.docx)'].map((l, i) => `<label class="flex items-center gap-sm py-xs text-body-md"><input type="checkbox" ${i < 2 ? 'checked' : ''} class="rounded-sm border-light-outline-input text-light-primary focus:ring-0">${l}</label>`).join('')}</fieldset>
-        <div class="flex flex-col gap-sm">${pbtn('stub', 'Preview publish', 'visibility', 'secondary', 'data-label="Publish preview"')}${pbtn('stub', 'Publish…', 'publish', 'primary', 'data-label="Publishing"')}</div>
+        <div class="flex flex-col gap-sm">${pbtn('preview-publish', 'Preview publish', 'visibility', 'secondary')}${pbtn('stub', 'Publish…', 'publish', 'primary', 'data-label="Publishing"')}</div>
         <p class="text-body-sm text-light-on-surface-muted mt-md">Publish settings, the live preview and Word import and export are the next screen in this design.</p>`;
     }
 
@@ -1015,11 +1025,12 @@
 
     /* Track changes */
     function setTrack(on) {
-      S.track = on; const b = $('trackBtn'); b.setAttribute('aria-checked', String(on));
+      S.track = on; document.body.classList.toggle('ks-tracking', on); const b = $('trackBtn'); b.setAttribute('aria-checked', String(on));
       b.classList.toggle('text-light-primary', on); b.classList.toggle('bg-light-primary-container', on);
       const k = b.querySelector('[data-knob]'); k.classList.toggle('bg-light-primary', on); k.classList.toggle('bg-light-on-surface-disabled', !on);
       k.firstElementChild.style.transform = on ? 'translateX(16px)' : '';
       KS.toast(on ? 'Track changes is on. Your edits are recorded.' : 'Track changes is off.');
+      if (S.panel === 'changes') renderPanel();
     }
     $('trackBtn').addEventListener('click', () => setTrack(!S.track));
     $('spotBtn').addEventListener('click', () => {
@@ -1486,8 +1497,10 @@
       if (act === 'save-structure') return saveStructure();
       if (act === 'back-authoring') { S.view = 'authoring'; return applyView(); }
       if (act === 'open-impact') return setPanel('impact');
+      if (act === 'preview-publish') return PV.setView('preview');
       if (act === 'stub') return KS.toast(`${a.dataset.label} isn't part of this prototype`);
-      if (act === 'goto-change') return flashEl(el);
+      if (act === 'track-on') return setTrack(true);
+      if (act === 'goto-change') return S.track ? flashEl(el) : KS.toast('Turn on Track changes to see this change in the document.');
       if (act === 'accept' || act === 'reject') { if (actOnChange(el, act === 'accept')) refresh(); return; }
       if (act === 'accept-all' || act === 'reject-all') { const n = changeEls().filter((c) => actOnChange(c, act === 'accept-all')).length; refresh(); return n && KS.toast(`${n} ${n === 1 ? 'change' : 'changes'} ${act === 'accept-all' ? 'accepted' : 'rejected'}. Save the content item to record it.`); }
       if (act === 'goto-comment') { const c = S.comments.find((x) => x.id === a.dataset.id); return flashEl(page.querySelector(`mark[data-cid="${c.id}"]`) || secEl(c.sec || 'overview')); }
@@ -1533,6 +1546,33 @@
       KS.verifications.mount($('tkVerifs'), { key: 'verifs-panel', compact: true, slim: true, onOpen: fromWidget });
     }
     $('panel').addEventListener('click', () => setTimeout(renderRail, 0));
+    /* Edit | Preview switch and the published preview (shared with the DTP editor). Dynamic content resolves for the chosen variant. */
+    const PV = KSPreview.create({
+      page, S, $, esc, docName: () => DOC.name, hide: ['viewGroup', 'layoutGroup'],
+      variants: VARIANTS, defaultVariant: () => (VARIANTS.some((v) => v.id === S.view) ? S.view : VARIANTS[0].id),
+      fieldValue: (id, v) => { const f = fieldById(id); return (f && f.v && f.v[v]) || ''; },
+      condShows: (el, v) => evalCond(el, v),
+    });
+    /* Quick access to this folder and its subfolders (sample contents), so people need not go to Browse & find */
+    KSFolderNav.mount($('folderNav'), { path: DOC.path, currentId: DOC.id, tree: {
+      folders: [
+        { name: 'Fact sheets', items: [
+          { id: '2749201', name: 'MyOrg Balanced Fund fact sheet', kind: 'document' },
+          { id: '2749202', name: 'MyOrg Conservative Balanced Fund fact sheet', kind: 'document' },
+          { id: '2749203', name: 'MyOrg Growth Fund fact sheet', kind: 'document' }] },
+        { name: 'Shared', folders: [
+          { name: 'Disclaimers', items: [{ id: '2749160', name: 'Past performance warning', kind: 'shared' }, { id: '2749161', name: 'General advice warning', kind: 'shared' }] }],
+          items: [
+            { id: '2749142', name: 'Fund Overview', kind: 'shared' }, { id: '2749151', name: 'Key Facts', kind: 'shared' },
+            { id: '2749171', name: 'How the fund is invested', kind: 'shared' }] },
+        { name: 'Images', folders: [{ name: 'Charts', items: [{ id: '2749310', name: 'Target asset mix', kind: 'image' }, { id: '2749311', name: 'Returns by period', kind: 'image' }] }], items: [{ id: '2749300', name: 'MyOrg logo', kind: 'image' }] },
+        { name: 'Data', items: [{ id: '2749301', name: 'Fee schedule 2026.xlsx', kind: 'sheet' }, { id: '2749302', name: 'Ten-year returns model', kind: 'sheet' }] },
+        { name: 'Archive', items: [] }],
+      items: [
+        { id: DOC.id, name: DOC.name, kind: 'document' },
+        { id: '2749166', name: 'MyOrg Quarterly Fact Sheet Foundation Document', kind: 'document' },
+        { id: '2749168', name: 'Fact sheet publishing checklist', kind: 'document' }] } });
+    KSPanels.mount({ key: 'editor' }); // collapsible, resizable Contents and context panels
   })();
   </script>
 </body>

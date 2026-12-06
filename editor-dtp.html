@@ -95,8 +95,11 @@
     #tree .ks-rn { font-size:13px; line-height:20px; font-weight:500; padding:1px 6px; }
     /* Tools stay out of the way until an item is being edited */
     #ribbon.idle #ribbonTabs, #ribbon.idle #ribbonHome, #ribbon.idle #ribbonPane { display:none !important; }
-    ins { color:#0E6027; background:#E4F7E4; text-decoration:underline; text-underline-offset:2px; }
-    del { color:#750E13; background:#F7E4E6; text-decoration:line-through; }
+    /* Change markup only shows while the Track changes switch is on. When it is off the text reads as if every change were accepted. */
+    body.ks-tracking ins { color:#0E6027; background:#E4F7E4; text-decoration:underline; text-underline-offset:2px; }
+    body.ks-tracking del { color:#750E13; background:#F7E4E6; text-decoration:line-through; }
+    body:not(.ks-tracking) ins { color:inherit; background:none; text-decoration:none; }
+    body:not(.ks-tracking) .ks-page del, body:not(.ks-tracking) .ks-page li:has(> del:only-child) { display:none; }
     mark.ks-cmt { background:#FDEED3; border-bottom:2px solid #F3AD2E; }
 
     /* ---- Spotlight: the item being edited stands out, everything else steps back ---- */
@@ -111,6 +114,15 @@
     .ks-page.spot .ks-sec.editing > .ks-body { box-shadow:none; }
     #ribbon button:disabled, #ribbon select:disabled { opacity:.38; cursor:not-allowed; }
     #tree button:focus-visible, #ribbon button:focus-visible, #rail button:focus-visible, #panel button:focus-visible, .ks-strip button:focus-visible { outline:2px solid #3560C1; outline-offset:1px; }
+    /* DTP table style (baseline2.pdf): charcoal header with white bold Arial, a rule under every row, a heavier rule at the foot, no vertical rules */
+    table.charcoal { --tc:#231F20; }
+    table.dtp { font-family:Arial, Helvetica, sans-serif; font-size:13px; color:#231F20; }
+    table.dtp th { background:var(--tc); color:#fff; border:0; font-weight:700; }
+    table.dtp td { border:0; border-bottom:1px solid #231F20; }
+    table.dtp tr:last-child td { border-bottom:2px solid #231F20; }
+    /* ---------- Preview publish: an HTML rendition of the published output ----------
+       Shows what the output looks like (fonts, headings, numbering, lists, tables) using the DTP published style from Baseline.pdf.
+       It does not show page layout: no pagination, margins, headers or footers. */
   </style>
 </head>
 <body>
@@ -119,6 +131,9 @@
   <script src="shared/editor-objects.js"></script>
   <script src="shared/editor-word.js"></script>
   <script src="shared/editor-extras.js"></script>
+  <script src="shared/editor-panels.js"></script>
+  <script src="shared/editor-preview.js"></script>
+  <script src="shared/folder-nav.js"></script>
   <script>
   (function () {
     'use strict';
@@ -127,7 +142,7 @@
     const ME = 'Jennifer Park';
 
     /* ---------- Sample data (shaped like the live fact sheet document) ---------- */
-    const DOC = { name: 'Amendment C49arat', path: '\\Planning Scheme: arat - Ararat\\', version: '0.1', id: '9801592' };
+    const DOC = { name: 'Amendment C49arat', path: '\\Planning Scheme: arat - Ararat\\', version: '0.5', id: '9801592' };
     const LIBRARY = [
       { id: 'warn', name: 'Regulated warning: past performance', used: 9, ver: '1.4', html: '<p>Past performance is not a reliable indicator of future performance.</p>' },
       { id: 'priv', name: 'Privacy statement (short)', used: 22, ver: '3.0', html: '<p>We collect and use your personal information to administer your investment. Read our full privacy policy before you invest.</p>' },
@@ -201,37 +216,60 @@
 
     /* ---------- Page content ---------- */
     const stripHtml = (s) => `<div class="ks-strip" contenteditable="false"></div>`;
+    /* DTP's table style and a figure, taken from baseline2.pdf. The DTP edition offers only DTP's own table style, because styles come from the customer settings. */
+    KSEditorObjects.LIBRARY.push({ id: 'setback', file: 'setback-envelope.jpg', name: 'Street edge and rear setback illustration', w: 1107, h: 579, kb: 103, src: 'assets/setback-envelope.jpg' });
+    KSEditorObjects.H.TYPES.splice(0, KSEditorObjects.H.TYPES.length, 'dtp'); KSEditorObjects.H.COLOURS.splice(0, KSEditorObjects.H.COLOURS.length, ['charcoal', 'Charcoal']);
 
     const SECTIONS = [
-      { id: 's1_2', title: '2.0 Landscape character objectives to be achieved', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>To recognise the significance of the environmental and landscape values of the Grampians National Park and the Black Range in the local context and as a major natural feature tourist attraction.</p><p>To minimise the intrusion of development upon the landscape of the Grampians National Park and Black Range, whether the development detracts from the view towards the park, or views obtained from within the park.</p><p>To minimise the intrusion of development upon access roads leading towards the Grampians National Park and Black Range</p>` },
-      { id: 's1_3', title: '3.0 Permit requirement', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>A permit is not required to construct the following buildings or to construct or carry out the following works:</p><h3>Agricultural Activities:</h3><ul><li>To conduct agricultural activities including ploughing and fencing but not for the construction of a dam with a capacity of 3000 cubic metres or greater.</li><li>To construct a building or construct or carry out works where such buildings or works are specifically identified in a whole farm plan prepared to the satisfaction of the responsible authority.</li></ul><h3>Floodplain Works:</h3><ul><li>To construct or carry out floodplain management works by or on behalf of a floodplain management authority.</li></ul><h3>Infrastructure:</h3><ul><li>The lay-out of underground sewerage, water and gas mains, oil pipelines, underground telephone lines and underground power lines provided they do not alter the topography of the land.</li></ul><h3>Power Lines:</h3><ul><li>To erect telephone or power lines provided they do not involve the construction of towers or poles.</li></ul><h3>Small Buildings:</h3><ul><li>To construct a building that is ancillary to a dwelling, has a floor area of less than 100 square metres and is not used for accommodation.</li><li>To construct a building or extend an existing building where the total resultant floor area is less than 200 square metres.</li></ul><p>A permit is not required to remove, destroy or lop vegetation, as follows:</p><h3>Gardens</h3><ul><li>In a domestic garden.</li></ul><h3>Firewood</h3><ul><li>For use as firewood for heating or cooking purposes within the dwelling on the lot from which the wood was collected.</li></ul><h3>Non-Native</h3><ul><li>For the removal, destruction or lopping of non-native vegetation.</li></ul><h3>Other Requirements</h3><p>Buildings are to be clad in non-reflective materials in muted shades of green, brown, or grey, unless there are other visual means of limiting the appearance of the buildings as considered appropriate by the responsible authority.</p>` },
-      { id: 's1_4', title: '4.0 Application requirements', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>Council must seek the comments on any application in accordance with Section 52(1)(c) of the Act from the authority specified in Clause 66.06 or a schedule to that clause.</p>` },
-      { id: 's1_5', title: '5.0 Decision guidelines', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>The following decision guidelines apply to an application for a permit under Clause 42.03, in addition to those specified in Clause 42.03 and elsewhere in the scheme which must be considered, as appropriate, by the responsible authority:</p><ul><li>The views of the Department of Environment, Land, Water and Planning.</li><li>The ability to view the proposed building from prominent locations within Grampians National Park and Black Range.</li><li>The ability of the building to detract from views of the Grampians National Park and Black Range State Park.</li><li>The ability of the building to detract from the landscape values from the entry roads to the Grampians National Park and Black Range State Park.</li><li>The size and bulk of the proposed building.</li><li>The ability of existing vegetation to screen the proposed building from view.</li><li>The desirability of planting indigenous vegetation to screen the proposed building, in addition to requiring the building to be clad in muted shades.</li><li>The desirability of maintaining existing vegetation.</li></ul><h3>Background documents</h3><p>The Grampians National Park Plan of Management, (Parks Victoria. March 2003 )</p><p>The Grampians Surround Strategy, September 1991 Department of Planning</p><p>Black Range Information and Management Guide</p>` },
-      { id: 's2_2', title: '2.0 Landscape character objectives to be achieved', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>To recognise and protect the significance of the environmental and landscape values of the Mount Rouse area.</p><p>To minimise the intrusion of development upon the landscape of Mount Rouse.</p><p>To protect natural resources including flora and fauna.</p>` },
-      { id: 's2_3', title: '3.0 Permit requirement', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>A permit is not required to construct the following buildings or to construct or carry out the following works:</p><h3>Agricultural activities</h3><ul><li>To conduct agricultural activities including ploughing and fencing but not for the construction of a dam with a capacity of 3000 cubic metres or greater.</li><li>To construct a building or construct or carry out works where such buildings or works are specifically identified in a whole farm plan prepared to the satisfaction of the responsible authority.</li></ul><h3>Floodplain works</h3><ul><li>To construct or carry out floodplain management works by or on behalf of a floodplain management authority.</li></ul><h3>Infrastructure</h3><ul><li>The layout of underground sewerage, water and gas mains, oil pipelines, underground telephone lines and underground power lines provided they do not alter the topography of the land.</li></ul><h3>Power lines</h3><ul><li>To erect telephone or power lines provided they do not involve the construction of towers or poles.</li></ul><h3>Small buildings</h3><ul><li>To construct a building which is ancillary to a dwelling, has a floor area of less than 100 square metres and is not used for accommodation.</li><li>To construct a building or extend an existing building where the total resultant floor area is less than 200 square metres.</li></ul><p>A permit is not required to remove, destroy or lop vegetation, as follows:</p><h3>Gardens</h3><ul><li>In a domestic garden.</li></ul><h3>Firewood</h3><ul><li>For use as firewood for heating or cooking purposes within the dwelling on the lot from which the wood was collected.</li></ul><h3>Non-native</h3><ul><li>For the removal, destruction or lopping of non-native vegetation.</li></ul><h3>Other requirements</h3><p>Buildings should be clad in non-reflective materials in muted shades of green, brown, or grey, unless there are other visual means of limiting the appearance of the buildings as considered appropriate by the responsible authority.</p>` },
-      { id: 's2_4', title: '4.0 Application requirements', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>None specified.</p>` },
-      { id: 's2_5', title: '5.0 Decision guidelines', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p>The following decision guidelines apply to an application for a permit under Clause 42.03, in addition to those specified in Clause 42.03 and elsewhere in the scheme which must be considered, as appropriate, by the responsible authority:</p><ul><li>The views of the Department of Environment, Land, Water and Planning.</li><li>The ability of the building to detract from the landscape values of the area.</li><li>The size and bulk of the proposed building.</li><li>The ability of existing vegetation to screen the proposed building from view.</li><li>The desirability of planting indigenous vegetation to screen the proposed building, in addition to requiring the building to be clad in muted shades.</li><li>The desirability of maintaining all existing vegetation.</li></ul>` },
-      { id: 'sn_s1_2', title: 'System note: Schedule 1, before 2.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
-      { id: 'sn_s1_3', title: 'System note: Schedule 1, before 3.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
-      { id: 'sn_s1_4', title: 'System note: Schedule 1, before 4.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
-      { id: 'sn_s1_5', title: 'System note: Schedule 1, before 5.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
-      { id: 'sn_s2_2', title: 'System note: Schedule 2, before 2.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
-      { id: 'sn_s2_3', title: 'System note: Schedule 2, before 3.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
-      { id: 'sn_s2_4', title: 'System note: Schedule 2, before 4.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
-      { id: 'sn_s2_5', title: 'System note: Schedule 2, before 5.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 's1_2', title: '2.0 Landscape character objectives to be achieved', kind: 'plain', cid: '—', ver: '0.3', by: 'Sarah Chen', when: '3 Dec 2026', html: `<p>To recognise the significance of the environmental and landscape values of the Grampians National Park and the Black Range in the local context and as a <mark class="ks-cmt" data-cid="c1">major natural feature</mark> <del data-author="Sarah Chen" data-t="3 Dec">tourist</del><ins data-author="Sarah Chen" data-t="3 Dec">visitor</ins> attraction.</p><p>To minimise the intrusion of development upon the landscape of the Grampians National Park and Black Range, whether the development detracts from the view towards the park, or views obtained from within the park.</p><p>To minimise the intrusion of development upon access roads leading towards the Grampians National Park and Black Range</p>` },
+      { id: 's1_3', title: '3.0 Permit requirement', kind: 'plain', cid: '—', ver: '0.2', by: 'Priya Nair', when: '3 Dec 2026', html: `<p>A permit is not required to construct the following buildings or to construct or carry out the following works:</p><h3>Agricultural Activities:</h3><ul><li>To conduct agricultural activities including ploughing and fencing but not for the construction of a dam with <mark class="ks-cmt" data-cid="c2">a capacity of <del data-author="Priya Nair" data-t="3 Dec">3000</del><ins data-author="Priya Nair" data-t="3 Dec">2000</ins> cubic metres</mark> or greater.</li><li>To construct a building or construct or carry out works where such buildings or works are specifically identified in a whole farm plan prepared to the satisfaction of the responsible authority.</li></ul><h3>Floodplain Works:</h3><ul><li>To construct or carry out floodplain management works by or on behalf of a floodplain management authority.</li></ul><h3>Infrastructure:</h3><ul><li>The lay-out of underground sewerage, water and gas mains, oil pipelines, underground telephone lines and underground power lines provided they do not alter the topography of the land.</li></ul><h3>Power Lines:</h3><ul><li>To erect telephone or power lines provided they do not involve the construction of towers or poles.</li></ul><h3>Small Buildings:</h3><ul><li>To construct a building that is ancillary to a dwelling, has a floor area of less than 100 square metres and is not used for accommodation.</li><li>To construct a building or extend an existing building where the total resultant floor area is less than 200 square metres.</li></ul><p>A permit is not required to remove, destroy or lop vegetation, as follows:</p><h3>Gardens</h3><ul><li>In a domestic garden.</li></ul><h3>Firewood</h3><ul><li>For use as firewood for heating or cooking purposes within the dwelling on the lot from which the wood was collected.</li></ul><h3>Non-Native</h3><ul><li>For the removal, destruction or lopping of non-native vegetation.</li></ul><h3>Other Requirements</h3><p>Buildings are to be clad in non-reflective materials in muted shades of green, brown, or grey, unless there are other visual means of limiting the appearance of the buildings as considered appropriate by the responsible authority.</p>` },
+      { id: 's1_4', title: '4.0 Application requirements', kind: 'plain', cid: '—', ver: '0.3', by: 'Jennifer Park', when: '3 Dec 2026', html: `<p>Council must seek the comments on any application in accordance with Section 52(1)(c) of the Act from the authority specified in Clause 66.06 or a schedule to that clause.</p><p>An application must be accompanied by the following information, <mark class="ks-cmt" data-cid="c3">as appropriate</mark>, to the satisfaction of the responsible authority.</p><table class="dtp charcoal" data-ts="dtp charcoal" data-numbering="auto" data-caption="Information to accompany an application" style="width:100%"><tbody><tr><th style="width:24%">Type of application</th><th style="width:60%">Information required</th><th style="width:16%">Scale</th></tr><tr><td>Buildings and works</td><td>A site plan showing the location of the building or works, existing vegetation and access.</td><td><del data-author="Jennifer Park" data-t="3 Dec">1:500</del><ins data-author="Jennifer Park" data-t="3 Dec">1:250</ins></td></tr><tr><td>Buildings and works</td><td>Elevations showing building height, external materials and colours.</td><td>1:100</td></tr><tr><td>Vegetation removal</td><td>A plan showing the vegetation to be removed and the reason for its removal.</td><td>1:500</td></tr><tr><td>Subdivision</td><td>A landscape assessment of the effect of the proposed lots and access on the landscape values of the area.</td><td>Not applicable</td></tr></tbody></table>` },
+      { id: 's1_5', title: '5.0 Decision guidelines', kind: 'plain', cid: '—', ver: '0.2', by: 'Sarah Chen', when: '2 Dec 2026', html: `<p>The following decision guidelines apply to an application for a permit under Clause 42.03, in addition to those specified in Clause 42.03 and elsewhere in the scheme which must be considered, as appropriate, by the responsible authority:</p><ul><li>The views of the Department of Environment, Land, Water and Planning.</li><li>The ability to view the proposed building from prominent locations within Grampians National Park and Black Range.</li><li>The ability of the building to detract from views of the Grampians National Park and Black Range State Park.</li><li>The ability of the building to detract from the landscape values from the entry roads to the Grampians National Park and Black Range State Park.</li><li>The size and bulk of the proposed building.</li><li>The ability of existing vegetation to screen the proposed building from view.</li><li>The desirability of planting indigenous vegetation to screen the proposed building, in addition to requiring the building to be clad in muted shades.</li><li>The desirability of maintaining existing vegetation.</li><li><ins data-author="Priya Nair" data-t="2 Dec">The effect of the proposed building on the setting of any nearby heritage place.</ins></li></ul><h3>Background documents</h3><p>The Grampians National Park Plan of Management, (Parks Victoria. March 2003 )</p><p>The Grampians Surround Strategy, September 1991 Department of Planning</p><p>Black Range Information and Management Guide</p>` },
+      { id: 's2_2', title: '2.0 Landscape character objectives to be achieved', kind: 'plain', cid: '—', ver: '0.2', by: 'Priya Nair', when: '2 Dec 2026', html: `<p>To recognise and protect the significance of the environmental and landscape values of the Mount Rouse area.</p><p>To minimise the intrusion of development upon the landscape of Mount Rouse.</p><p>To protect natural resources including flora<del data-author="Priya Nair" data-t="2 Dec"> and</del><ins data-author="Priya Nair" data-t="2 Dec">,</ins> fauna<ins data-author="Priya Nair" data-t="2 Dec"> and waterways</ins>.</p>` },
+      { id: 's2_3', title: '3.0 Permit requirement', kind: 'plain', cid: '—', ver: '0.2', by: 'Priya Nair', when: '3 Dec 2026', html: `<p>A permit is not required to construct the following buildings or to construct or carry out the following works:</p><h3>Agricultural activities</h3><ul><li>To conduct agricultural activities including ploughing and fencing but not for the construction of a dam with a capacity of 3000 cubic metres or greater.</li><li>To construct a building or construct or carry out works where such buildings or works are specifically identified in a whole farm plan prepared to the satisfaction of the responsible authority.</li></ul><h3>Floodplain works</h3><ul><li>To construct or carry out floodplain management works by or on behalf of a floodplain management authority.</li></ul><h3>Infrastructure</h3><ul><li>The layout of underground sewerage, water and gas mains, oil pipelines, underground telephone lines and underground power lines provided they do not alter the topography of the land.</li></ul><h3>Power lines</h3><ul><li>To erect telephone or power lines provided they do not involve the construction of towers or poles.</li></ul><h3>Small buildings</h3><ul><li>To construct a building which is ancillary to a dwelling, has a floor area of less than 100 square metres and is not used for accommodation.</li><li>To construct a building or extend an existing building where the total resultant floor area is less than 200 square metres.</li></ul><p>A permit is not required to remove, destroy or lop vegetation, as follows:</p><h3>Gardens</h3><ul><li>In a domestic garden.</li></ul><h3>Firewood</h3><ul><li>For use as firewood for heating or cooking purposes within the dwelling on the lot from which the wood was collected.</li></ul><h3>Non-native</h3><ul><li>For the removal, destruction or lopping of non-native vegetation.</li></ul><h3>Other requirements</h3><p>Buildings should be clad in non-reflective materials in muted shades of green, brown, or grey, unless there are other visual means of limiting the appearance of the buildings as considered appropriate by the responsible authority.</p>${KSEditorObjects.figureHtml(KSEditorObjects.LIBRARY.find((i) => i.id === 'setback'), { w: 480, align: 'block-left', numbering: 'auto', caption: 'Illustration of street edge and rear setback conditions and the potential built form', alt: 'Section diagram of a building set back from the rear boundary, with a 30 degree maximum building envelope, 3 metre setbacks, a minimum 3 metre landscaped rear setback and primary outlooks.' })}` },
+      { id: 's2_4', title: '4.0 Application requirements', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', html: `<p>None specified.</p>` },
+      { id: 's2_5', title: '5.0 Decision guidelines', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', html: `<p>The following decision guidelines apply to an application for a permit under Clause 42.03, in addition to those specified in Clause 42.03 and elsewhere in the scheme which must be considered, as appropriate, by the responsible authority:</p><ul><li>The views of the Department of Environment, Land, Water and Planning.</li><li>The ability of the building to detract from the landscape values of the area.</li><li>The size and bulk of the proposed building.</li><li>The ability of existing vegetation to screen the proposed building from view.</li><li>The desirability of planting indigenous vegetation to screen the proposed building, in addition to requiring the building to be clad in muted shades.</li><li>The desirability of maintaining all existing vegetation.</li></ul>` },
+      { id: 'sn_s1_2', title: 'System note: Schedule 1, before 2.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s1_3', title: 'System note: Schedule 1, before 3.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s1_4', title: 'System note: Schedule 1, before 4.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s1_5', title: 'System note: Schedule 1, before 5.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s2_2', title: 'System note: Schedule 2, before 2.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s2_3', title: 'System note: Schedule 2, before 3.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s2_4', title: 'System note: Schedule 2, before 4.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
+      { id: 'sn_s2_5', title: 'System note: Schedule 2, before 5.0', kind: 'plain', cid: '—', ver: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', html: `<p><i>System Note: The following ordinance will be modified in Sub-Clause:42.03 SIGNIFICANT LANDSCAPE OVERLAY, Schedule:SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY</i></p>` },
     ];
 
     /* ---------- State ---------- */
     const S = {
+      view: 'authoring', // the DTP edition has no View selector, but the shared table and image tools only work in the authoring view
       mode: 'web', track: false, panel: 'props', filter: 'all', admin: true, spot: true,
-      sel: { kind: 'section', id: 's1_2' }, lastRange: null, dirty: new Set(), snaps: {}, hist: {}, structure: null, proposed: new Set(),
-      comments: [],
+      sel: { kind: 'section', id: 's1_2' }, lastRange: null, dirty: new Set(), snaps: {}, structure: null, proposed: new Set(),
+      hist: {
+        s1_2: [{ v: '0.3', by: 'Sarah Chen', when: '3 Dec 2026', what: 'Edited content' }, { v: '0.2', by: 'Priya Nair', when: '2 Dec 2026', what: 'Reworded the objectives' }, { v: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', what: 'Copied from Keystone' }],
+        s1_3: [{ v: '0.2', by: 'Priya Nair', when: '3 Dec 2026', what: 'Edited content' }, { v: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', what: 'Copied from Keystone' }],
+        s1_4: [{ v: '0.3', by: 'Jennifer Park', when: '3 Dec 2026', what: 'Added Table 1' }, { v: '0.2', by: 'Sarah Chen', when: '2 Dec 2026', what: 'Edited content' }, { v: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', what: 'Copied from Keystone' }],
+        s1_5: [{ v: '0.2', by: 'Sarah Chen', when: '2 Dec 2026', what: 'Edited content' }, { v: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', what: 'Copied from Keystone' }],
+        s2_2: [{ v: '0.2', by: 'Priya Nair', when: '2 Dec 2026', what: 'Edited content' }, { v: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', what: 'Copied from Keystone' }],
+        s2_3: [{ v: '0.2', by: 'Priya Nair', when: '3 Dec 2026', what: 'Added Figure 1' }, { v: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', what: 'Copied from Keystone' }],
+      },
+      comments: [
+        { id: 'c5', by: 'Priya Nair', when: '3 Dec', quote: '', text: 'This figure comes from the Darebin scheme. Replace it with the Ararat setback diagram before exhibition.', open: true, replies: 0, sec: 's2_3' },
+        { id: 'c0', by: 'Jennifer Park', when: '3 Dec', quote: '', text: 'Check all of the Schedule 1 wording against the current ordinance before this goes to Council.', open: true, replies: 0, sec: 'sn_s1_2' },
+        { id: 'c3', by: 'Sarah Chen', when: '3 Dec', quote: 'as appropriate', text: 'Which applications does this cover? Table 1 lists four types, so say so here.', open: true, replies: 1 },
+        { id: 'c2', by: 'Priya Nair', when: '3 Dec', quote: 'a capacity of 2000 cubic metres', text: 'Council asked us to confirm the dam threshold before exhibition. I have proposed 2000.', open: true, replies: 0 },
+        { id: 'c1', by: 'Sarah Chen', when: '3 Dec', quote: 'major natural feature', text: 'Check this wording against the Grampians National Park management plan.', open: true, replies: 1 },
+        { id: 'c4', by: 'Priya Nair', when: '2 Dec', quote: '', text: 'Confirm the Mount Rouse objectives with the Shire.', open: false, replies: 2, sec: 's2_2' },
+      ],
       versions: [
-        { v: '0.1', by: 'Keystone (copied)', when: '4 Dec 2026', what: 'Copied from Keystone document 9801592' },
+        { v: '0.5', by: 'Jennifer Park', when: '3 Dec 2026', what: 'Added Table 1 to 4.0 Application requirements (Schedule 1)' },
+        { v: '0.4', by: 'Priya Nair', when: '3 Dec 2026', what: 'Added Figure 1 to 3.0 Permit requirement (Schedule 2)' },
+        { v: '0.3', by: 'Sarah Chen', when: '2 Dec 2026', what: 'Added the Schedule 2 sub-sections' },
+        { v: '0.2', by: 'Priya Nair', when: '2 Dec 2026', what: 'Renamed 3.0 Permit requirement (Schedule 1)' },
+        { v: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', what: 'Copied from Keystone document 9801592' },
       ],
     };
 
-    KS.mountShell('Editor', { bare: true, editorHref: 'editor-dtp.html' });
+    KS.mountShell('DTP editor', { bare: true });
 
     /* ---------- Layout ---------- */
     const rb = (cmd, ic, label, extra = '') => `<button type="button" data-cmd="${cmd}" aria-label="${label}" title="${label}" ${extra} class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon(ic, 20)}</button>`;
@@ -239,7 +277,7 @@
     $('bareMain').innerHTML = `
       <div class="px-lg py-sm border-b border-light-outline-subtle flex flex-wrap items-center justify-between gap-md shrink-0">
         <div class="min-w-0">
-          <p class="text-body-sm text-light-on-surface-muted truncate font-mono">${esc(DOC.path)}</p>
+          <div id="folderNav" class="relative min-w-0"></div>
           <div class="flex items-center gap-sm min-w-0">
             ${icon('edit_document', 20, 'text-light-primary')}
             <h1 class="text-title-md truncate cursor-pointer hover:underline" id="docTitle" role="button" tabindex="0" title="Select the document">${esc(DOC.name)}</h1>
@@ -248,15 +286,18 @@
           </div>
         </div>
         <div class="flex items-center gap-md">
-          <a href="editor.html" class="text-label-md text-light-primary hover:underline" title="Open the full editor with every feature">Full editor</a>
-          <div role="group" aria-label="Page layout" class="flex rounded-sm border border-light-outline overflow-hidden">
+          <div role="group" aria-label="Editor or published preview" class="flex rounded-sm border border-light-outline overflow-hidden">
+            <button type="button" data-view="edit" aria-pressed="true" title="Edit the document" class="inline-flex items-center gap-xs px-md py-xs text-label-md aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon('edit', 16)}Edit</button>
+            <button type="button" data-view="preview" aria-pressed="false" title="Preview the published output" class="inline-flex items-center gap-xs px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon('visibility', 16)}Preview</button>
+          </div>
+          <div id="layoutGroup" role="group" aria-label="Page layout" class="flex rounded-sm border border-light-outline overflow-hidden">
             <button type="button" data-mode="web" aria-pressed="true" class="px-md py-xs text-label-md aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">Web</button>
             <button type="button" data-mode="doc" aria-pressed="false" class="px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">Document</button>
           </div>
           <span id="saveState" class="text-body-sm text-light-on-surface-muted" role="status"></span>
         </div>
       </div>
-      <div class="flex-1 flex min-h-0">
+      <div id="bodyRow" class="relative flex-1 flex min-h-0">
         <aside id="tree" aria-label="Document contents" class="w-72 bg-light-surface border-r border-light-outline-subtle flex flex-col shrink-0"></aside>
         <div class="flex-1 min-w-0 flex flex-col min-h-0">
           <div id="ribbon" role="toolbar" aria-label="Formatting" class="shrink-0 bg-light-surface border-b border-light-outline-subtle">
@@ -416,16 +457,16 @@
         if (n.type === 'node') {
           const key = 'n:' + n.num, open = !nav.collapsed.has(key);
           return `<li role="treeitem" aria-expanded="${open}" aria-level="${depth + 1}"><div data-nav-i="${T(n.el)}" class="group flex items-center gap-0.5 rounded-sm pr-sm mt-xs" style="${pad}">${chev(key, open, n.kids.length)}
-            <button type="button" data-nav-go="${nav.targets.length - 1}" class="flex-1 min-w-0 text-left flex items-baseline gap-xs py-xs rounded-sm hover:bg-light-surface-subtle"><span class="tabular-nums text-label-md text-light-primary">${n.num}</span><span class="truncate ${n.level === 1 ? 'text-title-sm' : 'text-label-lg'}">${esc(n.title)}</span></button>
+            <button type="button" data-nav-go="${nav.targets.length - 1}" class="flex-1 min-w-0 text-left flex items-baseline gap-xs py-xs rounded-sm hover:bg-light-surface-subtle"><span class="tabular-nums text-label-md text-light-primary">${n.num}</span><span class="min-w-0 break-words ${n.level === 1 ? 'text-title-sm' : 'text-label-lg'}">${esc(n.title)}</span></button>
             <button type="button" data-node-rename="${nav.targets.length - 1}" title="Rename ${esc(n.title)}" aria-label="Rename section ${esc(n.title)}" class="w-6 h-6 shrink-0 rounded-sm flex items-center justify-center text-light-on-surface-variant opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-light-surface-subtle">${icon('edit', 14)}</button>
             <span class="text-label-sm text-light-on-surface-muted tabular-nums" title="${countItems(n)} content items">${countItems(n)}</span></div>${treeNote(n.el, depth)}${open ? `<ul role="group">${draw(n.kids, depth + 1)}</ul>` : ''}</li>`;
         }
         if (n.type === 'item') {
           const i = n.info, key = 'i:' + i.id, open = !nav.collapsed.has(key), on = S.sel.secId === i.id || (S.sel.kind === 'section' && S.sel.id === i.id);
           return `<li role="treeitem" aria-level="${depth + 1}"><div data-nav-i="${T(n.el)}" class="flex items-center gap-0.5 rounded-sm" style="${pad}">${chev(key, open, 0)}
-            <button type="button" data-goto="${i.id}" aria-current="${on}" class="flex-1 min-w-0 text-left pl-xs pr-sm py-xs rounded-sm flex items-center gap-sm ${on ? 'bg-light-primary-container text-light-on-primary-container' : 'hover:bg-light-surface-subtle'}">
-              ${icon(ic[i.kind], 16, i.kind === 'shared' ? 'text-light-primary' : 'text-light-on-surface-variant')}
-              <span class="flex-1 min-w-0 truncate text-body-md">${esc(i.title)}</span>
+            <button type="button" data-goto="${i.id}" aria-current="${on}" class="flex-1 min-w-0 text-left pl-xs pr-sm py-xs rounded-sm flex items-start gap-sm ${on ? 'bg-light-primary-container text-light-on-primary-container' : 'hover:bg-light-surface-subtle'}">
+              ${icon(ic[i.kind], 16, (i.kind === 'shared' ? 'text-light-primary' : 'text-light-on-surface-variant') + ' mt-0.5 shrink-0')}
+              <span class="flex-1 min-w-0 break-words text-body-md">${esc(i.title)}</span>
               ${i.changes ? `<span class="inline-flex items-center gap-0.5 text-label-sm text-light-on-success-container" title="${i.changes} tracked ${i.changes === 1 ? 'change' : 'changes'}">${icon('rate_review', 14)}${i.changes}</span>` : ''}
               ${i.comments ? `<span class="inline-flex items-center gap-0.5 text-label-sm text-light-on-warning-container" title="${i.comments} open ${i.comments === 1 ? 'comment' : 'comments'}">${icon('chat_bubble_outline', 14)}${i.comments}</span>` : ''}
               ${i.lockState === 'you' ? `<span class="text-light-warning" title="Locked to you">${icon('lock', 14)}</span>` : i.lockState ? `<span class="text-[#3F5361]" title="Locked by ${esc(i.lockState)}">${icon('lock', 14)}</span>` : ''}
@@ -504,6 +545,7 @@
         const els = changeEls();
         if (!els.length) return `${head('rate_review', 'Changes', 'Tracked changes in this document')}<p class="text-body-sm text-light-on-surface-muted">No tracked changes. Turn on Track changes in the toolbar and your edits will be listed here.</p>`;
         return `${head('rate_review', `${els.length} tracked ${els.length === 1 ? 'change' : 'changes'}`, 'Review each one, or accept or reject all.')}
+          ${S.track ? '' : `<div class="rounded-md bg-light-surface-subtle p-sm mb-md flex items-center justify-between gap-sm"><p class="text-body-sm text-light-on-surface-variant">The markup is hidden because Track changes is off.</p><button type="button" data-act="track-on" class="shrink-0 text-label-md text-light-primary hover:underline">Show markup</button></div>`}
           <div class="grid grid-cols-2 gap-sm mb-md">${pbtn('accept-all', 'Accept all', 'done_all')}${pbtn('reject-all', 'Reject all', 'close')}</div>
           <ul class="flex flex-col gap-sm">${els.map((el, i) => {
             const ins = el.tagName === 'INS', sec = el.closest('.ks-sec');
@@ -561,8 +603,8 @@
           ${[[changeEls().length, 'tracked changes to review', 'rate_review'], [openComments().length, 'open comments', 'chat_bubble_outline'], [editingSecs().length + (S.structure ? 1 : 0), 'items still locked for editing', 'lock'], [1, 'section not yet verified', 'verified_user']].map(([n, l, ic]) => `<li class="flex items-center gap-sm text-body-md">${icon(n ? 'warning_amber' : 'check_circle', 18, n ? 'text-light-warning' : 'text-light-success')}<span><b class="tabular-nums">${n}</b> ${l}</span></li>`).join('')}</ul>
         <fieldset class="mb-md"><legend class="text-label-md text-light-on-surface-variant mb-xs">Outputs</legend>
           ${['Web (HTML)', 'PDF', 'Word (.docx)'].map((l, i) => `<label class="flex items-center gap-sm py-xs text-body-md"><input type="checkbox" ${i < 2 ? 'checked' : ''} class="rounded-sm border-light-outline-input text-light-primary focus:ring-0">${l}</label>`).join('')}</fieldset>
-        <div class="flex flex-col gap-sm">${pbtn('stub', 'Preview publish', 'visibility', 'secondary', 'data-label="Publish preview"')}${pbtn('stub', 'Publish…', 'publish', 'primary', 'data-label="Publishing"')}</div>
-        <p class="text-body-sm text-light-on-surface-muted mt-md">Publish settings, the live preview and Word import and export are the next screen in this design.</p>`;
+        <div class="flex flex-col gap-sm">${pbtn('preview-publish', 'Preview publish', 'visibility', 'secondary')}${pbtn('stub', 'Publish…', 'publish', 'primary', 'data-label="Publishing"')}</div>
+        <p class="text-body-sm text-light-on-surface-muted mt-md">Preview publish shows the document as it will be published (you can also use the Edit / Preview switch at the top of the document): an HTML rendition in the DTP published style (fonts, headings, numbering, lists and tables). Publish settings and Word import and export are the next screen in this design.</p>`;
     }
 
     function propsBody() {
@@ -692,11 +734,12 @@
 
     /* Track changes */
     function setTrack(on) {
-      S.track = on; const b = $('trackBtn'); b.setAttribute('aria-checked', String(on));
+      S.track = on; document.body.classList.toggle('ks-tracking', on); const b = $('trackBtn'); b.setAttribute('aria-checked', String(on));
       b.classList.toggle('text-light-primary', on); b.classList.toggle('bg-light-primary-container', on);
       const k = b.querySelector('[data-knob]'); k.classList.toggle('bg-light-primary', on); k.classList.toggle('bg-light-on-surface-disabled', !on);
       k.firstElementChild.style.transform = on ? 'translateX(16px)' : '';
       KS.toast(on ? 'Track changes is on. Your edits are recorded.' : 'Track changes is off.');
+      if (S.panel === 'changes') renderPanel();
     }
     $('trackBtn').addEventListener('click', () => setTrack(!S.track));
     $('spotBtn').addEventListener('click', () => {
@@ -1142,8 +1185,10 @@
       if (act === 'discard-structure') return discardStructure();
       if (act === 'save-structure') return saveStructure();
       if (act === 'open-impact') return setPanel('impact');
+      if (act === 'preview-publish') return setView('preview');
       if (act === 'stub') return KS.toast(`${a.dataset.label} isn't part of this prototype`);
-      if (act === 'goto-change') return flashEl(el);
+      if (act === 'track-on') return setTrack(true);
+      if (act === 'goto-change') return S.track ? flashEl(el) : KS.toast('Turn on Track changes to see this change in the document.');
       if (act === 'accept' || act === 'reject') { if (actOnChange(el, act === 'accept')) refresh(); return; }
       if (act === 'accept-all' || act === 'reject-all') { const n = changeEls().filter((c) => actOnChange(c, act === 'accept-all')).length; refresh(); return n && KS.toast(`${n} ${n === 1 ? 'change' : 'changes'} ${act === 'accept-all' ? 'accepted' : 'rejected'}. Save the content item to record it.`); }
       if (act === 'goto-comment') { const c = S.comments.find((x) => x.id === a.dataset.id); return flashEl(page.querySelector(`mark[data-cid="${c.id}"]`) || secEl(c.sec || 'overview')); }
@@ -1155,12 +1200,31 @@
         S.comments.unshift({ id, by: ME, when: 'now', quote: S.pendingQuote || '', text: t, open: true, replies: 0 }); S.pendingQuote = null; S.pendingRange = null; return refresh();
       }
     });
+
+    /* ---------- Preview publish ----------
+       The Edit / Preview switch and the HTML rendition of the published output live in shared/editor-preview.js (shared with the full editor). */
+    const PV = KSPreview.create({ page, S, $, esc, docName: () => DOC.name, hide: ['layoutGroup'] });
+    const setView = PV.setView;
+    window.__ksPreviewPublish = () => setView('preview');
+
     window.addEventListener('beforeunload', (e) => { if (S.dirty.size || editingSecs().length || S.structure) { e.preventDefault(); e.returnValue = ''; } });
 
     applyView(); setSel({ kind: 'section', id: 's1_2', secId: 's1_2' }); refresh();
     page.querySelectorAll('.ks-sec.sel').forEach((e) => e.classList.remove('sel')); // start with a clean page: no item highlighted until you click one
 
     $('panel').addEventListener('click', () => setTimeout(renderRail, 0));
+    /* Quick access to this folder and its subfolders (sample contents) */
+    KSFolderNav.mount($('folderNav'), { path: DOC.path, currentId: DOC.id, tree: {
+      folders: [
+        { name: 'Amendments', folders: [{ name: 'Superseded', items: [{ id: '9801410', name: 'Amendment C41arat', kind: 'document' }, { id: '9801455', name: 'Amendment C46arat', kind: 'document' }] }],
+          items: [{ id: '9801577', name: 'Amendment C48arat', kind: 'document' }] },
+        { name: 'Ordinance', items: [
+          { id: '9801201', name: 'Clause 42.03 Significant Landscape Overlay', kind: 'shared' },
+          { id: '9801202', name: 'Schedule 1 to Clause 42.03', kind: 'shared' },
+          { id: '9801203', name: 'Schedule 2 to Clause 42.03', kind: 'shared' }] },
+        { name: 'Maps and illustrations', items: [{ id: '9801700', name: 'Street edge and rear setback illustration', kind: 'image' }, { id: '9801701', name: 'Significant Landscape Overlay map', kind: 'image' }] }],
+      items: [{ id: DOC.id, name: DOC.name, kind: 'document' }, { id: '9801600', name: 'Explanatory report', kind: 'document' }] } });
+    KSPanels.mount({ key: 'dtp' }); // collapsible, resizable Contents and context panels
   })();
   </script>
 </body>
