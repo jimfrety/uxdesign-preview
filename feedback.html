@@ -31,14 +31,30 @@
     const { esc, icon, chip } = KS, FB = window.KSFeedback, $ = (id) => document.getElementById(id);
     FB.setAdmin();   /* opening this page makes the "View all feedback" link show in the feedback form */
 
-    const S = { kind: '', status: '', q: '' };
+    const S = { kind: '', status: '', q: '', sheet: null, error: false, loading: !!FB.ENDPOINT };
     const today = () => new Date().toISOString().slice(0, 10);
 
-    const visible = () => FB.all().filter((f) => (!S.kind || f.kind === S.kind) && (!S.status || f.status === S.status) &&
+    /* Sheet rows, plus anything saved only in this browser. Matched by id, so an item sent from here is not listed twice. Newest first. */
+    const merged = () => {
+      const local = FB.all(), have = new Set((S.sheet || []).map((f) => f.id));
+      const rows = (S.sheet || []).map((f) => ({ ...f, status: FB.statusOf(f.id, f.status), source: 'sheet' }));
+      local.filter((f) => !have.has(f.id)).forEach((f) => rows.push({ ...f, status: FB.statusOf(f.id, f.status), source: 'browser' }));
+      return rows.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    };
+    const visible = () => merged().filter((f) => (!S.kind || f.kind === S.kind) && (!S.status || f.status === S.status) &&
       (!S.q || `${f.text} ${f.name} ${f.screen}`.toLowerCase().includes(S.q.toLowerCase())));
 
+    const notice = () => {
+      if (!FB.ENDPOINT) return `<div class="rounded-md bg-light-info-container text-light-on-info-container px-md py-sm text-body-sm flex items-start gap-sm">${icon('info', 18, 'mt-0.5 shrink-0')}
+          <p><b class="font-semibold">This list only has feedback written in this browser.</b> The prototype has no server, so feedback that someone writes on their own computer stays on theirs. When they send the feedback, they can copy it from the thank-you screen and paste it to you. To collect it from everyone automatically, connect a service in <code class="font-mono text-mono-sm">shared/feedback.js</code> (see the README).</p></div>`;
+      if (S.loading) return `<div class="rounded-md bg-light-info-container text-light-on-info-container px-md py-sm text-body-sm flex items-start gap-sm">${icon('progress_activity', 18, 'mt-0.5 shrink-0')}<p>Loading feedback from the sheet…</p></div>`;
+      if (S.error || !Array.isArray(S.sheet)) return `<div class="rounded-md bg-light-warning-container text-light-on-warning-container px-md py-sm text-body-sm flex items-start gap-sm">${icon('warning_amber', 18, 'mt-0.5 shrink-0')}<p><b class="font-semibold">The sheet could not be loaded</b>, so this list only has feedback written in this browser. Paste the latest <code class="font-mono text-mono-sm">feedback-sheet/Code.gs</code> into Apps Script and deploy a new version, then reload this page.</p></div>`;
+      const only = merged().filter((f) => f.source === 'browser').length, link = FB.SHEET_URL ? ` (<a href="${esc(FB.SHEET_URL)}" target="_blank" rel="noopener" class="font-semibold underline">open the sheet</a>)` : '';
+      return `<div class="rounded-md bg-light-success-container text-light-on-success-container px-md py-sm text-body-sm flex items-start gap-sm">${icon('check_circle', 18, 'mt-0.5 shrink-0')}<p>Showing ${S.sheet.length} ${S.sheet.length === 1 ? 'item' : 'items'} from the feedback sheet${link}.${only ? ` ${only} more ${only === 1 ? 'is' : 'are'} only in this browser and ${only === 1 ? 'has' : 'have'} not reached the sheet.` : ''} A status you set here stays in this browser and is not written back to the sheet.</p></div>`;
+    };
+
     function render() {
-      const list = FB.all(), shown = visible(), news = list.filter((f) => f.status === 'New').length;
+      const list = merged(), shown = visible(), news = list.filter((f) => f.status === 'New').length;
       const tile = (label, n, ic, tone) => `<div class="bg-light-surface border border-light-outline-subtle rounded-md p-md flex items-center gap-md"><span class="w-9 h-9 rounded-sm flex items-center justify-center ${FB.TONE[tone] || 'bg-light-surface-subtle text-light-on-surface-variant'}">${icon(ic, 20)}</span>
         <div><p class="text-headline-md tabular-nums leading-none">${n}</p><p class="text-body-sm text-light-on-surface-variant mt-xs">${label}</p></div></div>`;
       const sel = (id, label, opts, v) => `<select id="${id}" aria-label="${label}" class="rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm text-light-on-surface-variant py-xs pl-sm pr-8 focus:ring-1 focus:ring-light-primary ${v ? 'font-semibold text-light-primary' : ''}">
@@ -54,20 +70,20 @@
               <span class="text-body-sm text-light-on-surface-muted">${esc(f.name || 'No name given')} · ${esc(FB.when(f.at))}${f.window ? ' · ' + esc(f.window) : ''}</span></div>
             <p class="text-body-md mt-xs whitespace-pre-wrap break-words">${esc(f.text)}</p></div>
           <div class="shrink-0 flex items-center gap-xs">
+            ${f.source === 'browser' && S.sheet ? chip('Only in this browser', 'warning') : ''}
             <select data-status="${esc(f.id)}" aria-label="Status of this feedback" class="rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-xs pl-sm pr-8 focus:ring-1 focus:ring-light-primary ${f.status === 'New' ? 'font-semibold text-light-primary' : 'text-light-on-surface-variant'}">${FB.STATUSES.map((s) => `<option ${s === f.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
-            <button type="button" data-del="${esc(f.id)}" aria-label="Delete this feedback" title="Delete" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-error">${icon('delete_outline', 20)}</button></div></li>`; }).join('');
+            ${f.source === 'sheet' ? '' : `<button type="button" data-del="${esc(f.id)}" aria-label="Delete this feedback" title="Delete" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-error">${icon('delete_outline', 20)}</button>`}</div></li>`; }).join('');
 
       const empty = list.length
         ? '<p class="p-lg text-center text-body-md text-light-on-surface-variant">No feedback matches these filters.</p>'
-        : `<div class="p-xl text-center flex flex-col items-center gap-sm">${icon('lightbulb', 36, 'text-light-on-surface-muted')}<p class="text-title-sm">No feedback yet in this browser</p>
-            <p class="text-body-md text-light-on-surface-variant max-w-md">Anyone can click the lightbulb in the top bar of any screen to add some. Try it yourself to see how it lands here.</p>
+        : `<div class="p-xl text-center flex flex-col items-center gap-sm">${icon('lightbulb', 36, 'text-light-on-surface-muted')}<p class="text-title-sm">No feedback yet</p>
+            <p class="text-body-md text-light-on-surface-variant max-w-md">Anyone can click the lightbulb in the top bar of any screen to add some. It is sent to the sheet, and it shows here.</p>
             <button type="button" data-feedback class="mt-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Add feedback</button></div>`;
 
       $('page').innerHTML = `
         <div><h1 class="font-headline text-headline-lg">Prototype feedback</h1>
           <p class="text-body-sm text-light-on-surface-variant mt-xs">${list.length} ${list.length === 1 ? 'item' : 'items'}${news ? `, ${news} new` : ''}. Sorted newest first.</p></div>
-        ${FB.ENDPOINT ? `<div class="rounded-md bg-light-success-container text-light-on-success-container px-md py-sm text-body-sm flex items-start gap-sm">${icon('check_circle', 18, 'mt-0.5 shrink-0')}<p>Each item is also sent to the feedback sheet${FB.SHEET_URL ? ` (<a href="${esc(FB.SHEET_URL)}" target="_blank" rel="noopener" class="font-semibold underline">open the sheet</a>)` : ''}. This list shows the feedback written in this browser.</p></div>` : `<div class="rounded-md bg-light-info-container text-light-on-info-container px-md py-sm text-body-sm flex items-start gap-sm">${icon('info', 18, 'mt-0.5 shrink-0')}
-          <p><b class="font-semibold">This list only has feedback written in this browser.</b> The prototype has no server, so feedback that someone writes on their own computer stays on theirs. When they send the feedback, they can copy it from the thank-you screen and paste it to you. To collect it from everyone automatically, connect a service in <code class="font-mono text-mono-sm">shared/feedback.js</code> (see the README).</p></div>`}
+        ${notice()}
         <section aria-label="Summary" class="grid grid-cols-2 md:grid-cols-5 gap-md">
           ${tile('All feedback', list.length, 'forum', '')}${FB.KINDS.map(([k, ic, tone]) => tile(k === 'Praise' ? 'Praise' : k + 's', list.filter((f) => f.kind === k).length, ic, tone)).join('')}</section>
         <section aria-label="Feedback" class="bg-light-surface border border-light-outline-subtle rounded-md">
@@ -77,7 +93,7 @@
                 <input id="fbSearch" type="search" value="${esc(S.q)}" placeholder="Search feedback" class="rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-xs pl-8 pr-sm w-56 focus:ring-1 focus:ring-light-primary"></label>
               ${sel('fbKind', 'All types', FB.KINDS.map((k) => k[0]), S.kind)}${sel('fbStatus', 'All statuses', FB.STATUSES, S.status)}
               ${S.kind || S.status || S.q ? '<button type="button" data-act="clear" class="text-label-md text-light-primary hover:underline">Clear filters</button>' : ''}</div>
-            <div class="flex flex-wrap items-center gap-sm">${btn('csv', 'download', 'Export CSV', list.length ? '' : 'disabled')}${btn('json', 'data_object', 'Export JSON', list.length ? '' : 'disabled')}${btn('copy', 'content_copy', 'Copy all', shown.length ? '' : 'disabled')}${btn('wipe', 'delete_sweep', 'Clear all', list.length ? '' : 'disabled')}</div></div>
+            <div class="flex flex-wrap items-center gap-sm">${btn('csv', 'download', 'Export CSV', list.length ? '' : 'disabled')}${btn('json', 'data_object', 'Export JSON', list.length ? '' : 'disabled')}${btn('copy', 'content_copy', 'Copy all', shown.length ? '' : 'disabled')}${btn('wipe', 'delete_sweep', 'Clear all', FB.all().length ? '' : 'disabled')}</div></div>
           ${rows ? `<ul class="divide-y divide-light-outline-subtle">${rows}</ul>` : empty}</section>`;
     }
 
@@ -88,13 +104,14 @@
       return [head.join(',')].concat(rows.map((f) => [f.id, f.at, f.kind, f.status, f.screen, f.path, f.name, f.text, f.window].map(q).join(','))).join('\r\n'); };
 
     function act(a) {
-      const list = FB.all();
+      const list = merged();
       if (a === 'clear') { S.kind = ''; S.status = ''; S.q = ''; return render(); }
       if (a === 'csv') { download(`prototype-feedback-${today()}.csv`, csv(list), 'text/csv'); return KS.toast(`Exported ${list.length} ${list.length === 1 ? 'item' : 'items'} as CSV`); }
       if (a === 'json') { download(`prototype-feedback-${today()}.json`, JSON.stringify(list, null, 2), 'application/json'); return KS.toast(`Exported ${list.length} ${list.length === 1 ? 'item' : 'items'} as JSON`); }
       if (a === 'copy') { const rows = visible(); return FB.copy(rows.map(FB.textOf).join('\n\n---\n\n')).then(() => KS.toast(`Copied ${rows.length} ${rows.length === 1 ? 'item' : 'items'}`)); }
-      if (a === 'wipe') KS.dialog({ title: `Clear all ${list.length} feedback ${list.length === 1 ? 'item' : 'items'}?`, confirm: 'Clear all', danger: true, body: 'This removes the feedback saved in this browser. Export it first if you want to keep it.',
-        onConfirm: () => { FB.save([]); render(); KS.toast('Feedback cleared', { action: { label: 'Undo', onClick: () => { FB.save(list); render(); } } }); } });
+      if (a === 'wipe') { const local = FB.all(), ovr = FB.overrides(), n = local.length;
+        KS.dialog({ title: `Clear ${n} feedback ${n === 1 ? 'item' : 'items'} saved in this browser?`, confirm: 'Clear all', danger: true, body: 'This removes the feedback saved in this browser, including statuses you set here. Items in the sheet stay there and will still show.',
+          onConfirm: () => { FB.clearLocal(); render(); KS.toast('Feedback cleared from this browser', { action: { label: 'Undo', onClick: () => { FB.save(local); FB.saveOverrides(ovr); render(); } } }); } }); }
     }
 
     document.addEventListener('click', (e) => {
@@ -105,7 +122,7 @@
     });
     document.addEventListener('change', (e) => {
       const t = e.target;
-      if (t.dataset && t.dataset.status) { const list = FB.all(), f = list.find((x) => x.id === t.dataset.status); if (f) { f.status = t.value; FB.save(list); render(); } return; }
+      if (t.dataset && t.dataset.status) { FB.setStatus(t.dataset.status, t.value); render(); return; }
       if (t.id === 'fbKind') { S.kind = t.value; render(); } else if (t.id === 'fbStatus') { S.status = t.value; render(); }
     });
     document.addEventListener('input', (e) => { if (e.target.id === 'fbSearch') { S.q = e.target.value; const pos = e.target.selectionStart; render(); const el = $('fbSearch'); el.focus(); el.setSelectionRange(pos, pos); } });
@@ -113,6 +130,7 @@
     window.addEventListener('storage', (e) => { if (e.key === 'ks.feedback') render(); });
     document.addEventListener('ks:feedback', render);
     render();
+    if (FB.ENDPOINT) FB.loadSheet().then((rows) => { S.sheet = rows; S.loading = false; render(); }).catch(() => { S.error = true; S.loading = false; render(); });
   })();
   </script>
 </body>

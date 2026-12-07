@@ -16,8 +16,10 @@
   const ENDPOINT = 'https://script.google.com/macros/s/AKfycbz5ODN1X4hSx6yU5I3BSsnF0nA12wxFJqVBF261wmdEuNq7lFDmwbbmlb76_V7ftR3d9Q/exec';
   /* The link to the feedback sheet, shown on the admin page. */
   const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1qujW-RoanbgpPr5gge93mzYxUubVpvejIgQZrheIH1w/edit?gid=0#gid=0';
+  /* Must match READ_KEY in feedback-sheet/Code.gs. The web app checks it before returning the rows. */
+  const READ_KEY = 'kfb-9c4e2a71d6b8f035';
 
-  const KEY = 'ks.feedback', NAME_KEY = 'ks.feedback.name', ADMIN_KEY = 'ks.feedback.admin';
+  const KEY = 'ks.feedback', NAME_KEY = 'ks.feedback.name', ADMIN_KEY = 'ks.feedback.admin', STATUS_KEY = 'ks.feedback.status';
   const KINDS = [['Idea', 'lightbulb', 'info'], ['Problem', 'bug_report', 'error'], ['Question', 'help_outline', 'warning'], ['Praise', 'thumb_up', 'success']];
   const STATUSES = ['New', 'Reviewed', 'Done'];
   const TONE = {
@@ -27,13 +29,19 @@
 
   const all = () => { try { const l = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } };
   const save = (list) => localStorage.setItem(KEY, JSON.stringify(list));
+  /* A status chosen on the admin page. It stays in this browser and is not written back to the sheet. */
+  const overrides = () => { try { const o = JSON.parse(localStorage.getItem(STATUS_KEY) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } };
+  const saveOverrides = (o) => localStorage.setItem(STATUS_KEY, JSON.stringify(o));
+  const statusOf = (id, fallback) => { const o = overrides()[id]; if (STATUSES.includes(o)) return o; const local = all().find((x) => x.id === id); if (local && STATUSES.includes(local.status)) return local.status; return STATUSES.includes(fallback) ? fallback : 'New'; };
+  const setStatus = (id, status) => { const o = overrides(); o[id] = status; saveOverrides(o); const list = all(), f = list.find((x) => x.id === id); if (f) { f.status = status; save(list); } };
+  const clearLocal = () => { save([]); localStorage.removeItem(STATUS_KEY); };
   const isAdmin = () => localStorage.getItem(ADMIN_KEY) === '1';
   const setAdmin = () => localStorage.setItem(ADMIN_KEY, '1');
   const kindOf = (k) => KINDS.find((x) => x[0] === k) || KINDS[0];
 
   const screenOf = () => (document.title.split('·')[0] || document.title || 'Unknown screen').trim();
   const pathOf = () => (location.pathname.split('/').pop() || 'index.html') + location.search + location.hash;
-  const when = (iso) => new Date(iso).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const when = (iso) => { const d = new Date(iso); return isNaN(d.getTime()) ? String(iso || '') : d.toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }); };
 
   /* A readable block, for pasting into a message */
   const textOf = (it) => `Keystone prototype feedback\nType: ${it.kind}\nScreen: ${it.screen} (${it.path})\nFrom: ${it.name || 'Not given'}\nWhen: ${when(it.at)}\n\n${it.text}`;
@@ -48,6 +56,21 @@
   const send = (it) => {
     if (!ENDPOINT) return;
     try { fetch(ENDPOINT, { method: 'POST', mode: 'no-cors', body: new URLSearchParams(Object.fromEntries(Object.entries(it).map(([k, v]) => [k, String(v)]))) }).catch(() => {}); } catch (e) { /* the saved copy is enough */ }
+  };
+
+  /* The rows in the feedback sheet, newest not guaranteed. Null when there is no endpoint. Rejects when the sheet cannot be read. */
+  const loadSheet = () => {
+    if (!ENDPOINT || !READ_KEY) return Promise.resolve(null);
+    return fetch(`${ENDPOINT}?action=list&key=${encodeURIComponent(READ_KEY)}`)
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((data) => {
+        if (!Array.isArray(data)) throw new Error((data && data.error) || 'Not a list');
+        return data.filter((f) => f && f.id).map((f) => ({
+          id: String(f.id), at: String(f.at || ''), kind: KINDS.some((k) => k[0] === f.kind) ? f.kind : 'Idea',
+          text: String(f.text || ''), name: String(f.name || ''), screen: String(f.screen || ''),
+          path: String(f.path || ''), window: String(f.window || ''), status: STATUSES.includes(f.status) ? f.status : 'New',
+        }));
+      });
   };
 
   const add = ({ kind, text, name }) => {
@@ -104,5 +127,5 @@
     return box;
   };
 
-  window.KSFeedback = { open, all, save, add, copy, textOf, when, kindOf, KINDS, STATUSES, TONE, ENDPOINT, SHEET_URL, isAdmin, setAdmin };
+  window.KSFeedback = { open, all, save, add, copy, textOf, when, kindOf, KINDS, STATUSES, TONE, ENDPOINT, SHEET_URL, READ_KEY, isAdmin, setAdmin, overrides, saveOverrides, statusOf, setStatus, clearLocal, loadSheet };
 })();
