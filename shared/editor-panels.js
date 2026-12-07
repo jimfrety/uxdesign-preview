@@ -94,7 +94,11 @@
     const fit = () => { st.left = clamp('left', st.left); st.right = clamp('right', st.right); paint(); };
     if (document.readyState === 'complete') fit(); else window.addEventListener('load', () => setTimeout(fit, 50));
 
-    window.KSPanels.api = { open: (side, open = true) => setOpen(side, open), state: () => ({ ...st }) };
+    /* Side-by-side view: fold both panels away for the time being, then put them back as they were. Neither is remembered. */
+    let held = null;
+    const suspend = () => { if (held) return; held = { leftOpen: st.leftOpen, rightOpen: st.rightOpen }; st.leftOpen = false; st.rightOpen = false; paint(); };
+    const resume = () => { if (!held) return; st.leftOpen = held.leftOpen; st.rightOpen = held.rightOpen; held = null; fit(); };
+    window.KSPanels.api = { open: (side, open = true) => setOpen(side, open), state: () => ({ ...st }), suspend, resume };
   }
 
   window.KSPanels = { mount };

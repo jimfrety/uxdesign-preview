@@ -58,11 +58,17 @@
     const overdue = all.filter((v) => v.due && days(v.due) < 0).length;
     const chips = overdue ? `<div>${chip(`${overdue} overdue`, 'error')}</div>` : '';
     const docs = KS.pkgs.load().flatMap((p) => p.docs), pct = docs.length ? Math.round((docs.filter((d) => d.verif === 'Verified').length / docs.length) * 100) : 0;
+    const verified = docs.filter((d) => d.verif === 'Verified').length;
+    const DOT = { request: KS.COLORS.info, failed: KS.COLORS.error, reset: KS.COLORS.warning, unverified: KS.COLORS.slate, renewal: KS.COLORS.neutral };
+    const kinds = Object.entries(KINDS).map(([k, d]) => ({ k, d, n: all.filter((v) => v.kind === k).length })).filter((x) => x.n);
+    /* A ring with the percentage, and a legend of what is outstanding. Each legend row opens the details at that kind. */
     const glance = all.length ? `<div class="flex items-center gap-lg">
-        ${KS.gauge({ size: CFG.slim ? 'w-16 h-16' : 'w-24 h-24', pct, color: pct >= 80 ? KS.COLORS.success : pct >= 50 ? KS.COLORS.warning : KS.COLORS.error, label: 'verified' })}
-        <div class="flex-1 min-w-0"><p class="text-body-sm text-light-on-surface-variant mb-xs">${docs.filter((d) => d.verif === 'Verified').length} of ${docs.length} package items are verified. ${all.length} need you${CFG.compact ? '.' : ':'}</p>
-          ${CFG.compact ? `<div class="flex flex-wrap gap-xs">${Object.entries(KINDS).map(([k, d]) => ({ k, d, n: all.filter((v) => v.kind === k).length })).filter((x) => x.n).map((x) => `<button type="button" data-vf-sum="${x.k}" class="inline-flex items-center gap-xs px-sm py-xs rounded-full border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle"><b class="tabular-nums">${x.n}</b> ${esc(x.d.label)}</button>`).join('')}</div>` : KS.barRows(Object.entries(KINDS).map(([k, d]) => ({ label: d.label, n: all.filter((v) => v.kind === k).length, color: { error: KS.COLORS.error, warning: KS.COLORS.warning, info: KS.COLORS.info, neutral: KS.COLORS.slate }[d.chip], attrs: `data-vf-sum="${k}"` })))}</div></div>` : '';
-    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Verifications', icon: 'verified_user', iconCls: 'text-light-primary', badge: all.length, chips, summary: glance, body, footer, slim: CFG.slim });
+        ${KS.gauge({ size: CFG.slim ? 'w-16 h-16' : 'w-20 h-20', pct, color: KS.COLORS.success, label: 'verified' })}
+        <div class="flex-1 min-w-0">
+          ${CFG.compact ? `<p class="text-body-sm text-light-on-surface-variant mb-xs">${verified} of ${docs.length} package items are verified. ${all.length} need you.</p>
+          <div class="flex flex-wrap gap-xs">${kinds.map((x) => `<button type="button" data-vf-sum="${x.k}" class="inline-flex items-center gap-xs px-sm py-xs rounded-full border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle"><b class="tabular-nums">${x.n}</b> ${esc(x.d.label)}</button>`).join('')}</div>`
+          : `<ul class="flex flex-col gap-xs">${kinds.map((x) => `<li><button type="button" data-vf-sum="${x.k}" class="w-full flex items-center justify-between gap-sm text-body-sm rounded-sm hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"><span class="flex items-center gap-xs text-light-on-surface-variant"><span class="w-2 h-2 rounded-full shrink-0" style="background:${DOT[x.k]}" aria-hidden="true"></span>${esc(x.d.label)}</span><span class="font-mono text-mono-sm text-light-on-surface tabular-nums">${x.n}</span></button></li>`).join('')}</ul>`}</div></div>` : '';
+    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Verifications', icon: 'verified_user', iconCls: 'text-light-primary', badge: all.length, chips, meta: CFG.compact ? '' : `${verified} of ${docs.length} verified`, summary: glance, body, footer, slim: CFG.slim });
     if (!all.length) { el.innerHTML = card(`${summary()}<div class="px-lg pb-lg flex items-center gap-sm text-body-md text-light-on-surface-variant">${icon('check_circle', 20, 'text-light-success')}No verifications need you.</div>`); return; }
 
     const kindCount = (k) => all.filter((v) => v.kind === k).length;

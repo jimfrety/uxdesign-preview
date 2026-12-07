@@ -8,11 +8,22 @@
    number and amendment tag in the left margin, square bullets, DTP's charcoal table style, and captions above
    tables and figures.
 
-   The preview is built from the current page, so it includes unsaved edits. Tracked changes show as accepted,
-   comments are left out, and dynamic content (fields, conditions, data views) is resolved for the chosen variant. */
+   The preview is built from the current page, so it includes unsaved edits.
+   Three views: Edit, Split (editor on the left, a live preview on the right, side panels folded away) and Preview (full width).
+   In Split the preview refreshes as you type and scrolls to the content item you are working in. Tracked changes show as accepted,
+   comments are left out, and dynamic content (fields, conditions, data views) is resolved for the chosen variant.
+
+   Two published styles: 'baseline' (the DTP planning scheme, from Baseline.pdf) and 'myorg' (the MyOrg monthly fact sheet,
+   from MyOrg.pdf). Choose with cfg.theme. The MyOrg style covers text, images and tables only: Noto Sans Light 9pt body,
+   14pt blue headings, ExtraBold 10pt blue sub-headings, a two-column "label" table and a banded table with a blue header row,
+   framed images, and a pale blue box for important information. Layout (columns, cover banner, header and footer) is not previewed. */
 (() => {
   const css = `
     #pvOverlay { position:absolute; inset:0; z-index:15; display:flex; flex-direction:column; background:#E9ECF1; }
+    #pvOverlay.pv-split { position:relative; inset:auto; z-index:auto; flex:1 1 0; min-width:0; border-left:1px solid #C5CAD3; }
+    #pvOverlay.pv-split .pv-scroll { padding:16px 12px 40px; }
+    #pvOverlay.pv-split .pv-doc, #pvOverlay.pv-split .pv-doc.pv-myorg { width:auto; max-width:none; box-sizing:border-box; }
+    #pvOverlay.pv-split .pv-doc:not(.pv-myorg) { padding-left:108pt; }
     #pvOverlay .pv-bar { flex:none; display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; padding:8px 16px; background:#1D2127; color:#fff; font:600 14px/20px system-ui,sans-serif; }
     #pvOverlay .pv-bar small { font-weight:400; color:#C5CAD3; font-size:12px; }
     #pvOverlay .pv-bar .sp { flex:1; }
@@ -51,6 +62,31 @@
     .pv-doc .pv-box { border:.5pt solid #231F20; padding:6pt 8pt 1pt; margin:0 0 11pt; }
     .pv-doc .pv-toc p { margin:0 0 2pt; } .pv-doc .pv-toc .pv-l2 { padding-left:14pt; }
     .pv-doc table[data-linked] { outline:0; }
+    /* MyOrg published style (MyOrg.pdf): Noto Sans, blue #006DDB headings, #005A95 table headers */
+    .pv-doc.pv-myorg { width:480pt; padding:36px 48px 56px; font:300 9pt/11.7pt "Noto Sans", system-ui, "Segoe UI", Arial, sans-serif; color:#121313; }
+    .pv-myorg p { margin:0 0 5.5pt; }
+    .pv-myorg .pv-h { margin:16pt 0 6pt; font:300 14pt/17pt "Noto Sans", system-ui, "Segoe UI", Arial, sans-serif; color:#006DDB; }
+    .pv-myorg > .pv-h:first-child { margin-top:0; }
+    .pv-myorg .pv-sub { margin:8pt 0 5.5pt; font:800 10pt/12pt "Noto Sans", system-ui, "Segoe UI", Arial, sans-serif; color:#005A95; }
+    .pv-myorg .pv-cap { margin:8pt 0 5pt; font:600 9pt/11pt "Noto Sans", system-ui, "Segoe UI", Arial, sans-serif; color:#006DDB; }
+    .pv-myorg b, .pv-myorg strong { font-weight:600; }
+    .pv-myorg ul > li::before { background:#121313; border:0; width:3pt; height:3pt; top:4.4pt; border-radius:50%; }
+    .pv-myorg ul ul > li::before { background:none; border:.6pt solid #121313; width:2.4pt; height:2.4pt; }
+    .pv-myorg figure { margin:0 0 11pt; }
+    .pv-myorg figure img, .pv-myorg figure svg { border:.75pt solid #D9D9D9; padding:6pt; box-sizing:border-box; background:#fff; }
+    .pv-myorg table { margin:0 0 11pt; font:300 8pt/10pt "Noto Sans", system-ui, "Segoe UI", Arial, sans-serif; color:#000; }
+    .pv-myorg th, .pv-myorg td { border:0; padding:2.5pt 5pt; vertical-align:top; background:none; font:300 8pt/10pt "Noto Sans", system-ui, "Segoe UI", Arial, sans-serif; }
+    .pv-myorg th { font-weight:500; }
+    .pv-myorg table.pv-tl { border-top:1px solid #000; }
+    .pv-myorg table.pv-tl th { width:40%; background:#005A95; color:#fff; text-align:left; }
+    .pv-myorg table.pv-tl th, .pv-myorg table.pv-tl td { border-bottom:1px solid #000; }
+    .pv-myorg table.pv-tb th { background:#005A95; color:#fff; text-align:center; }
+    .pv-myorg table.pv-tb td { text-align:center; border-bottom:1px solid rgba(0,0,0,.4); }
+    .pv-myorg table.pv-tb th:first-child, .pv-myorg table.pv-tb td:first-child { text-align:left; }
+    .pv-myorg table.pv-tb tr.pv-alt td { background:#DBDBDB; }
+    .pv-myorg .pv-box { background:#C5E5F6; border:0; padding:9pt 10pt 4pt; font-size:8pt; line-height:12pt; }
+    .pv-myorg .pv-box p { margin:0 0 4pt; } .pv-myorg .pv-box .pv-sub { margin:0 0 4pt; }
+    .pv-myorg .pv-toc { background:none; border:.75pt solid #D9D9D9; font-size:9pt; line-height:11.7pt; }
     .pv-doc b, .pv-doc strong { font-weight:700; } .pv-doc i, .pv-doc em { font-style:italic; }`;
   const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
 
@@ -62,6 +98,10 @@
   function create(cfg) {
     const { page, S, $, esc } = cfg;
     const variants = cfg.variants && cfg.variants.length ? cfg.variants : null;
+    const myorg = cfg.theme === 'myorg';
+    if (myorg && !document.getElementById('pvFonts')) { // Noto Sans for the MyOrg style; the preview falls back to the system font offline
+      const l = document.createElement('link'); l.id = 'pvFonts'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans:wght@300;500;600;800&display=swap'; document.head.appendChild(l);
+    }
     let variant = null;
 
     /* ----- Turn one content item into publishable HTML ----- */
@@ -81,7 +121,7 @@
       c.querySelectorAll('ins, mark').forEach((u) => u.replaceWith(...u.childNodes));
       /* Boxes, contents lists and spreadsheets */
       c.querySelectorAll('.ks-box').forEach((b) => {
-        const t = b.querySelector('.ks-box-title'), title = t ? tidy(`${text(t, '.ks-box-num')} ${text(t, '.ks-box-name')}`) : '';
+        const t = b.querySelector('.ks-box-title'), title = t ? tidy(myorg ? text(t, '.ks-box-name') : `${text(t, '.ks-box-num')} ${text(t, '.ks-box-name')}`) : '';
         const box = document.createElement('div'); box.className = 'pv-box';
         if (title) { const p = document.createElement('p'); p.className = 'pv-sub'; p.textContent = title; box.appendChild(p); }
         [...b.childNodes].filter((n) => n !== t).forEach((n) => box.appendChild(n)); b.replaceWith(box);
@@ -115,7 +155,14 @@
       c.querySelectorAll('table, figure').forEach((el) => {
         const cap = [...el.children].find((k) => /^(CAPTION|FIGCAPTION)$/.test(k.tagName));
         if (cap) { const p = document.createElement('p'); p.className = 'pv-cap'; p.textContent = tidy((cap.dataset.label || '') + cap.textContent); cap.remove(); el.before(p); }
-        if (el.tagName === 'TABLE') el.className = el.dataset.ts || '';
+        if (el.tagName === 'TABLE') el.className = myorg ? '' : (el.dataset.ts || '');
+      });
+      if (myorg) c.querySelectorAll('table').forEach((t) => {
+        const rows = [...t.rows];
+        /* A table whose rows each start with a header cell is a label table (Key Facts). Anything else has a header row and bands. */
+        const label = rows.length && rows.every((r) => r.cells[0] && r.cells[0].tagName === 'TH' && [...r.cells].slice(1).every((x) => x.tagName === 'TD'));
+        t.className = label ? 'pv-tl' : 'pv-tb';
+        if (!label) rows.forEach((r, i) => { if (i > 0 && i % 2 === 0) r.className = 'pv-alt'; });
       });
       return c;
     }
@@ -127,52 +174,84 @@
       const out = [];
       [...page.children].forEach((ch) => {
         if (ch.classList.contains('ks-snode')) {
+          if (myorg) return; // the published fact sheet shows the content headings, not the structure's grouping headings
           const title = ch.dataset.title || '';
           if (ch.dataset.level === '1') return out.push(`<div class="pv-h1" role="heading" aria-level="1">${ref ? tag : (ch.dataset.num ? `<div class="pv-gut">${esc(ch.dataset.num)}</div>` : '')}${esc(title)}</div>`);
           const m = title.match(NUM);
           return out.push(`<div class="pv-h2" role="heading" aria-level="2"><div class="pv-gut">${esc(m ? m[1] : ch.dataset.num || '')}${tag}</div>${esc(m ? m[2] : title)}</div>`);
         }
         const bodyEl = ch.classList.contains('ks-sec') && ch.querySelector('.ks-body'); if (!bodyEl) return;
+        const first = out.length; // the first element of each content item carries its id, so Split can scroll to it
         [...clean(bodyEl, vid).children].forEach((el) => {
+          if (myorg && /^H[12]$/.test(el.tagName)) return out.push(`<p class="pv-h" role="heading" aria-level="2">${el.innerHTML}</p>`);
           if (/^H[1-6]$/.test(el.tagName)) return out.push(`<p class="pv-sub">${el.innerHTML}</p>`);
           if (el.tagName === 'P' && /^\s*System Note:/i.test(el.textContent)) return out.push(`<p class="pv-note">${esc(el.textContent.trim())}</p>`);
           out.push(el.outerHTML);
         });
+        if (out.length > first && ch.dataset.sec) out[first] = out[first].replace(/^<([a-zA-Z0-9]+)/, `<$1 data-sec="${esc(ch.dataset.sec)}"`);
       });
       return out.join('');
     }
 
     /* ----- The Edit | Preview switch ----- */
-    function close() {
+    let split = false;
+    const close = () => {
       const o = document.getElementById('pvOverlay'); if (!o) return;
-      document.removeEventListener('keydown', o._esc, true); o.remove();
-    }
-    function show() {
+      document.removeEventListener('keydown', o._esc, true); if (o._mo) o._mo.disconnect(); if (o._off) o._off(); clearTimeout(o._t); o.remove();
+    };
+    function show(side) {
       close();
       if (variants && (!variant || !variants.some((v) => v.id === variant))) variant = cfg.defaultVariant ? cfg.defaultVariant() : variants[0].id;
       const o = document.createElement('div');
-      o.id = 'pvOverlay'; o.setAttribute('role', 'region'); o.setAttribute('aria-label', 'Published preview');
+      o.id = 'pvOverlay'; o.setAttribute('role', 'region'); o.setAttribute('aria-label', side ? 'Live published preview' : 'Published preview');
+      if (side) o.classList.add('pv-split');
       const picker = variants ? `<label>Publish as <select id="pvVariant" aria-label="Publish as">${variants.map((v) => `<option value="${esc(v.id)}" ${v.id === variant ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : '';
-      o.innerHTML = `<div class="pv-bar"><span>Published preview</span><small>HTML rendition in the published style. Page layout is not shown.${S.dirty && S.dirty.size ? ' Includes unsaved changes.' : ''}</small><span class="sp"></span>${picker}</div>
-        <div class="pv-scroll" tabindex="0" aria-label="Published output"><article class="pv-doc"></article></div>`;
-      const paint = () => { o.querySelector('.pv-doc').innerHTML = documentHtml(variant); };
+      const note = side ? 'Updates as you type.' : `HTML rendition in the ${myorg ? 'MyOrg' : 'published'} style. Page layout is not shown.${S.dirty && S.dirty.size ? ' Includes unsaved changes.' : ''}`;
+      o.innerHTML = `<div class="pv-bar"><span>${side ? 'Live preview' : 'Published preview'}</span><small>${note}</small><span class="sp"></span>${picker}</div>
+        <div class="pv-scroll" tabindex="0" aria-label="Published output"><article class="pv-doc${myorg ? ' pv-myorg' : ''}"></article></div>`;
+      const sc = o.querySelector('.pv-scroll');
+      const paint = () => { const top = sc.scrollTop; o.querySelector('.pv-doc').innerHTML = documentHtml(variant); sc.scrollTop = top; };
       paint();
       if (variants) o.querySelector('#pvVariant').addEventListener('change', (e) => { variant = e.target.value; paint(); });
+      if (side) {
+        /* Beside the document: between the editing column and the right panel */
+        const right = document.getElementById('panel'); const handle = $('bodyRow').querySelector('.ks-split-right');
+        ($('bodyRow')).insertBefore(o, handle || right || null);
+        /* Redraw shortly after the document changes (typing, formatting, table edits, accepting changes) */
+        const later = () => { clearTimeout(o._t); o._t = setTimeout(paint, 250); };
+        o._mo = new MutationObserver(later);
+        o._mo.observe(page, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['style', 'data-ts', 'src', 'width', 'height', 'data-numbering', 'data-caption'] });
+        /* Scroll the preview to the content item being worked in */
+        let lastSec = null;
+        const follow = (e) => {
+          const sec = e.target.closest && e.target.closest('.ks-sec'); if (!sec || !sec.dataset.sec || sec.dataset.sec === lastSec) return;
+          lastSec = sec.dataset.sec;
+          const t = [...o.querySelectorAll('[data-sec]')].find((x) => x.dataset.sec === lastSec); if (!t) return;
+          sc.scrollTo({ top: Math.max(0, t.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 16), behavior: 'smooth' });
+        };
+        page.addEventListener('focusin', follow); page.addEventListener('click', follow);
+        o._off = () => { page.removeEventListener('focusin', follow); page.removeEventListener('click', follow); };
+        return;
+      }
       $('bodyRow').appendChild(o);
       o._esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); setView('edit'); } };
       document.addEventListener('keydown', o._esc, true);
-      o.querySelector('.pv-scroll').focus({ preventScroll: true });
+      sc.focus({ preventScroll: true });
     }
     function setView(view, focusBtn = true) {
-      const toPreview = view === 'preview';
+      const toPreview = view === 'preview', toSplit = view === 'split';
       document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
       (cfg.hide || []).forEach((id) => { const el = document.getElementById(id); if (el) el.classList.toggle('hidden', toPreview); });
       const banner = document.getElementById('banner'); if (banner) banner.style.display = toPreview ? 'none' : '';
-      if (toPreview) show(); else close();
+      /* Side by side needs the width, so the Contents and context panels fold away and come back afterwards */
+      const api = window.KSPanels && window.KSPanels.api;
+      if (api) { if (toSplit) api.suspend(); else api.resume(); }
+      split = toSplit;
+      if (toPreview) show(false); else if (toSplit) show(true); else close();
       const btn = document.querySelector(`[data-view="${view}"]`); if (focusBtn && btn) btn.focus();
     }
     document.addEventListener('click', (e) => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
-    return { setView, isPreview: () => !!document.getElementById('pvOverlay') };
+    return { setView, isPreview: () => !!document.getElementById('pvOverlay'), isSplit: () => split };
   }
 
   window.KSPreview = { create };

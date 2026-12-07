@@ -1,7 +1,7 @@
 /* Folder quick access for the editors.
    The folder path above the document title becomes a button. It opens a small panel listing what is in the document's
    own folder and in any subfolders below it, so people can reach neighbouring documents and content without leaving the
-   editor for Browse & find. It stops at the document's folder: there is no way up to the parent or to Root from here.
+   editor for Browse & find. The footer link opens Browse & find at this folder. It stops at the document's folder: there is no way up to the parent or to Root from here.
 
    cfg: { path, currentId, tree } where tree = { folders: [{ name, folders, items }], items: [{ id, name, kind }] } describes the
    contents of the document's folder. kind is one of document, shared, image, sheet, folder. Sample contents are illustrative. */
@@ -84,7 +84,7 @@
         const name = it.querySelector('.nm').textContent; close(false);
         return KS.toast(`Opening ${name} isn't part of this prototype.`);
       }
-      if (e.target.closest('[data-fn-browse]')) { close(false); KS.toast("Browse & find isn't part of this prototype."); }
+      if (e.target.closest('[data-fn-browse]')) { location.href = `browse.html?folder=${encodeURIComponent(cfg.path)}`; }
     });
   }
 

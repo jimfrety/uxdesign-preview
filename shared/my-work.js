@@ -35,7 +35,7 @@
 
   /* ---------- State, kept while the page is open ---------- */
   let CFG = { key: 'attn', compact: false, slim: false, openLabel: 'Open', onOpen: null };
-  const st = { tab: 'all', role: 'all', due: 'all', via: 'all', showAll: false, gone: new Map() };
+  const st = { sum: 'urgency', tab: 'all', role: 'all', due: 'all', via: 'all', showAll: false, gone: new Map() };
   const days = (iso) => Math.round((Date.parse(iso) - Date.parse(KS.TODAY)) / 86400000);
   const open = () => SEED.filter((t) => !st.gone.has(t.id));
   const sorted = (list) => list.slice().sort((a, b) => {
@@ -83,16 +83,17 @@
     const roles = KSO.TYPES.map((ty) => [ty.id, ty.name, count((t) => t.via.type === ty.id)]).filter((r) => r[2]);
     const chips = `<div class="flex flex-wrap items-center gap-xs">${overdue ? chip(`${overdue} overdue`, 'error') : ''}${week ? chip(`${week} due this week`, 'warning') : ''}${viaGroup ? chip(`${viaGroup} via my groups`, 'info') : ''}</div>`;
     const urgent = all[0];
-    const summary = all.length ? `<div class="grid grid-cols-2 ${CFG.slim ? '' : 'lg:grid-cols-4'} gap-md">
-        ${['overdue', 'today', 'week', 'later'].map((k) => KS.kpi({ label: BUCKETS[k], value: all.filter((t) => bucket(t) === k).length, tone: { overdue: 'error', today: 'warning', week: 'info', later: 'neutral' }[k], attrs: `data-w-due="${k}"` })).join('')}</div>
-      ${CFG.compact ? '' : `<div class="grid md:grid-cols-2 gap-x-xl gap-y-md mt-md">
-        <div><p class="text-label-md text-light-on-surface-variant mb-xs">By kind of work</p>${KS.barRows(Object.entries(SOURCES).map(([k, s]) => ({ label: s.tab, n: count((t) => t.source === k), color: KS.COLORS.info, attrs: `data-w-kind="${k}"` })))}</div>
-        <div><p class="text-label-md text-light-on-surface-variant mb-xs">How it reached you</p>${KS.barRows(Object.entries(VIAS).map(([k, l]) => ({ label: l, n: count((t) => t.via.kind === k), color: KS.COLORS.purple, attrs: `data-w-via="${k}"` })))}</div></div>`}
-      <div class="mt-md rounded-md bg-light-surface-subtle p-sm flex flex-wrap items-center gap-md">
-        <span class="text-label-md text-light-on-surface-variant">Most urgent</span><span class="text-title-sm min-w-0 truncate">${esc(urgent.title)}</span>
-        <span class="text-body-sm ${due(urgent).cls}">${esc(due(urgent).text)}</span><span class="flex-1"></span>
-        <button type="button" data-w-open="${urgent.id}" class="px-md py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${esc(CFG.openLabel)}</button></div>` : '';
-    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Needs your attention', icon: 'notification_important', iconCls: 'text-light-error', badge: all.length, chips, summary, body, footer, slim: CFG.slim });
+    const dueTag = (t) => { const d = due(t); return d.sev === 0 ? `<span class="px-sm py-0.5 rounded-sm bg-light-error-container text-light-on-error-container text-label-sm shrink-0">Overdue ${-days(t.due)}d</span>` : `<span class="text-body-sm shrink-0 ${d.cls}">${esc(d.text)}</span>`; };
+    /* Summary shows one breakdown at a time, chosen from the tabs in the header (the Stitch dashboard design) */
+    const SUMTABS = [['urgency', 'By due date'], ['kind', 'By kind'], ['source', 'How it reached you']];
+    if (CFG.compact || !SUMTABS.some(([k]) => k === st.sum)) st.sum = 'urgency';
+    const sumTabs = CFG.compact ? '' : `<div role="tablist" aria-label="Attention breakdown" class="inline-flex rounded-sm border border-light-outline-subtle overflow-hidden">${SUMTABS.map(([k, l], i) => `<button type="button" role="tab" aria-selected="${st.sum === k}" data-w-sumtab="${k}" class="px-sm py-xs text-label-sm ${i < 2 ? 'border-r border-light-outline-subtle' : ''} ${st.sum === k ? 'bg-light-primary-container text-light-primary' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>`).join('')}</div>`;
+    const panel = st.sum === 'kind' ? KS.barRows(Object.entries(SOURCES).map(([k, s]) => ({ label: s.tab, n: count((t) => t.source === k), color: KS.COLORS.info, attrs: `data-w-kind="${k}"` })))
+      : st.sum === 'source' ? KS.barRows(Object.entries(VIAS).map(([k, l]) => ({ label: l, n: count((t) => t.via.kind === k), color: KS.COLORS.purple, attrs: `data-w-via="${k}"` })))
+      : `<div class="grid grid-cols-2 ${CFG.slim ? '' : 'sm:grid-cols-4'} gap-sm">${['overdue', 'today', 'week', 'later'].map((k) => KS.kpi({ label: BUCKETS[k], value: all.filter((t) => bucket(t) === k).length, tone: { overdue: 'error', today: 'warning', week: 'info', later: 'neutral' }[k], attrs: `data-w-due="${k}"` })).join('')}</div>`;
+    const summary = all.length ? `<div id="att-panel" role="tabpanel">${panel}</div>
+      ${KS.urgentRow({ title: esc(urgent.title), tag: dueTag(urgent), action: KS.urgentBtn(`data-w-open="${urgent.id}"`, esc(CFG.openLabel)) })}` : '';
+    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Needs your attention', icon: 'notification_important', iconCls: 'text-light-error', badge: all.length, chips, headExtra: sumTabs, summary, body, footer, slim: CFG.slim });
 
     if (!all.length) { el.innerHTML = card(`<div class="px-lg pb-lg flex items-center gap-sm text-body-md text-light-on-surface-variant">${icon('check_circle', 20, 'text-light-success')}You are all caught up. Nothing is waiting for you.</div>`); return; }
 
@@ -164,7 +165,8 @@
       const q = (s) => e.target.closest(s);
       let b;
       const drill = () => { KS.widgetState(CFG.key).set(true); st.showAll = false; render(el); };
-      if ((b = q('[data-w-due]'))) { st.due = b.dataset.wDue; st.via = 'all'; st.tab = 'all'; st.role = 'all'; drill(); }
+      if ((b = q('[data-w-sumtab]'))) { st.sum = b.dataset.wSumtab; render(el); }
+      else if ((b = q('[data-w-due]'))) { st.due = b.dataset.wDue; st.via = 'all'; st.tab = 'all'; st.role = 'all'; drill(); }
       else if ((b = q('[data-w-via]'))) { st.via = b.dataset.wVia; st.due = 'all'; st.tab = 'all'; st.role = 'all'; drill(); }
       else if ((b = q('[data-w-clear]'))) { st[b.dataset.wClear] = 'all'; st.showAll = false; render(el); }
       else if ((b = q('[data-w-kind]'))) { st.tab = b.dataset.wKind; st.due = 'all'; st.via = 'all'; st.role = 'all'; drill(); }
@@ -176,5 +178,7 @@
   }
 
   /* The editor's Workflow tab completes a task here too, so the two lists agree */
-  KS.myWork = { mount, count: () => open().length, resolve: (id) => st.gone.set(id, 'done'), unresolve: (id) => st.gone.delete(id) };
+  /* For the dashboard's triage bar: how many tasks are overdue and which is most urgent */
+  const urgentNow = () => { const l = sorted(open()), over = l.filter((t) => t.due && days(t.due) < 0); return { overdue: over.length, top: over[0] || null, days: over[0] ? -days(over[0].due) : 0 }; };
+  KS.myWork = { mount, urgent: urgentNow, openTask: (id) => openTask(SEED.find((t) => t.id === id)), count: () => open().length, resolve: (id) => st.gone.set(id, 'done'), unresolve: (id) => st.gone.delete(id) };
 })();

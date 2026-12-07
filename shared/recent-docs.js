@@ -21,7 +21,7 @@
   ];
   const TABS = [['viewed', 'Viewed', 'visibility'], ['edited', 'Edited', 'edit'], ['created', 'Created', 'add_circle_outline']];
   const STATE_CHIP = { Draft: 'warning', Published: 'purple', Scheduled: 'info' };
-  const st = { tab: 'viewed', showAll: false };
+  const st = { tab: 'viewed', pill: 'all', showAll: false };
 
   const when = (ts) => {
     const [d, t] = ts.split(' '), [h, m] = t.split(':').map(Number);
@@ -43,24 +43,20 @@
           <span class="block text-body-sm text-light-on-surface-muted truncate font-mono text-mono-sm" title="${esc(r.path)}">${esc(r.path)}</span></span>
         <span class="shrink-0 text-right"><span class="block text-body-sm text-light-on-surface-variant whitespace-nowrap">${esc(when(r[st.tab]))}</span>${chip(r.state, STATE_CHIP[r.state] || 'neutral')}</span></button></li>`;
     }).join('');
-    /* Summary: what you touched each day for the last week, and the three most recent items */
-    const EV = [['viewed', 'Viewed', KS.COLORS.slate], ['edited', 'Edited', KS.COLORS.info], ['created', 'Created', KS.COLORS.success]];
-    const dayList = Array.from({ length: 7 }, (_, i) => KS.addDays(KS.TODAY, i - 6));
-    const perDay = dayList.map((d) => ({ d, n: EV.map(([k]) => SEED.filter((r) => (r[k] || '').startsWith(d)).length) }));
-    const maxDay = Math.max(1, ...perDay.map((x) => x.n.reduce((a, b) => a + b, 0)));
-    const dow = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short' });
-    const chart = `<div class="flex items-end gap-sm h-20" role="img" aria-label="Items you touched each day this week: ${perDay.map((x) => `${dow(x.d)} ${x.n.reduce((a, b) => a + b, 0)}`).join(', ')}">
-      ${perDay.map((x) => `<div class="flex-1 flex flex-col items-center justify-end gap-xs h-full" title="${esc(KS.fmtDate(x.d, true))}: ${x.n.reduce((a, b) => a + b, 0)} items">
-        <div class="w-full flex flex-col-reverse rounded-t-sm overflow-hidden" style="height:${Math.round((x.n.reduce((a, b) => a + b, 0) / maxDay) * 56)}px">${EV.map(([, , c], i) => `<span style="flex:${x.n[i]};background:${c}"></span>`).join('')}</div>
-        <span class="text-label-sm ${x.d === KS.TODAY ? 'text-light-primary font-semibold' : 'text-light-on-surface-muted'}">${dow(x.d).slice(0, 3)}</span></div>`).join('')}</div>
-      <ul class="mt-xs flex gap-md text-label-sm text-light-on-surface-variant">${EV.map(([, l, c]) => `<li class="flex items-center gap-xs"><span class="w-2 h-2 rounded-full" style="background:${c}"></span>${l}</li>`).join('')}</ul>`;
-    const recent = SEED.slice().sort((a, b) => b.viewed.localeCompare(a.viewed)).slice(0, 3);
-    const tiles = `<div class="grid grid-cols-3 gap-sm mt-md">${recent.map((r) => `<button type="button" data-rd-open="${r.id}" class="text-left rounded-md border border-light-outline-subtle p-sm hover:border-light-primary hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
-        <span class="text-light-on-surface-variant">${icon(KIND[r.kind][0], 20)}</span>
-        <span class="block text-body-sm text-light-on-surface font-semibold line-clamp-2 min-h-[2.5rem]" title="${esc(r.title)}">${esc(r.title)}</span>
-        <span class="block text-label-sm text-light-on-surface-muted truncate">${esc(when(r.viewed))}</span></button>`).join('')}</div>`;
+    /* Summary: the three most recent items, with All / Edited / Viewed pills (the Stitch dashboard design) */
+    const PILLS = [['all', 'All'], ['edited', 'Edited'], ['viewed', 'Viewed']];
+    const last = (r, k) => (k === 'all' ? [['edited', r.edited], ['viewed', r.viewed]].filter((x) => x[1]).sort((a, b) => b[1].localeCompare(a[1]))[0] : [k, r[k]]);
+    const recent = SEED.filter((r) => last(r, st.pill) && last(r, st.pill)[1]).sort((a, b) => last(b, st.pill)[1].localeCompare(last(a, st.pill)[1])).slice(0, 3);
+    const pills = `<div role="group" aria-label="Show" class="flex items-center gap-xs">${PILLS.map(([k, l]) => `<button type="button" data-rd-pill="${k}" aria-pressed="${st.pill === k}" class="px-sm py-0.5 rounded-sm text-label-sm ${st.pill === k ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>`).join('')}</div>`;
+    const glance = `<ul class="divide-y divide-light-outline-subtle border-t border-light-outline-subtle">${recent.map((r) => {
+      const [k, ts] = last(r, st.pill);
+      return `<li class="py-sm flex items-center justify-between gap-sm"><div class="flex items-center gap-sm min-w-0">
+        <span class="shrink-0 ${r.editor ? 'text-light-primary' : 'text-light-on-surface-variant'}" title="${esc(KIND[r.kind][1])}">${icon(KIND[r.kind][0], 18)}</span>
+        <div class="min-w-0"><p class="text-title-sm text-light-on-surface truncate" title="${esc(r.title)}">${esc(r.title)}</p><p class="text-body-sm text-light-on-surface-muted">${k === 'edited' ? 'Edited' : 'Viewed'} · ${esc(when(ts))}</p></div></div>
+        <button type="button" data-rd-open="${r.id}" class="text-label-sm text-light-primary hover:underline shrink-0" aria-label="Open ${esc(r.title)}">Open</button></li>`;
+    }).join('') || '<li class="py-md text-body-md text-light-on-surface-variant">Nothing here yet.</li>'}</ul>`;
     el.innerHTML = KS.widgetCard({
-      key: 'recent', title: 'Recent documents', icon: 'history', summary: `<p class="text-label-md text-light-on-surface-variant mb-xs">Your activity this week</p>${chart}${tiles}`,
+      key: 'recent', title: 'Recent documents', icon: 'history', headExtra: pills, summary: glance,
       body: `<div class="px-lg pb-sm"><div role="tablist" aria-label="Recent documents" class="inline-flex rounded-sm border border-light-outline overflow-hidden">${TABS.map(tab).join('')}</div></div>
         <ul class="border-t border-light-outline-subtle divide-y divide-light-outline-subtle">${rows || '<li class="px-lg py-lg text-body-md text-light-on-surface-variant">Nothing here yet.</li>'}</ul>`,
       footer: list.length > LIMIT ? `<footer class="mt-auto px-lg py-sm border-t border-light-outline-subtle flex justify-end"><button type="button" data-rd="more" class="text-label-md text-light-primary hover:underline">${st.showAll ? 'Show fewer' : `Show all ${list.length}`}</button></footer>` : '',
@@ -72,7 +68,8 @@
       render(el); KS.widgetBind(el, 'recent', render);
       el.addEventListener('click', (e) => {
         const q = (s) => e.target.closest(s); let b;
-        if ((b = q('[data-rd-tab]'))) { st.tab = b.dataset.rdTab; st.showAll = false; render(el); }
+        if ((b = q('[data-rd-pill]'))) { st.pill = b.dataset.rdPill; render(el); }
+        else if ((b = q('[data-rd-tab]'))) { st.tab = b.dataset.rdTab; st.showAll = false; render(el); }
         else if (q('[data-rd="more"]')) { st.showAll = !st.showAll; render(el); }
         else if ((b = q('[data-rd-open]'))) {
           const r = SEED.find((x) => x.id === b.dataset.rdOpen);

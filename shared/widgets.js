@@ -41,23 +41,24 @@
   bellCss.textContent = '@keyframes ksping{0%{transform:scale(1)}30%{transform:scale(1.35)}60%{transform:scale(.95)}100%{transform:scale(1)}} .ks-bell-ping{animation:ksping .8s ease 2}';
   document.head.appendChild(bellCss);
 
-  KS.widgetCard = ({ key, title, icon: ic, iconCls = 'text-light-primary', badge, sub, chips = '', summary = '', body = '', footer = '', slim = false }) => {
+  KS.widgetCard = ({ key, title, icon: ic, iconCls = 'text-light-primary', badge, sub, chips = '', summary = '', body = '', footer = '', slim = false, headExtra = '', meta = '' }) => {
     const open = KS.widgetState(key).expanded;
     KS._w[key] = Object.assign(KS._w[key] || {}, { title, icon: ic, iconCls, badge });
     if (!slim && KS.widgetState(key).min) return '';
     const html = `
     <section aria-label="${esc(title)}" data-wkey="${key}" class="bg-light-surface border border-light-outline-subtle rounded-md flex flex-col min-w-0 w-full">
-      <header class="px-lg pt-md pb-sm flex items-start justify-between gap-md">
+      <header class="px-lg pt-lg pb-md flex items-start justify-between gap-md">
         <div class="flex flex-wrap items-center gap-x-md gap-y-xs min-w-0">
-          <div class="flex items-center gap-sm">${icon(ic, 20, iconCls)}<h2 class="text-title-md">${esc(title)}</h2>
-            ${badge === undefined ? '' : `<span class="inline-flex items-center justify-center min-w-[22px] h-5 px-xs rounded-full text-label-sm tabular-nums text-light-on-primary bg-light-primary" aria-label="${badge} items">${badge}</span>`}</div>
+          <div class="flex items-center gap-sm">${icon(ic, 18, iconCls)}<h2 class="text-title-md">${esc(title)}</h2>
+            ${badge === undefined ? '' : `<span class="inline-flex items-center justify-center min-w-4 h-4 px-xs rounded-full text-label-sm tabular-nums text-light-on-primary bg-light-primary" aria-label="${badge} items">${badge}</span>`}</div>
           ${sub ? `<p class="text-body-sm text-light-on-surface-variant">${esc(sub)}</p>` : ''}${open ? chips : ''}
         </div>
-        <div class="shrink-0 flex items-center gap-xs">
+        <div class="shrink-0 flex flex-wrap items-center justify-end gap-xs">
+          ${open ? '' : headExtra}${!open && meta ? `<span class="text-body-sm text-light-on-surface-variant tabular-nums">${esc(meta)}</span>` : ''}
           <button type="button" data-wexpand data-wkey="${key}" aria-expanded="${open}" aria-label="${open ? 'Show summary of' : 'Show details of'} ${esc(title)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-primary hover:bg-light-primary-container">${open ? 'Summary' : 'Details'}${icon(open ? 'unfold_less' : 'unfold_more', 18)}</button>
           ${slim ? '' : `<button type="button" data-wmin data-wkey="${key}" aria-label="Minimise ${esc(title)}" title="Minimise. It waits under the bell at the top right." class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('remove', 20)}</button>`}</div>
       </header>
-      ${open ? body + footer : `<div class="px-lg pb-lg flex-1">${summary || `<div class="-mx-lg -mb-lg">${body}</div>`}</div>`}
+      ${open ? body + footer : `<div class="px-lg pb-lg flex-1 flex flex-col gap-md">${summary || `<div class="-mx-lg -mb-lg">${body}</div>`}</div>`}
     </section>`;
     /* In a narrow panel, tighten the side padding */
     return slim ? html.replace(/\b(px|pl|pr)-lg\b/g, '$1-md').replace(/-mx-lg/g, '-mx-md') : html;
@@ -73,9 +74,17 @@
   };
 
   /* A number you can click. Opens the details filtered to this number. */
-  KS.kpi = ({ label, value, tone = 'neutral', attrs = '', hint = '' }) => `<button type="button" ${attrs} ${value ? '' : 'disabled'} class="text-left rounded-md border border-light-outline-subtle bg-light-surface p-md hover:border-light-primary hover:bg-light-surface-subtle disabled:opacity-50 disabled:hover:border-light-outline-subtle disabled:hover:bg-light-surface disabled:cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary" style="border-left:4px solid ${COLORS[tone]}">
-      <span class="block text-headline-md tabular-nums leading-none">${value}</span>
-      <span class="block text-body-sm text-light-on-surface-variant mt-xs">${esc(label)}</span>${hint ? `<span class="block text-label-sm text-light-on-surface-muted">${esc(hint)}</span>` : ''}</button>`;
+  /* Tiles have a 2px coloured top edge: red overdue, amber due today, blue this week, grey the rest (the Stitch dashboard design) */
+  const KPI_EDGE = { error: COLORS.error, warning: COLORS.warning, info: COLORS.info, success: COLORS.success, purple: COLORS.purple, neutral: '#D1D1D1', slate: '#D1D1D1' };
+  const KPI_TEXT = { error: 'text-light-on-error-container', warning: 'text-light-on-warning-container' };
+  KS.kpi = ({ label, value, tone = 'neutral', attrs = '', hint = '' }) => `<button type="button" ${attrs} ${value ? '' : 'disabled'} class="text-left rounded-sm border border-light-outline-subtle bg-light-surface p-md hover:border-light-primary hover:bg-light-surface-subtle disabled:opacity-50 disabled:hover:border-light-outline-subtle disabled:hover:bg-light-surface disabled:cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary" style="border-top:2px solid ${KPI_EDGE[tone] || KPI_EDGE.neutral}">
+      <span class="block text-headline-md tabular-nums text-light-on-surface">${value}</span>
+      <span class="block text-body-sm ${KPI_TEXT[tone] || 'text-light-on-surface-variant'} mt-xs">${esc(label)}</span>${hint ? `<span class="block text-label-sm text-light-on-surface-muted">${esc(hint)}</span>` : ''}</button>`;
+
+  /* The "Most urgent" strip at the foot of a summary: title, optional tag, and an action button */
+  KS.urgentRow = ({ title, tag = '', action = '' }) => `<div class="mt-auto px-md py-sm rounded-sm bg-light-surface-subtle border border-light-outline-subtle flex items-center justify-between gap-md">
+      <div class="flex items-center gap-sm min-w-0"><span class="text-label-sm text-light-on-surface-variant shrink-0">Most urgent</span><span class="text-title-sm text-light-on-surface truncate">${title}</span>${tag}</div>${action}</div>`;
+  KS.urgentBtn = (attrs, label, tag = 'button', href = '') => `<${tag} ${tag === 'a' ? `href="${href}"` : 'type="button"'} ${attrs} class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover shrink-0 whitespace-nowrap">${label}</${tag}>`;
 
   /* parts: [{ n, color, label }] */
   KS.stackBar = (parts, label = '') => {
@@ -89,20 +98,20 @@
     const max = Math.max(1, ...rows.map((r) => r.n));
     return `<ul class="flex flex-col gap-xs">${rows.map((r) => `<li><button type="button" ${r.attrs || ''} ${r.n ? '' : 'disabled'} class="w-full flex items-center gap-sm py-0.5 rounded-sm text-left hover:bg-light-surface-subtle disabled:opacity-50 disabled:hover:bg-transparent disabled:cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">
         <span class="w-32 shrink-0 text-body-sm text-light-on-surface-variant truncate" title="${esc(r.label)}">${esc(r.label)}</span>
-        <span class="flex-1 h-3 rounded-full bg-light-surface-subtle overflow-hidden"><span class="block h-full rounded-full" style="width:${(r.n / max) * 100}%;background:${r.color}"></span></span>
-        <span class="w-6 text-right text-body-sm tabular-nums">${r.n}</span></button></li>`).join('')}</ul>`;
+        <span class="flex-1 h-2 rounded-full bg-light-surface-subtle overflow-hidden"><span class="block h-full rounded-full" style="width:${(r.n / max) * 100}%;background:${r.color}"></span></span>
+        <span class="w-6 text-right font-mono text-mono-sm tabular-nums">${r.n}</span></button></li>`).join('')}</ul>`;
   };
 
   /* A ring with a big number in the middle */
   KS.gauge = ({ pct, color = COLORS.success, label = '', size = 'w-24 h-24' }) => {
-    const C = 2 * Math.PI * 15.5, len = (Math.max(0, Math.min(100, pct)) / 100) * C;
+    const C = 2 * Math.PI * 14, len = (Math.max(0, Math.min(100, pct)) / 100) * C;
     return `<div class="relative shrink-0 ${size}" role="img" aria-label="${pct}% ${esc(label)}">
-      <svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#E0E0E0" stroke-width="4"></circle>
-        <circle cx="18" cy="18" r="15.5" fill="none" stroke="${color}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${len} ${C - len}" transform="rotate(-90 18 18)"></circle></svg>
-      <span class="absolute inset-0 flex flex-col items-center justify-center"><span class="text-headline-md tabular-nums leading-none">${pct}%</span><span class="text-label-sm text-light-on-surface-muted">${esc(label)}</span></span></div>`;
+      <svg viewBox="0 0 36 36" class="w-full h-full"><circle cx="18" cy="18" r="14" fill="none" stroke="#E0E0E0" stroke-width="3.5"></circle>
+        <circle cx="18" cy="18" r="14" fill="none" stroke="${color}" stroke-width="3.5" stroke-dasharray="${len} ${C - len}" transform="rotate(-90 18 18)"></circle></svg>
+      <span class="absolute inset-0 flex flex-col items-center justify-center"><span class="text-title-sm tabular-nums">${pct}%</span></span></div>`;
   };
 
-  const SPAN = { 4: 'xl:col-span-4', 6: 'xl:col-span-6', 8: 'xl:col-span-8', 12: 'xl:col-span-12' };
+  const SPAN = { 4: 'xl:col-span-4', 5: 'xl:col-span-5', 6: 'xl:col-span-6', 7: 'xl:col-span-7', 8: 'xl:col-span-8', 12: 'xl:col-span-12' };
   /* One column on narrow screens, twelve from 1280px. A widget open in Details takes the full width, below the rest.
      Minimised widgets leave the grid. With { hideWhenEmpty: true } the whole grid goes when every widget is minimised;
      otherwise a short note says where they went. */

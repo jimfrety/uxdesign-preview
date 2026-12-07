@@ -97,14 +97,14 @@
     const list = all.filter((a) => (st.sev === 'all' || a.sev === st.sev) && (st.pkg === 'all' || a.pkg.id === st.pkg));
     const shown = st.showAll ? list : list.slice(0, LIMIT);
     const top = all[0];
-    const summary = all.length ? `<div class="grid grid-cols-3 gap-md">
+    const withAlerts = pkgs.map((p) => ({ p, c: all.filter((a) => a.pkg.id === p.id) })).filter((x) => x.c.length);
+    const summary = all.length ? `<div class="grid grid-cols-3 gap-sm">
         ${[['high', 'High priority', 'error'], ['medium', 'Medium priority', 'warning'], ['low', 'Low priority', 'slate']].map(([k, l, tone]) => KS.kpi({ label: l, value: n(k), tone, attrs: `data-pa-sum="sev:${k}"` })).join('')}</div>
-      ${CFG.compact ? '' : `<p class="text-label-md text-light-on-surface-variant mt-md mb-xs">By package</p>
-      ${KS.barRows(pkgs.map((p) => ({ p, c: all.filter((a) => a.pkg.id === p.id) })).filter((x) => x.c.length).map((x) => ({ label: x.p.name, n: x.c.length, color: x.c.some((a) => a.sev === 'high') ? KS.COLORS.error : KS.COLORS.warning, attrs: `data-pa-sum="pkg:${x.p.id}"` })))}`}
-      <div class="mt-md rounded-md bg-light-surface-subtle p-sm flex flex-wrap items-center gap-md">
-        <span class="text-label-md text-light-on-surface-variant">Most urgent</span><span class="text-title-sm min-w-0 truncate">${esc(top.title)}</span><span class="text-body-sm text-light-on-surface-muted">${esc(top.pkg.name)}</span><span class="flex-1"></span>
-        <a data-pa-open="${top.pkg.id}" href="process-control.html?package=${encodeURIComponent(top.pkg.id)}&alerts=1" class="px-md py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Open package</a></div>` : '';
-    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Package alerts', icon: 'inventory_2', iconCls: 'text-light-warning', badge: all.length, sub: 'Problems in your packages, most urgent first.', summary, body, footer });
+      ${CFG.compact || withAlerts.length < 2 ? '' : `<div><p class="text-label-md text-light-on-surface-variant mb-xs">By package</p>
+      ${KS.barRows(withAlerts.map((x) => ({ label: x.p.name, n: x.c.length, color: x.c.some((a) => a.sev === 'high') ? KS.COLORS.error : KS.COLORS.warning, attrs: `data-pa-sum="pkg:${x.p.id}"` })))}</div>`}
+      ${KS.urgentRow({ title: `${esc(top.title)} in ${esc(top.pkg.name)}`, action: KS.urgentBtn(`data-pa-open="${top.pkg.id}"`, 'Open package', 'a', `process-control.html?package=${encodeURIComponent(top.pkg.id)}&alerts=1`) })}` : '';
+    const meta = withAlerts.length === 1 ? withAlerts[0].p.name : withAlerts.length ? `${withAlerts.length} packages` : '';
+    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Package alerts', icon: 'inventory_2', iconCls: 'text-light-warning', badge: all.length, meta, summary, body, footer });
     if (!all.length) { el.innerHTML = card(`<div class="px-lg pb-lg flex items-center gap-sm text-body-md text-light-on-surface-variant">${icon('check_circle', 20, 'text-light-success')}No package alerts. Nothing is overdue, blocked, failed or unverified.</div>`); return; }
     const sevBtn = (k, l, c) => `<button type="button" data-pa-sev="${k}" aria-pressed="${st.sev === k}" class="inline-flex items-center gap-xs px-sm py-xs rounded-full text-label-sm border ${st.sev === k ? 'bg-light-primary-container text-light-primary border-light-primary' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l} <span class="tabular-nums">${c}</span></button>`;
     const rows = shown.map((it) => {
@@ -126,7 +126,14 @@
       ${list.length ? `<ul class="divide-y divide-light-outline-subtle">${rows}</ul>` : '<p class="px-lg py-lg text-body-md text-light-on-surface-variant">No alerts at this priority.</p>'}`,
       list.length > LIMIT ? `<footer class="mt-auto px-lg py-sm border-t border-light-outline-subtle flex justify-end"><button type="button" data-pa="more" class="text-label-md text-light-primary hover:underline">${st.showAll ? 'Show fewer' : `Show all ${list.length}`}</button></footer>` : '');
   }
+  /* For the dashboard's triage bar: the blocked item if there is one, else the top high priority alert */
+  const blockedNow = () => {
+    const all = KS.pkgs.load().flatMap((p) => alerts(p).items.map((it) => ({ ...it, pkg: p })));
+    const b = all.filter((a) => a.icon === 'block');
+    return { blocked: b.reduce((k, a) => k + a.docs.length, 0), top: b[0] || null };
+  };
   KS.packageAlerts = {
+    blocked: blockedNow,
     mount(el, opts) {
       CFG = Object.assign({ key: 'pkgalerts', compact: false, onOpen: null }, opts || {});
       render(el); KS.widgetBind(el, CFG.key, render);

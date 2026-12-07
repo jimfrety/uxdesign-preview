@@ -28,19 +28,44 @@
     KS.mountShell('Dashboard', { bare: true });
     document.getElementById('bareMain').innerHTML = `
       <div class="flex-1 min-h-0 overflow-y-auto bg-light-surface-wave">
-        <div class="px-xl pt-lg pb-md bg-light-surface border-b border-light-outline-subtle">
+        <div class="px-xl py-lg bg-light-surface border-b border-light-outline-subtle">
           <h1 class="font-headline text-headline-lg">Dashboard</h1>
           <p class="text-body-sm text-light-on-surface-variant mt-xs">What needs your attention, and where you were working.</p>
         </div>
-        <div id="widgets" class="p-lg"></div>
+        <div class="p-lg flex flex-col gap-lg">
+          <section id="triage" aria-label="Urgent triage" class="hidden"></section>
+          <div id="widgets"></div>
+        </div>
       </div>`;
-    /* Widgets share one frame (shared/widgets.js) and sit in a 12-column grid. Add a widget by adding a line here. */
+    /* Widgets share one frame (shared/widgets.js) and sit in a 12-column grid, 7 and 5 wide as in the Stitch design.
+       Add a widget by adding a line here. */
     KS.widgetGrid(document.getElementById('widgets'), [
-      { key: 'attn', id: 'w-mywork', span: 8, mount: KS.myWork.mount },
-      { key: 'recent', id: 'w-recent', span: 4, mount: KS.recentDocs.mount },
-      { key: 'pkgalerts', id: 'w-pkgalerts', span: 8, mount: KS.packageAlerts.mount },
-      { key: 'verifs', id: 'w-verifs', span: 4, mount: KS.verifications.mount },
+      { key: 'attn', id: 'w-mywork', span: 7, mount: KS.myWork.mount },
+      { key: 'recent', id: 'w-recent', span: 5, mount: KS.recentDocs.mount },
+      { key: 'pkgalerts', id: 'w-pkgalerts', span: 7, mount: KS.packageAlerts.mount },
+      { key: 'verifs', id: 'w-verifs', span: 5, mount: KS.verifications.mount },
     ]);
+
+    /* Triage bar: the few things that cannot wait, with a button for each. Built from the same sample data as the widgets below. */
+    const esc = KS.esc, tri = document.getElementById('triage');
+    function paintTriage() {
+      const u = KS.myWork.urgent(), b = KS.packageAlerts.blocked(), n = u.overdue + b.blocked;
+      tri.classList.toggle('hidden', !n); tri.classList.toggle('flex', !!n);
+      if (!n) return;
+      const parts = [];
+      if (u.top) parts.push(`${esc(u.top.title)} (overdue ${u.days} ${u.days === 1 ? 'day' : 'days'})${u.overdue > 1 ? `, +${u.overdue - 1} more overdue` : ''}`);
+      if (b.top) parts.push(`${b.blocked} blocked ${b.blocked === 1 ? 'item' : 'items'} in ${esc(b.top.pkg.name)}`);
+      tri.className = 'bg-light-surface border border-light-outline-subtle border-l-4 border-l-light-error rounded-md px-lg py-md flex flex-wrap items-center justify-between gap-md';
+      tri.innerHTML = `<div class="flex items-center gap-md min-w-0">${KS.icon('notification_important', 20, 'text-light-error shrink-0')}
+          <div class="min-w-0"><p class="text-title-sm text-light-on-surface">${n} urgent ${n === 1 ? 'blocker needs' : 'blockers need'} action today</p>
+            <p class="text-body-sm text-light-on-surface-variant">${parts.join(' · ')}</p></div></div>
+        <div class="flex items-center gap-sm shrink-0">
+          ${u.top ? `<button type="button" data-tri-task="${u.top.id}" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Review task</button>` : ''}
+          ${b.top ? `<a href="process-control.html?package=${encodeURIComponent(b.top.pkg.id)}&alerts=1" class="px-md py-xs rounded-sm border border-light-outline bg-light-surface text-light-on-surface text-label-md hover:bg-light-surface-subtle">Open blocked package</a>` : ''}</div>`;
+    }
+    tri.addEventListener('click', (e) => { const t = e.target.closest('[data-tri-task]'); if (t) KS.myWork.openTask(t.dataset.triTask); });
+    document.getElementById('widgets').addEventListener('click', () => setTimeout(paintTriage, 0));
+    paintTriage();
   })();
   </script>
 </body>

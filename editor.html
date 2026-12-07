@@ -354,6 +354,7 @@
         <div class="flex items-center gap-md">
           <div role="group" aria-label="Editor or published preview" class="flex rounded-sm border border-light-outline overflow-hidden">
             <button type="button" data-view="edit" aria-pressed="true" title="Edit the document" class="inline-flex items-center gap-xs px-md py-xs text-label-md aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon('edit', 16)}Edit</button>
+            <button type="button" data-view="split" aria-pressed="false" title="Editor and preview side by side. The side panels fold away." class="inline-flex items-center gap-xs px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon('vertical_split', 16)}Side by side</button>
             <button type="button" data-view="preview" aria-pressed="false" title="Preview the published output" class="inline-flex items-center gap-xs px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon('visibility', 16)}Preview</button>
           </div>
           <label id="viewGroup" class="flex items-center gap-sm text-body-sm text-light-on-surface-variant" for="viewSel">View
@@ -1548,7 +1549,7 @@
     $('panel').addEventListener('click', () => setTimeout(renderRail, 0));
     /* Edit | Preview switch and the published preview (shared with the DTP editor). Dynamic content resolves for the chosen variant. */
     const PV = KSPreview.create({
-      page, S, $, esc, docName: () => DOC.name, hide: ['viewGroup', 'layoutGroup'],
+      page, S, $, esc, docName: () => DOC.name, hide: ['viewGroup', 'layoutGroup'], theme: 'myorg',
       variants: VARIANTS, defaultVariant: () => (VARIANTS.some((v) => v.id === S.view) ? S.view : VARIANTS[0].id),
       fieldValue: (id, v) => { const f = fieldById(id); return (f && f.v && f.v[v]) || ''; },
       condShows: (el, v) => evalCond(el, v),
