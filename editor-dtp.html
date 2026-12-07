@@ -15,8 +15,6 @@
     /* ---- The page: Word-like typography ---- */
     .ks-page { background:#fff; margin:0 auto; font-size:15px; line-height:1.6; color:#32373F; }
     .ks-page.web { max-width:800px; border:1px solid #E0E0E0; border-radius:8px; padding:32px 44px 48px; }
-    .ks-page.doc { width:794px; min-height:1123px; padding:72px 76px; box-shadow:0 1px 4px rgba(0,0,0,.25);
-      background-image:repeating-linear-gradient(to bottom, transparent 0, transparent 1122px, #C6C6C6 1122px, #C6C6C6 1124px); }
     .ks-page h1 { font-size:26px; line-height:32px; font-weight:600; margin:0 0 12px; }
     .ks-page h2 { font-size:21px; line-height:28px; font-weight:600; margin:0 0 10px; }
     .ks-page h3 { font-size:17px; line-height:24px; font-weight:600; margin:0 0 8px; }
@@ -51,7 +49,6 @@
     .ks-body:focus { outline:none; }
     .ks-sec { position:relative; margin-bottom:14px; border-radius:6px; }
     .ks-sec.sel::before { content:''; position:absolute; left:-14px; top:2px; bottom:2px; width:3px; border-radius:2px; background:#3560C1; }
-    .ks-page.doc .ks-sec.sel::before { left:-26px; }
 
     /* ---- Keystone objects ---- */
     .ks-strip { display:flex; align-items:flex-start; gap:6px 12px; flex-wrap:wrap; background:#E0F3FE; color:#002B73; font-size:12px; line-height:18px; padding:6px 10px; border:1px solid #A9D3F2; border-bottom:0; border-radius:6px 6px 0 0; user-select:none; }
@@ -242,7 +239,7 @@
     /* ---------- State ---------- */
     const S = {
       view: 'authoring', // the DTP edition has no View selector, but the shared table and image tools only work in the authoring view
-      mode: 'web', track: false, panel: 'props', filter: 'all', admin: true, spot: true,
+      track: false, panel: 'props', filter: 'all', hideContent: true, admin: true, spot: true,
       sel: { kind: 'section', id: 's1_2' }, lastRange: null, dirty: new Set(), snaps: {}, structure: null, proposed: new Set(),
       hist: {
         s1_2: [{ v: '0.3', by: 'Sarah Chen', when: '3 Dec 2026', what: 'Edited content' }, { v: '0.2', by: 'Priya Nair', when: '2 Dec 2026', what: 'Reworded the objectives' }, { v: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', what: 'Copied from Keystone' }],
@@ -290,10 +287,6 @@
             <button type="button" data-view="edit" aria-pressed="true" title="Edit the document" class="inline-flex items-center gap-xs px-md py-xs text-label-md aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon('edit', 16)}Edit</button>
             <button type="button" data-view="split" aria-pressed="false" title="Editor and preview side by side. The side panels fold away." class="inline-flex items-center gap-xs px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon('vertical_split', 16)}Side by side</button>
             <button type="button" data-view="preview" aria-pressed="false" title="Preview the published output" class="inline-flex items-center gap-xs px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon('visibility', 16)}Preview</button>
-          </div>
-          <div id="layoutGroup" role="group" aria-label="Page layout" class="flex rounded-sm border border-light-outline overflow-hidden">
-            <button type="button" data-mode="web" aria-pressed="true" class="px-md py-xs text-label-md aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">Web</button>
-            <button type="button" data-mode="doc" aria-pressed="false" class="px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">Document</button>
           </div>
           <span id="saveState" class="text-body-sm text-light-on-surface-muted" role="status"></span>
         </div>
@@ -433,7 +426,7 @@
       paintNodes();
       const f = S.filter, nav = S.nav, oldUl = $('tree').querySelector('ul.nav'), keep = oldUl ? oldUl.scrollTop : 0;
       const ic = { plain: 'article', shared: 'link' };
-      const pass = (i) => f === 'all' || (f === 'changed' && (i.changes || S.dirty.has(i.id))) || (f === 'shared' && i.kind === 'shared');
+      const pass = (i) => f === 'all' || (f === 'unchanged' && !(i.changes || S.dirty.has(i.id))) || (f === 'changed' && (i.changes || S.dirty.has(i.id))) || (f === 'shared' && i.kind === 'shared');
       /* 1. read the document into a tree */
       const root = { kids: [] }, stack = [{ level: 0, node: root }]; let nItems = 0;
       [...page.children].forEach((ch) => {
@@ -447,22 +440,24 @@
         }
       });
       const prune = (n) => { n.kids = n.kids.filter((k) => (k.type === 'node' ? (prune(k), k.kids.length > 0) : true)); };
-      prune(root);
+      if (!S.hideContent) prune(root);   /* Hiding content keeps every section, with no content items under them */
       /* 2. draw it */
       nav.targets = []; nav.keys = [];
       const T = (el) => nav.targets.push(el) - 1;
       const chev = (key, open, has) => { if (has) nav.keys.push(key); return has ? `<button type="button" data-toggle="${key}" aria-expanded="${open}" aria-label="${open ? 'Collapse' : 'Expand'}" class="w-5 h-5 shrink-0 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(open ? 'expand_more' : 'chevron_right', 16)}</button>` : '<span class="w-5 shrink-0"></span>'; };
       const countItems = (n) => n.kids.reduce((a, k) => a + (k.type === 'item' ? 1 : k.type === 'node' ? countItems(k) : 0), 0);
+      const hasKids = (n) => (S.hideContent ? n.kids.some((k) => k.type === 'node') : n.kids.length);
       const draw = (kids, depth) => kids.map((n) => {
         const pad = `padding-left:${4 + depth * 14}px`;
         if (n.type === 'node') {
           const key = 'n:' + n.num, open = !nav.collapsed.has(key);
-          return `<li role="treeitem" aria-expanded="${open}" aria-level="${depth + 1}"><div data-nav-i="${T(n.el)}" class="group flex items-center gap-0.5 rounded-sm pr-sm mt-xs" style="${pad}">${chev(key, open, n.kids.length)}
+          return `<li role="treeitem" aria-expanded="${open}" aria-level="${depth + 1}"><div data-nav-i="${T(n.el)}" class="group flex items-center gap-0.5 rounded-sm pr-sm mt-xs" style="${pad}">${chev(key, open, hasKids(n))}
             <button type="button" data-nav-go="${nav.targets.length - 1}" class="flex-1 min-w-0 text-left flex items-baseline gap-xs py-xs rounded-sm hover:bg-light-surface-subtle"><span class="tabular-nums text-label-md text-light-primary">${n.num}</span><span class="min-w-0 break-words ${n.level === 1 ? 'text-title-sm' : 'text-label-lg'}">${esc(n.title)}</span></button>
             <button type="button" data-node-rename="${nav.targets.length - 1}" title="Rename ${esc(n.title)}" aria-label="Rename section ${esc(n.title)}" class="w-6 h-6 shrink-0 rounded-sm flex items-center justify-center text-light-on-surface-variant opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-light-surface-subtle">${icon('edit', 14)}</button>
             <span class="text-label-sm text-light-on-surface-muted tabular-nums" title="${countItems(n)} content items">${countItems(n)}</span></div>${treeNote(n.el, depth)}${open ? `<ul role="group">${draw(n.kids, depth + 1)}</ul>` : ''}</li>`;
         }
         if (n.type === 'item') {
+          if (S.hideContent) return '';
           const i = n.info, key = 'i:' + i.id, open = !nav.collapsed.has(key), on = S.sel.secId === i.id || (S.sel.kind === 'section' && S.sel.id === i.id);
           return `<li role="treeitem" aria-level="${depth + 1}"><div data-nav-i="${T(n.el)}" class="flex items-center gap-0.5 rounded-sm" style="${pad}">${chev(key, open, 0)}
             <button type="button" data-goto="${i.id}" aria-current="${on}" class="flex-1 min-w-0 text-left pl-xs pr-sm py-xs rounded-sm flex items-start gap-sm ${on ? 'bg-light-primary-container text-light-on-primary-container' : 'hover:bg-light-surface-subtle'}">
@@ -476,11 +471,13 @@
         }
         return '';
       }).join('');
+      /* One toggle: it shows the action it will do. Choosing a filter while content is hidden shows the content again. */
+      const hideBtn = `<button type="button" data-hide-content class="px-sm py-xs rounded-full text-label-sm border border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle">${S.hideContent ? 'Show content' : 'Hide content'}</button>`;
       const filt = (k, l) => `<button type="button" data-filter="${k}" aria-pressed="${f === k}" class="px-sm py-xs rounded-full text-label-sm border ${f === k ? 'bg-light-primary-container text-light-primary border-light-primary' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>`;
       const tb = (a, ic2, l) => `<button type="button" data-nav-all="${a}" title="${l}" aria-label="${l}" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(ic2, 18)}</button>`;
       $('tree').innerHTML = `
         <div class="px-md pt-md pb-sm"><div class="flex items-center justify-between"><h2 class="text-title-sm">Contents</h2><div class="flex">${tb('expand', 'unfold_more', 'Expand all')}${tb('collapse', 'unfold_less', 'Collapse all')}</div></div>
-          <div class="flex flex-wrap gap-xs mt-sm" role="group" aria-label="Filter content items">${filt('all', 'All')}${filt('changed', 'Changed')}${filt('shared', 'Shared')}</div></div>
+          <div class="flex flex-wrap gap-xs mt-sm" role="group" aria-label="Filter content items">${filt('all', 'All')}${filt('changed', 'Changed')}${filt('unchanged', 'Unchanged')}${filt('shared', 'Shared')}${hideBtn}</div></div>
         <ul class="nav flex-1 overflow-y-auto px-xs pb-md" role="tree" aria-label="Document contents">
           <li role="none"><button type="button" data-doc-go aria-current="${S.sel.kind === 'document'}" title="Select the document to see its properties and versions" class="w-full text-left px-sm py-xs rounded-sm flex items-center gap-sm text-body-sm ${S.sel.kind === 'document' ? 'bg-light-primary-container text-light-on-primary-container' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon('folder_open', 16)}<span class="truncate flex-1 min-w-0">${esc(DOC.name)}</span><span class="shrink-0 whitespace-nowrap text-label-sm tabular-nums">${nItems} items</span></button></li>
           ${draw(root.kids, 0) || '<li class="px-md py-sm text-body-sm text-light-on-surface-muted">No content items match.</li>'}
@@ -1156,7 +1153,8 @@
       const sn = e.target.closest('[data-sn]'); if (sn) return structAction(sn);
       if (e.target.closest('[data-doc-go]')) return selectDocument();
       const rn = e.target.closest('[data-node-rename]'); if (rn) { const el = S.nav.targets[+rn.dataset.nodeRename], hostBtn = rn.closest('[data-nav-i]').querySelector('[data-nav-go]'); return startRename(el, hostBtn); }
-      const f = e.target.closest('[data-filter]'); if (f) { S.filter = f.dataset.filter; return renderTree(); }
+      const f = e.target.closest('[data-filter]'); if (f) { S.filter = f.dataset.filter; S.hideContent = false; return renderTree(); }
+      if (e.target.closest('[data-hide-content]')) { S.hideContent = !S.hideContent; return renderTree(); }
       const tg = e.target.closest('[data-toggle]'); if (tg) { const c = S.nav.collapsed, k = tg.dataset.toggle; if (c.has(k)) c.delete(k); else c.add(k); return renderTree(); }
       const all = e.target.closest('[data-nav-all]'); if (all) { S.nav.collapsed = all.dataset.navAll === 'collapse' ? new Set(S.nav.keys) : new Set(); return renderTree(); }
       const ng = e.target.closest('[data-nav-go]');
@@ -1173,8 +1171,6 @@
     });
     $('tree').addEventListener('dblclick', (e) => { const ng = e.target.closest('[data-nav-go]'); const el = ng && S.nav.targets[+ng.dataset.navGo]; if (el && el.classList.contains('ks-snode')) startRename(el, ng); });
     document.addEventListener('click', (e) => {
-      const m = e.target.closest('[data-mode]');
-      if (m) { S.mode = m.dataset.mode; page.className = `ks-page ${S.mode}`; document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b === m))); return; }
       const a = e.target.closest('[data-act]'); if (!a || a.disabled) return;
       const act = a.dataset.act, el = changeEls()[+a.dataset.i];
       if (act === 'goto-versions') { S.panel = 'versions'; return renderPanel(); }
@@ -1204,7 +1200,7 @@
 
     /* ---------- Preview publish ----------
        The Edit / Preview switch and the HTML rendition of the published output live in shared/editor-preview.js (shared with the full editor). */
-    const PV = KSPreview.create({ page, S, $, esc, docName: () => DOC.name, hide: ['layoutGroup'] });
+    const PV = KSPreview.create({ page, S, $, esc, docName: () => DOC.name, hide: [] });
     const setView = PV.setView;
     window.__ksPreviewPublish = () => setView('preview');
 

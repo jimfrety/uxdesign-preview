@@ -384,7 +384,8 @@
     const { me, check, menu } = KS.session;
     if (!me) {
       const next = served ? '?next=' + encodeURIComponent(location.pathname.replace(/^\//, '') + location.search) : '';
-      el.innerHTML = served && !KS.session.sample ? '' : `<div class="flex items-center gap-md"><span class="inline-flex items-center gap-xs text-label-sm text-light-on-surface-muted" title="This page shows sample data. Sign in to Keystone to use your own system.">${KS.icon('dataset', 14)}Sample data</span><a href="login.html${next}" class="text-label-md text-light-primary hover:underline">Sign in to Keystone</a>${personaHtml()}</div>`;
+      /* Only the local server offers a sign-in. People using the shared web copy, or files, see sample data with no sign-in option. */
+      el.innerHTML = served && !KS.session.sample ? '' : `<div class="flex items-center gap-md"><span class="inline-flex items-center gap-xs text-label-sm text-light-on-surface-muted" title="${served ? 'This page shows sample data. Sign in to Keystone to use your own system.' : 'This page shows sample data.'}">${KS.icon('dataset', 14)}Sample data</span>${served ? `<a href="login.html${next}" class="text-label-md text-light-primary hover:underline">Sign in to Keystone</a>` : ''}${personaHtml()}</div>`;
       return;
     }
     const user = (check && check.user) || {};
@@ -480,10 +481,9 @@
           <div class="flex items-center gap-sm">
             <div class="w-7 h-7 rounded-sm bg-brand-teal flex items-center justify-center text-light-on-primary">${KS.icon('layers')}</div>
             <div class="flex items-baseline gap-xs"><span class="font-headline text-title-md">Objective</span><span class="text-label-md text-brand-teal uppercase tracking-wider">KEYSTONE</span></div>
+            <button type="button" data-feedback aria-haspopup="dialog" aria-label="Share feedback" title="Share feedback" class="ml-xs p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-primary">${KS.icon('lightbulb', 20)}</button>
           </div>
           <div class="flex items-center gap-xl">
-            <div class="flex items-center gap-sm"><span class="text-body-sm text-light-on-surface-variant">Dev mode</span>
-              <button type="button" role="switch" aria-checked="false" aria-label="Toggle dev mode" data-stub="Dev mode" class="w-9 h-5 rounded-full bg-light-on-surface-variant p-0.5 flex items-center"><span class="w-4 h-4 rounded-full bg-light-surface"></span></button></div>
             <button type="button" data-bell aria-haspopup="dialog" aria-expanded="false" aria-label="Notifications" class="relative p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('notifications', 20)}
               <span data-bell-badge class="absolute -top-0.5 -right-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-xs rounded-full bg-light-error text-light-on-error text-label-sm">3</span></button>
             <div id="sessionArea" class="relative"></div>
@@ -543,4 +543,14 @@
       KS._cfg.onAction(a.dataset.action);
     });
   };
+  /* ---------- Feedback: the lightbulb in the top bar. The form is in feedback.js, loaded on first use. ---------- */
+  const FEEDBACK_SRC = ((document.currentScript && document.currentScript.src) || 'shared/ks.js').replace(/ks\.js(\?.*)?$/, 'feedback.js');
+  KS.openFeedback = () => {
+    if (window.KSFeedback) return window.KSFeedback.open();
+    const s = document.createElement('script');
+    s.src = FEEDBACK_SRC; s.onload = () => window.KSFeedback.open();
+    s.onerror = () => KS.toast('Feedback could not load. Check your connection and try again.');
+    document.head.appendChild(s);
+  };
+  document.addEventListener('click', (e) => { if (e.target.closest('[data-feedback]')) { e.preventDefault(); KS.openFeedback(); } });
 })();

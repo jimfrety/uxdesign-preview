@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Prototype feedback · Objective Keystone (prototype)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }
+  </style>
+</head>
+<body class="bg-light-surface-wave text-light-on-surface font-body antialiased min-h-screen">
+  <header class="h-14 px-lg bg-light-surface border-b border-light-outline-subtle flex items-center justify-between">
+    <div class="flex items-center gap-sm">
+      <div class="w-7 h-7 rounded-sm bg-brand-teal flex items-center justify-center text-light-on-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">layers</span></div>
+      <div class="flex items-baseline gap-xs"><span class="font-headline text-title-md">Objective</span><span class="text-label-md text-brand-teal uppercase tracking-wider">KEYSTONE</span></div>
+      <button type="button" data-feedback aria-haspopup="dialog" aria-label="Share feedback" title="Share feedback" class="ml-xs p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-primary"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">lightbulb</span></button>
+    </div>
+    <a href="dashboard.html" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-primary hover:bg-light-primary-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>Back to the prototype</a>
+  </header>
+  <main id="page" class="max-w-5xl mx-auto p-lg flex flex-col gap-lg"></main>
+
+  <script src="shared/ks.js"></script>
+  <script src="shared/feedback.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    const { esc, icon, chip } = KS, FB = window.KSFeedback, $ = (id) => document.getElementById(id);
+    FB.setAdmin();   /* opening this page makes the "View all feedback" link show in the feedback form */
+
+    const S = { kind: '', status: '', q: '' };
+    const today = () => new Date().toISOString().slice(0, 10);
+
+    const visible = () => FB.all().filter((f) => (!S.kind || f.kind === S.kind) && (!S.status || f.status === S.status) &&
+      (!S.q || `${f.text} ${f.name} ${f.screen}`.toLowerCase().includes(S.q.toLowerCase())));
+
+    function render() {
+      const list = FB.all(), shown = visible(), news = list.filter((f) => f.status === 'New').length;
+      const tile = (label, n, ic, tone) => `<div class="bg-light-surface border border-light-outline-subtle rounded-md p-md flex items-center gap-md"><span class="w-9 h-9 rounded-sm flex items-center justify-center ${FB.TONE[tone] || 'bg-light-surface-subtle text-light-on-surface-variant'}">${icon(ic, 20)}</span>
+        <div><p class="text-headline-md tabular-nums leading-none">${n}</p><p class="text-body-sm text-light-on-surface-variant mt-xs">${label}</p></div></div>`;
+      const sel = (id, label, opts, v) => `<select id="${id}" aria-label="${label}" class="rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm text-light-on-surface-variant py-xs pl-sm pr-8 focus:ring-1 focus:ring-light-primary ${v ? 'font-semibold text-light-primary' : ''}">
+        <option value="">${label}</option>${opts.map((o) => `<option value="${esc(o)}" ${v === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+      const btn = (act, ic, label, extra = '') => `<button type="button" data-act="${act}" ${extra} class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-primary hover:bg-light-primary-container disabled:opacity-50 disabled:cursor-default disabled:hover:bg-transparent">${icon(ic, 16)}${label}</button>`;
+
+      const rows = shown.map((f) => { const [, ic, tone] = FB.kindOf(f.kind);
+        return `<li class="p-md flex items-start gap-md" data-id="${esc(f.id)}">
+          <span class="shrink-0 w-8 h-8 rounded-sm flex items-center justify-center ${FB.TONE[tone]}" title="${esc(f.kind)}">${icon(ic, 18)}</span>
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-x-sm gap-y-xs">${chip(f.kind, tone)}
+              <a href="${esc(f.path)}" class="text-label-md text-light-primary hover:underline" title="Open ${esc(f.path)}">${esc(f.screen)}</a>
+              <span class="text-body-sm text-light-on-surface-muted">${esc(f.name || 'No name given')} · ${esc(FB.when(f.at))}${f.window ? ' · ' + esc(f.window) : ''}</span></div>
+            <p class="text-body-md mt-xs whitespace-pre-wrap break-words">${esc(f.text)}</p></div>
+          <div class="shrink-0 flex items-center gap-xs">
+            <select data-status="${esc(f.id)}" aria-label="Status of this feedback" class="rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-xs pl-sm pr-8 focus:ring-1 focus:ring-light-primary ${f.status === 'New' ? 'font-semibold text-light-primary' : 'text-light-on-surface-variant'}">${FB.STATUSES.map((s) => `<option ${s === f.status ? 'selected' : ''}>${s}</option>`).join('')}</select>
+            <button type="button" data-del="${esc(f.id)}" aria-label="Delete this feedback" title="Delete" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-error">${icon('delete_outline', 20)}</button></div></li>`; }).join('');
+
+      const empty = list.length
+        ? '<p class="p-lg text-center text-body-md text-light-on-surface-variant">No feedback matches these filters.</p>'
+        : `<div class="p-xl text-center flex flex-col items-center gap-sm">${icon('lightbulb', 36, 'text-light-on-surface-muted')}<p class="text-title-sm">No feedback yet in this browser</p>
+            <p class="text-body-md text-light-on-surface-variant max-w-md">Anyone can click the lightbulb in the top bar of any screen to add some. Try it yourself to see how it lands here.</p>
+            <button type="button" data-feedback class="mt-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Add feedback</button></div>`;
+
+      $('page').innerHTML = `
+        <div><h1 class="font-headline text-headline-lg">Prototype feedback</h1>
+          <p class="text-body-sm text-light-on-surface-variant mt-xs">${list.length} ${list.length === 1 ? 'item' : 'items'}${news ? `, ${news} new` : ''}. Sorted newest first.</p></div>
+        ${FB.ENDPOINT ? '' : `<div class="rounded-md bg-light-info-container text-light-on-info-container px-md py-sm text-body-sm flex items-start gap-sm">${icon('info', 18, 'mt-0.5 shrink-0')}
+          <p><b class="font-semibold">This list only has feedback written in this browser.</b> The prototype has no server, so feedback that someone writes on their own computer stays on theirs. When they send the feedback, they can copy it from the thank-you screen and paste it to you. To collect it from everyone automatically, connect a service in <code class="font-mono text-mono-sm">shared/feedback.js</code> (see the README).</p></div>`}
+        <section aria-label="Summary" class="grid grid-cols-2 md:grid-cols-5 gap-md">
+          ${tile('All feedback', list.length, 'forum', '')}${FB.KINDS.map(([k, ic, tone]) => tile(k === 'Praise' ? 'Praise' : k + 's', list.filter((f) => f.kind === k).length, ic, tone)).join('')}</section>
+        <section aria-label="Feedback" class="bg-light-surface border border-light-outline-subtle rounded-md">
+          <div class="px-md py-sm border-b border-light-outline-subtle flex flex-wrap items-center justify-between gap-md">
+            <div class="flex flex-wrap items-center gap-sm">
+              <label class="relative"><span class="sr-only">Search feedback</span><span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted">${icon('search', 18)}</span>
+                <input id="fbSearch" type="search" value="${esc(S.q)}" placeholder="Search feedback" class="rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-xs pl-8 pr-sm w-56 focus:ring-1 focus:ring-light-primary"></label>
+              ${sel('fbKind', 'All types', FB.KINDS.map((k) => k[0]), S.kind)}${sel('fbStatus', 'All statuses', FB.STATUSES, S.status)}
+              ${S.kind || S.status || S.q ? '<button type="button" data-act="clear" class="text-label-md text-light-primary hover:underline">Clear filters</button>' : ''}</div>
+            <div class="flex flex-wrap items-center gap-sm">${btn('csv', 'download', 'Export CSV', list.length ? '' : 'disabled')}${btn('json', 'data_object', 'Export JSON', list.length ? '' : 'disabled')}${btn('copy', 'content_copy', 'Copy all', shown.length ? '' : 'disabled')}${btn('wipe', 'delete_sweep', 'Clear all', list.length ? '' : 'disabled')}</div></div>
+          ${rows ? `<ul class="divide-y divide-light-outline-subtle">${rows}</ul>` : empty}</section>`;
+    }
+
+    /* ---------- Export ---------- */
+    const download = (name, text, type) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+    const csv = (rows) => { const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      const head = ['id', 'date', 'type', 'status', 'screen', 'page', 'name', 'feedback', 'window'];
+      return [head.join(',')].concat(rows.map((f) => [f.id, f.at, f.kind, f.status, f.screen, f.path, f.name, f.text, f.window].map(q).join(','))).join('\r\n'); };
+
+    function act(a) {
+      const list = FB.all();
+      if (a === 'clear') { S.kind = ''; S.status = ''; S.q = ''; return render(); }
+      if (a === 'csv') { download(`prototype-feedback-${today()}.csv`, csv(list), 'text/csv'); return KS.toast(`Exported ${list.length} ${list.length === 1 ? 'item' : 'items'} as CSV`); }
+      if (a === 'json') { download(`prototype-feedback-${today()}.json`, JSON.stringify(list, null, 2), 'application/json'); return KS.toast(`Exported ${list.length} ${list.length === 1 ? 'item' : 'items'} as JSON`); }
+      if (a === 'copy') { const rows = visible(); return FB.copy(rows.map(FB.textOf).join('\n\n---\n\n')).then(() => KS.toast(`Copied ${rows.length} ${rows.length === 1 ? 'item' : 'items'}`)); }
+      if (a === 'wipe') KS.dialog({ title: `Clear all ${list.length} feedback ${list.length === 1 ? 'item' : 'items'}?`, confirm: 'Clear all', danger: true, body: 'This removes the feedback saved in this browser. Export it first if you want to keep it.',
+        onConfirm: () => { FB.save([]); render(); KS.toast('Feedback cleared', { action: { label: 'Undo', onClick: () => { FB.save(list); render(); } } }); } });
+    }
+
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-act]'); if (a && !a.disabled) return act(a.dataset.act);
+      const d = e.target.closest('[data-del]');
+      if (d) { const list = FB.all(), i = list.findIndex((f) => f.id === d.dataset.del); if (i < 0) return; const [gone] = list.splice(i, 1); FB.save(list); render();
+        KS.toast('Feedback deleted', { action: { label: 'Undo', onClick: () => { const l = FB.all(); l.splice(Math.min(i, l.length), 0, gone); FB.save(l); render(); } } }); }
+    });
+    document.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.dataset && t.dataset.status) { const list = FB.all(), f = list.find((x) => x.id === t.dataset.status); if (f) { f.status = t.value; FB.save(list); render(); } return; }
+      if (t.id === 'fbKind') { S.kind = t.value; render(); } else if (t.id === 'fbStatus') { S.status = t.value; render(); }
+    });
+    document.addEventListener('input', (e) => { if (e.target.id === 'fbSearch') { S.q = e.target.value; const pos = e.target.selectionStart; render(); const el = $('fbSearch'); el.focus(); el.setSelectionRange(pos, pos); } });
+    /* Another tab sent feedback: keep this list current */
+    window.addEventListener('storage', (e) => { if (e.key === 'ks.feedback') render(); });
+    document.addEventListener('ks:feedback', render);
+    render();
+  })();
+  </script>
+</body>
+</html>
