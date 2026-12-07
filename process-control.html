@@ -28,18 +28,22 @@
     let cur = pkgs.find((p) => p.id === new URLSearchParams(location.search).get('package')) || pkgs[0];
 
     /* ---------- State ---------- */
-    const S = { selected: new Set(), f: { issuer: '', owner: '', verif: '', tag: '' }, hideEmpty: false, view: 'board', onlyAttn: new URLSearchParams(location.search).get('alerts') === '1' };
+    const S = { selected: new Set(), f: { issuer: '', owner: '', verif: '', state: '', tag: '' }, hideEmpty: false, view: 'board', onlyAttn: new URLSearchParams(location.search).get('alerts') === '1' };
     KS.mountShell('Process control');
     const order = () => KS.orderStates(cur.states);
     /* Map a desired state onto one this package actually uses */
     const stageFor = (id) => (cur.states.find((c) => c.id === id && c.on) ? id : order()[0].id);
 
     const visible = () => cur.docs.filter((d) => (!S.f.issuer || d.issuer === S.f.issuer) && (!S.f.owner || d.owner === S.f.owner) &&
-      (!S.f.verif || d.verif === S.f.verif) && (!S.f.tag || d.tags.includes(S.f.tag)) && (!S.onlyAttn || ATT.byDoc.has(d.id)));
+      (!S.f.verif || d.verif === S.f.verif) && (!S.f.state || d.state === S.f.state) && (!S.f.tag || d.tags.includes(S.f.tag)) && (!S.onlyAttn || ATT.byDoc.has(d.id)));
     const selDocs = () => cur.docs.filter((d) => S.selected.has(d.id));
     const uniq = (k) => [...new Set(cur.docs.map((d) => d[k]))].sort();
     const allTags = () => [...new Set(cur.tagCatalog.concat(cur.docs.flatMap((d) => d.tags)))].sort((a, b) => a.localeCompare(b));
 
+    /* Verification (Verified or Unverified) and state (Paused, Deactivated or Not set) are separate fields on each item, so they are independent filters. */
+    const VERIF_STATUS = ['Verified', 'Unverified'], ITEM_STATE = ['Paused', 'Deactivated', 'Not set'];
+    /* An item shows its state as a second chip, only when it has one. Verified items can be paused or deactivated. */
+    const stateChip = (d) => (d.state && d.state !== 'Not set' ? KS.verifChip(d.state) : '');
     const { SEV_STYLE } = KS.pkgs;
     let ATT = { items: [], byDoc: new Map() };
 
@@ -64,7 +68,7 @@
     }
 
     function summary() {
-      const counts = Object.keys(KS.VERIF_COLORS).map((v) => ({ v, n: cur.docs.filter((d) => d.verif === v).length, color: KS.VERIF_COLORS[v] }));
+      const counts = VERIF_STATUS.map((v) => ({ v, n: cur.docs.filter((d) => d.verif === v).length, color: KS.VERIF_COLORS[v] }));
       const card = (ic, title, meta, body) => `<article class="bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col justify-start gap-md min-w-0">
         <div class="flex items-center justify-between"><div class="flex items-center gap-sm">${icon(ic, 18, 'text-light-on-surface-variant')}<h2 class="text-title-sm">${title}</h2></div>${meta}</div>${body}</article>`;
       const legend = (rows) => `<dl class="flex-1 flex flex-col gap-xs min-w-0">${rows.map(([l, n, c]) => `<div class="flex items-center justify-between gap-sm text-body-sm"><dt class="flex items-center gap-xs text-light-on-surface-variant min-w-0"><span class="w-2 h-2 rounded-full shrink-0" style="background:${c}"></span><span class="truncate" title="${l}">${l}</span></dt><dd class="font-mono text-mono-sm tabular-nums">${n}</dd></div>`).join('')}</dl>`;
@@ -77,7 +81,7 @@
           <div class="w-full h-1.5 bg-light-surface-subtle rounded-full overflow-hidden my-xs" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div class="h-full bg-light-primary rounded-full" style="width:${pct}%"></div></div>
           <div class="text-label-sm text-light-on-surface-muted tabular-nums">${r.running} running · ${r.left} left · ${r.min} min</div></div>`; }).join('')
         : `<p class="text-body-sm text-light-on-surface-variant">No workflows running. Select items and choose “Run workflow”.</p>`;
-      return `<section aria-label="Package overview" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-md items-stretch">
+      return `<section aria-label="Overview cards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-md items-stretch">
         ${card('verified_user', 'Verification', mono(`${cur.docs.length} total`), `<div class="flex items-center gap-md">${donut(counts, 'Verification breakdown')}${legend(counts.map((c) => [c.v, c.n, c.color]))}</div>`)}
         ${card('group', 'Owners', mono(`${owners.length} users`), `<ul class="flex flex-col gap-sm">${owners.map((o) => `<li class="flex items-center justify-between"><div class="flex items-center gap-sm min-w-0">${avatar(o.name)}<span class="text-body-sm truncate">${o.name}</span></div><span class="text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">${o.n} docs</span></li>`).join('')}</ul>`)}
         ${card('description', 'Breakdown', mono(`${bTotal} items`), `<div class="flex items-center gap-md">${donut(cur.breakdown.map(([, n, color]) => ({ n, color })), 'Content breakdown')}${legend(cur.breakdown)}</div>`)}
@@ -95,7 +99,7 @@
         <div class="flex flex-wrap items-center gap-xs">
           ${attnBtn}<span class="w-px h-5 bg-light-outline-subtle mx-xs"></span>
           ${sel('issuer', 'All issuers', uniq('issuer'))}${sel('owner', 'All owners', uniq('owner'))}${stub('All owner groups')}${stub('Any due date')}
-          ${sel('verif', 'Verification', Object.keys(KS.VERIF_COLORS))}${stub('Workflow')}${sel('tag', 'All tags', allTags())}
+          ${sel('verif', 'Verification', VERIF_STATUS)}${sel('state', 'State', ITEM_STATE)}${stub('Workflow')}${sel('tag', 'All tags', allTags())}
           ${active ? '<button type="button" data-clearfilters class="px-sm py-xs text-body-sm text-light-primary hover:underline">Clear filters</button>' : ''}</div>
         <div class="flex items-center gap-sm"><button type="button" role="switch" aria-checked="${S.hideEmpty}" id="hideEmpty" aria-label="Hide empty states" class="w-8 h-4 rounded-full p-0.5 flex items-center ${S.hideEmpty ? 'bg-light-primary justify-end' : 'bg-light-on-surface-variant justify-start'}"><span class="w-3 h-3 rounded-full bg-light-surface"></span></button>
           <span class="text-body-sm text-light-on-surface-variant">Hide empty states</span></div></div>`;
@@ -109,7 +113,7 @@
           <h3 class="text-title-sm flex-1 min-w-0">${esc(d.title)}</h3>
           <button type="button" data-open="${d.id}" aria-label="Open the package for ${esc(d.title)}" class="text-light-on-surface-variant hover:text-light-primary shrink-0">${icon('arrow_forward', 16)}</button></div>
         <p class="text-body-sm text-light-on-surface-variant">${esc(d.type)} · ${esc(d.issuer)}</p>
-        <div class="flex flex-wrap gap-xs">${verifChip(d.verif)}${d.risk ? riskChip(d.risk) : ''}${d.tags.slice(0, 1).map((t) => chip(t, 'neutral')).join('')}${d.tags.length > 1 ? `<span class="text-label-sm text-light-on-surface-muted self-center">+${d.tags.length - 1}</span>` : ''}</div>
+        <div class="flex flex-wrap gap-xs">${verifChip(d.verif)}${stateChip(d)}${d.risk ? riskChip(d.risk) : ''}${d.tags.slice(0, 1).map((t) => chip(t, 'neutral')).join('')}${d.tags.length > 1 ? `<span class="text-label-sm text-light-on-surface-muted self-center">+${d.tags.length - 1}</span>` : ''}</div>
         <div class="flex flex-col items-start gap-xs pt-xs border-t border-light-outline-subtle"><span class="flex items-center gap-xs text-body-sm text-light-on-surface-muted">${avatar(d.owner, 'w-5 h-5')}${esc(d.owner)}</span>
           <span class="text-body-sm text-light-on-surface-muted tabular-nums">${d.date}</span></div></article>`;
     }
@@ -144,14 +148,22 @@
         <tbody>${docs.slice().sort((x, y) => order().findIndex((o) => o.id === x.stage) - order().findIndex((o) => o.id === y.stage)).map((d) => { const on = S.selected.has(d.id); return `<tr role="button" tabindex="0" aria-pressed="${on}" data-doc="${d.id}" class="border-b border-light-outline-subtle last:border-b-0 cursor-pointer ${on ? 'bg-light-primary-container' : 'hover:bg-light-surface-subtle'}">
           <td class="p-md ${on ? 'text-light-primary' : 'text-light-on-surface-variant'}">${icon(on ? 'check_box' : 'check_box_outline_blank')}</td>
           <td class="p-md"><p class="text-body-md">${esc(d.title)}</p><p class="text-body-sm text-light-on-surface-muted">${esc(d.type)} · ${esc(d.issuer)}</p></td>
-          <td class="p-md text-body-sm whitespace-nowrap">${KS.state(d.stage).label}</td><td class="p-md"><div class="flex gap-xs">${verifChip(d.verif)}${d.risk ? riskChip(d.risk) : ''}</div></td>
+          <td class="p-md text-body-sm whitespace-nowrap">${KS.state(d.stage).label}</td><td class="p-md"><div class="flex gap-xs">${verifChip(d.verif)}${stateChip(d)}${d.risk ? riskChip(d.risk) : ''}</div></td>
           <td class="p-md"><div class="flex flex-wrap gap-xs">${d.tags.map((t) => chip(t, 'neutral')).join('')}</div></td>
           <td class="p-md"><span class="flex items-center gap-xs text-body-sm whitespace-nowrap">${avatar(d.owner, 'w-5 h-5')}${esc(d.owner)}</span></td><td class="p-md text-body-sm tabular-nums whitespace-nowrap">${d.date}</td></tr>`; }).join('')}</tbody></table></section>`;
     }
 
     function renderContent(focusId) {
       ATT = KS.pkgs.alerts(cur);
-      $('content').innerHTML = `<div class="flex flex-col gap-lg"><h2 class="text-title-md -mb-sm">Package status</h2>${summary()}${filterBar()}${board()}</div>`;
+      /* The four overview cards are a widget like Package alerts: minimise it and it waits under the bell.
+         The filters and the board below it are the working area and always stay on screen. */
+      const key = 'pkgoverview-pc', n = cur.docs.length;
+      const overview = KS.widgetCard({ key, title: 'Package overview', icon: 'dashboard', flat: true, meta: `${cur.name} · ${n} ${n === 1 ? 'item' : 'items'}`,
+        body: `<div class="px-lg pb-lg">${summary()}</div>` })
+        || `<div class="flex items-center gap-sm text-body-sm text-light-on-surface-variant">${icon('notifications', 18)}<span>Package overview is minimised. It waits under the bell at the top right.</span>
+        <button type="button" data-pcrestore class="text-label-md text-light-primary hover:underline">Restore</button></div>`;
+      $('content').innerHTML = `<div class="flex flex-col gap-lg">${overview}
+        <section aria-label="Package status" class="flex flex-col gap-md"><h2 class="text-title-md">Package status</h2>${filterBar()}${board()}</section></div>`;
       if (focusId) { const el = document.querySelector(`[data-doc="${focusId}"]`); if (el) el.focus(); }
     }
     function renderInspector() {
@@ -197,7 +209,7 @@
       } else if (id === 'verify') runVerification(sel.filter((d) => d.verif !== 'Verified'));
       else if (id === 'batch') {
         KS.dialog({ title: `Run batch on ${sel.length} ${sel.length === 1 ? 'item' : 'items'}?`, confirm: 'Run batch', body: 'Paused and deactivated items are skipped.',
-          onConfirm: () => { const ok = sel.filter((d) => !['Paused', 'Deactivated'].includes(d.verif)); ok.forEach((d) => (d.stage = stageFor('in-process'))); render(); KS.toast(`Batch queued for ${ok.length} items${ok.length < sel.length ? ` (${sel.length - ok.length} skipped)` : ''}`); } });
+          onConfirm: () => { const ok = sel.filter((d) => !['Paused', 'Deactivated'].includes(d.state)); ok.forEach((d) => (d.stage = stageFor('in-process'))); render(); KS.toast(`Batch queued for ${ok.length} items${ok.length < sel.length ? ` (${sel.length - ok.length} skipped)` : ''}`); } });
       } else if (id === 'report') KS.toast(`Report generated: ${cur.name}.pdf`);
       else if (id === 'rules') {
         const counts = {}; cur.docs.forEach((d) => (counts[d.stage] = (counts[d.stage] || 0) + 1));
@@ -243,12 +255,13 @@
       if ((el = t('[data-open]'))) { e.stopPropagation(); KS.toast(`Opening the package for “${cur.docs.find((d) => d.id === el.dataset.open).title}”`); }
       else if ((el = t('[data-doc]'))) toggleDoc(el.dataset.doc);
       else if (t('#pkgBtn')) { const m = $('pkgMenu'); const hide = m.classList.toggle('hidden'); $('pkgBtn').setAttribute('aria-expanded', String(!hide)); return; }
-      else if ((el = t('[data-pkg]'))) { cur = pkgs.find((p) => p.id === el.dataset.pkg); S.selected.clear(); S.f = { issuer: '', owner: '', verif: '', tag: '' }; render(); }
+      else if ((el = t('[data-pkg]'))) { cur = pkgs.find((p) => p.id === el.dataset.pkg); S.selected.clear(); S.f = { issuer: '', owner: '', verif: '', state: '', tag: '' }; render(); }
       else if ((el = t('[data-view]'))) { S.view = el.dataset.view; render(); }
       else if (t('#hideEmpty')) { S.hideEmpty = !S.hideEmpty; renderContent(); }
       else if (t('[data-rules]')) onAction('rules');
-      else if (t('[data-clearfilters]')) { S.f = { issuer: '', owner: '', verif: '', tag: '' }; S.onlyAttn = false; renderContent(); }
+      else if (t('[data-clearfilters]')) { S.f = { issuer: '', owner: '', verif: '', state: '', tag: '' }; S.onlyAttn = false; renderContent(); }
       else if (t('[data-onlyattn]')) { S.onlyAttn = !S.onlyAttn; renderContent(); }
+      else if (t('[data-pcrestore]')) KS.widgetRestore('pkgoverview-pc');
       else if (t('[data-clearsel]')) { S.selected.clear(); renderContent(); renderInspector(); }
       else if (t('#newBtn')) location.href = 'package-builder.html';
       else if (t('#saveBtn')) KS.toast(`Saved “${cur.name}”`);
@@ -266,6 +279,7 @@
     });
 
     render();
+    KS.widgetBind($('content'), 'pkgoverview-pc', () => renderContent());
     /* Package alerts belong here. Minimise it and it waits under the bell. */
     $('content').insertAdjacentHTML('beforebegin', '<div id="pkgWidgets" class="px-lg pt-lg bg-light-surface-wave"></div>');
     KS.widgetGrid($('pkgWidgets'), [{ key: 'pkgalerts-pc', id: 'w-pc-alerts', span: 12, mount: (el) => KS.packageAlerts.mount(el, { key: 'pkgalerts-pc', compact: true, onOpen: (id) => {

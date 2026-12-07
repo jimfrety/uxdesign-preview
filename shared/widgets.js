@@ -5,7 +5,7 @@
      Details  the full list, with filters and actions.
    The header button switches between them. A widget open in Details takes the full width and moves below the others.
 
-     KS.widgetCard({ key, title, icon, iconCls, badge, sub, chips, summary, body, footer })
+     KS.widgetCard({ key, title, icon, iconCls, badge, sub, chips, summary, body, footer, flat })
      KS.widgetState(key)            { expanded, set(bool), toggle() }, remembered between visits
      KS.widgetBind(el, key, render) wires the header button
      KS.widgetGrid(el, [{ key, id, span, mount }])
@@ -41,8 +41,9 @@
   bellCss.textContent = '@keyframes ksping{0%{transform:scale(1)}30%{transform:scale(1.35)}60%{transform:scale(.95)}100%{transform:scale(1)}} .ks-bell-ping{animation:ksping .8s ease 2}';
   document.head.appendChild(bellCss);
 
-  KS.widgetCard = ({ key, title, icon: ic, iconCls = 'text-light-primary', badge, sub, chips = '', summary = '', body = '', footer = '', slim = false, headExtra = '', meta = '' }) => {
-    const open = KS.widgetState(key).expanded;
+  KS.widgetCard = ({ key, title, icon: ic, iconCls = 'text-light-primary', badge, sub, chips = '', summary = '', body = '', footer = '', slim = false, headExtra = '', meta = '', flat = false }) => {
+    /* flat: always shows its body (no Summary/Details switch). It can still be minimised to the bell. */
+    const open = flat ? false : KS.widgetState(key).expanded;
     KS._w[key] = Object.assign(KS._w[key] || {}, { title, icon: ic, iconCls, badge });
     if (!slim && KS.widgetState(key).min) return '';
     const html = `
@@ -55,10 +56,10 @@
         </div>
         <div class="shrink-0 flex flex-wrap items-center justify-end gap-xs">
           ${open ? '' : headExtra}${!open && meta ? `<span class="text-body-sm text-light-on-surface-variant tabular-nums">${esc(meta)}</span>` : ''}
-          <button type="button" data-wexpand data-wkey="${key}" aria-expanded="${open}" aria-label="${open ? 'Show summary of' : 'Show details of'} ${esc(title)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-primary hover:bg-light-primary-container">${open ? 'Summary' : 'Details'}${icon(open ? 'unfold_less' : 'unfold_more', 18)}</button>
+          ${flat ? '' : `<button type="button" data-wexpand data-wkey="${key}" aria-expanded="${open}" aria-label="${open ? 'Show summary of' : 'Show details of'} ${esc(title)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-primary hover:bg-light-primary-container">${open ? 'Summary' : 'Details'}${icon(open ? 'unfold_less' : 'unfold_more', 18)}</button>`}
           ${slim ? '' : `<button type="button" data-wmin data-wkey="${key}" aria-label="Minimise ${esc(title)}" title="Minimise. It waits under the bell at the top right." class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('remove', 20)}</button>`}</div>
       </header>
-      ${open ? body + footer : `<div class="px-lg pb-lg flex-1 flex flex-col gap-md">${summary || `<div class="-mx-lg -mb-lg">${body}</div>`}</div>`}
+      ${open || flat ? body + footer : `<div class="px-lg pb-lg flex-1 flex flex-col gap-md">${summary || `<div class="-mx-lg -mb-lg">${body}</div>`}</div>`}
     </section>`;
     /* In a narrow panel, tighten the side padding */
     return slim ? html.replace(/\b(px|pl|pr)-lg\b/g, '$1-md').replace(/-mx-lg/g, '-mx-md') : html;

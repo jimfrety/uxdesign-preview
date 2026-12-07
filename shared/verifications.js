@@ -44,7 +44,7 @@
   /* Overall verification across the signed-in person's packages, as one bar */
   function summary() {
     const docs = KS.pkgs.load().flatMap((p) => p.docs), total = docs.length || 1;
-    const order = ['Verified', 'Unverified', 'Paused', 'Deactivated', 'Not set'];
+    const order = ['Verified', 'Unverified'];
     const parts = order.map((k) => ({ k, n: docs.filter((d) => d.verif === k).length, c: KS.VERIF_COLORS[k] }));
     const pct = Math.round((parts[0].n / total) * 100);
     return `<div class="px-lg pb-sm" role="img" aria-label="${pct}% of ${docs.length} items verified: ${parts.filter((p) => p.n).map((p) => `${p.n} ${p.k.toLowerCase()}`).join(', ')}">

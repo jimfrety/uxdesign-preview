@@ -5,7 +5,8 @@
   const KS = window.KS, { esc, chip, icon, avatar } = KS;
 
   /* ---------- Data ---------- */
-  const D = (id, title, type, issuer, owner, date, verif, stage, risk, tags) => ({ id, title, type, issuer, owner, date, verif, stage, risk: risk || null, tags: tags || [] });
+  /* verif is the verification status (Verified or Unverified). state is the item's state, separate from verification: Paused, Deactivated or Not set. */
+  const D = (id, title, type, issuer, owner, date, verif, stage, risk, tags, state) => ({ id, title, type, issuer, owner, date, verif, state: state || 'Not set', stage, risk: risk || null, tags: tags || [] });
     const rollDocs = () => [
       D('d1', 'Growth Fund — Short Form PDS', 'PDS', 'Meridian Super', 'Jennifer Park', '24 Jun 2026', 'Unverified', 'in-process'),
       D('d2', 'Diversified Fund — PDS', 'PDS', 'Meridian Super', 'Jennifer Park', '16 Jun 2026', 'Verified', 'process-complete', null, ['Q3 refresh']),
@@ -13,12 +14,12 @@
       D('d4', 'Sustainable Fund — PDS', 'PDS', 'Northbridge AM', 'Priya Nair', '28 Feb 2026', 'Verified', 'transmit-success', null, ['Privacy', 'Fees']),
       D('d5', 'Global Equity Fund — TMD', 'TMD', 'Atlas Wealth', 'Sarah Chen', '27 Feb 2026', 'Verified', 'transmit-success'),
       D('d6', 'Growth Fund — TMD', 'TMD', 'Meridian Super', 'Jennifer Park', '25 Jun 2026', 'Unverified', 'review-pending'),
-      D('d7', 'High Growth Fund — TMD', 'TMD', 'Northbridge AM', 'Priya Nair', '19 Jun 2026', 'Paused', 'review-pending', 'Blocked', ['Regulatory change']),
+      D('d7', 'High Growth Fund — TMD', 'TMD', 'Northbridge AM', 'Priya Nair', '19 Jun 2026', 'Unverified', 'review-pending', 'Blocked', ['Regulatory change'], 'Paused'),
       D('d8', 'Balanced Fund — Short Form PDS', 'PDS', 'Meridian Super', 'Sarah Chen', '18 Jun 2026', 'Unverified', 'verification-in-progress', 'At risk', ['Fees']),
-      D('d9', 'Conservative Fund — PDS', 'PDS', 'Atlas Wealth', 'Michael Torres', '6 Jun 2026', 'Paused', 'review-in-progress', 'Overdue', ['Fees', 'Privacy']),
-      D('d10', 'Property Fund — TMD', 'TMD', 'Northbridge AM', 'Priya Nair', '4 Jun 2026', 'Deactivated', 'update-in-progress', 'Overdue'),
+      D('d9', 'Conservative Fund — PDS', 'PDS', 'Atlas Wealth', 'Michael Torres', '6 Jun 2026', 'Verified', 'review-in-progress', 'Overdue', ['Fees', 'Privacy'], 'Paused'),
+      D('d10', 'Property Fund — TMD', 'TMD', 'Northbridge AM', 'Priya Nair', '4 Jun 2026', 'Verified', 'update-in-progress', 'Overdue', [], 'Deactivated'),
       D('d11', 'Income Fund — PDS', 'PDS', 'Atlas Wealth', 'Michael Torres', '26 Jun 2026', 'Verified', 'verified'),
-      D('d12', 'Balanced Fund — TMD', 'TMD', 'Atlas Wealth', 'Sarah Chen', '17 Jun 2026', 'Not set', 'verified', 'At risk', ['Needs legal review']),
+      D('d12', 'Balanced Fund — TMD', 'TMD', 'Atlas Wealth', 'Sarah Chen', '17 Jun 2026', 'Unverified', 'verified', 'At risk', ['Needs legal review']),
     ];
     const roll = () => { const docs = rollDocs(); return ({ id: 'roll', name: 'Disclosure roll — Q2 2026', status: 'Published', created: '2 Dec 2026', docs, moreRuns: 2, states: KS.rollStates(),
       tagCatalog: [...new Set(docs.flatMap((d) => d.tags))].sort((a, b) => a.localeCompare(b)),
@@ -26,7 +27,7 @@
       breakdown: [['Content', 156, '#3560C1'], ['Reusable content', 24, '#2A7D2A'], ['Docs', 12, '#F3AD2E'], ['Files', 8, '#9C33F7'], ['Data views', 3, '#F06292']] }); };
     const fromStored = (p) => { const states = p.states || KS.defaultStates(); const first = KS.orderStates(states)[0].id; return ({ id: p.id, name: p.name, status: 'Ready', created: p.created, moreRuns: 0, runs: [], states,
       tagCatalog: [...new Set([...(p.tagCatalog || []), ...p.items.flatMap((i) => i.tags || [])])].sort((a, b) => a.localeCompare(b)),
-      docs: p.items.map((i) => D(i.id, i.title, i.type, i.issuer, i.owner, i.modified, i.verif, first, null, i.tags || [])),
+      docs: p.items.map((i) => D(i.id, i.title, i.type, i.issuer, i.owner, i.modified, i.verif, first, null, i.tags || [], i.state)),
       breakdown: [['Content', 0, '#3560C1'], ['Reusable content', 0, '#2A7D2A'], ['Docs', p.items.length, '#F3AD2E'], ['Files', 0, '#9C33F7'], ['Data views', 0, '#F06292']] }); };
   const load = () => [roll()].concat(JSON.parse(localStorage.getItem('ks.packages') || '[]').map(fromStored));
 
@@ -69,10 +70,10 @@
     const risk = cur.docs.filter((d) => d.risk === 'At risk');
     if (risk.length) add({ sev: 'medium', icon: 'warning', title: `${plural(risk.length, 'item is', 'items are')} at risk`, detail: `${titlesOf(risk)} may miss the due date without a decision.`, docs: risk, hint: 'At risk: decide next step' });
 
-    const unver = cur.docs.filter((d) => ['Unverified', 'Not set'].includes(d.verif));
+    const unver = cur.docs.filter((d) => d.verif === 'Unverified');
     if (unver.length) add({ sev: 'medium', icon: 'fact_check', title: `${plural(unver.length, 'item needs', 'items need')} verification`, detail: 'Verify before these items move on to transmit.', docs: unver, hint: 'Needs verification' });
 
-    const off = cur.docs.filter((d) => ['Paused', 'Deactivated'].includes(d.verif));
+    const off = cur.docs.filter((d) => ['Paused', 'Deactivated'].includes(d.state));
     if (off.length) add({ sev: 'low', icon: 'pause_circle', title: `${plural(off.length, 'item is', 'items are')} paused or deactivated`,
       detail: `Workflows and batches skip ${off.length === 1 ? 'it' : 'them'} until ${off.length === 1 ? 'it is' : 'they are'} reactivated.`, docs: off, hint: 'Paused: skipped by workflows' });
 
