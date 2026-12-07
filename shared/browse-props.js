@@ -1,21 +1,35 @@
 /* Browse: the Properties panel for one item.
-   Opens from the row menu (Properties, Used by, Certificates, Owners) and sits in a right-hand panel with a
-   vertical icon rail on its far right edge, as in the editor. Four tabs, in the editor's rail order:
+   A vertical icon rail on the far right is always there, as in the editor. Choosing an icon, or Properties, Used by,
+   Certificates or Owners in a row's menu, expands a panel beside it for the selected row. Four tabs, in the rail's order:
    - Properties    the basic details (Keystone calls this tab Basic; here it is Properties)
    - Used by      where the item is used. Shared content: the documents it sits in and what an edit would do to
                   them (as in the editor's Impact tab). Documents and files: the packages they are in.
    - Certificates the verification certificate for the item: whether one has been issued, what it covers, who
                   verified it, and when it runs out. A certificate can be downloaded, or verification requested.
+   - Image        image files only. Follows the Image pane of the live Keystone browse screen: the four formats the image is
+                  kept in (High Resolution CMYK, High Resolution RGB, Web Portal, Web Portal Popup). A format the image does not
+                  have is listed by name only. Clicking a format selects it (again to unselect). The eye previews that format and
+                  the arrow downloads it.
+   - Versions     image files only. Follows the Versions pane: the current version first, then older ones, each with its number
+                  (major or minor), who made it, when, and why. Every older version has a roll-back button that makes it the new
+                  current version (the live system does the same and adds a new version).
    - Owners       the same Owners panel as the editor: user and group owners, owner types, group minimum,
                   where workflow sends tasks, and a log of owner changes (data and wording from owners.js)
    All of it is sample data. KSBrowseProps.create({ items, fmt, fileIcon, clsChip, statusChip, openItem, toggleFav,
-   copyPath, onChange }) returns { open(item, tab, trigger), close(), refresh(), ownersOf(item), primaryOwner(item) }. */
+   copyPath, onChange, onToggle, panel, rail }) returns { open(item, tab), select(item), close(), refresh(), ownersOf(item), primaryOwner(item) }; isImage(item) says whether the Image tab applies; panel and
+   rail are two elements the page provides (panel, rail). */
 (() => {
   'use strict';
   const KS = window.KS, KSO = window.KSO, { esc, icon, chip } = KS;
 
   /* Same order as the editor's right-hand rail */
-  const TABS = [['props', 'info', 'Properties'], ['usedby', 'hub', 'Used by'], ['cert', 'verified_user', 'Certificates'], ['owners', 'manage_accounts', 'Owners']];
+  const TABS = [['props', 'info', 'Properties'], ['usedby', 'hub', 'Used by'], ['cert', 'verified_user', 'Certificates'], ['image', 'image', 'Image'], ['versions', 'history', 'Versions'], ['owners', 'manage_accounts', 'Owners']];
+  /* Only image files have renditions, so the Image tab is shown only for them */
+  const IMAGE_TYPES = ['SVG', 'PNG', 'JPG', 'JPEG', 'TIF', 'TIFF', 'GIF'];
+  const isImage = (it) => !!it && IMAGE_TYPES.includes(String(it.type).toUpperCase());
+  const MIME = { SVG: 'image/svg+xml', PNG: 'image/png', JPG: 'image/jpeg', JPEG: 'image/jpeg', TIF: 'image/tiff', TIFF: 'image/tiff', GIF: 'image/gif' };
+  /* Sizes are made up from the pixel count and a rough compression, so bigger renditions are bigger files */
+  const sizeOf = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n} B`);
   const KEY_ROLES = ['reviewer', 'approver'];
   const hash = (s) => [...String(s)].reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) >>> 0, 7);
   const hex = (seed, len = 64) => { let x = hash(seed), out = ''; while (out.length < len) { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; out += x.toString(16).padStart(8, '0'); } return out.slice(0, len); };
@@ -48,7 +62,8 @@
   function create(cfg) {
     const { items, fmt, fileIcon, clsChip, statusChip } = cfg;
     const own = {}, ownLog = {}, certs = {}, certLog = {};
-    let el = null, cur = null, tab = 'props', trigger = null, showAll = false;
+    let el = null, railEl = null, cur = null, tab = 'props', showAll = false;
+    const visibleTabs = () => TABS.filter(([id]) => (id !== 'image' && id !== 'versions') || isImage(cur));
     const $ = (s) => el.querySelector(s);
 
     /* ---------- Data ---------- */
@@ -68,7 +83,7 @@
       const l = ownersOf(it), a = l.find((x) => x.kind === 'user' && x.type === 'author') || l.find((x) => x.kind === 'user') || l[0];
       return a ? KSO.label(a) : 'No owner';
     };
-    const version = (it) => { const m = /\bv(\d+(?:\.\d+)*)/.exec(it.meta); return m ? `v${m[1]}` : `v${1 + (hash(it.id) % 3)}.${hash(it.id + 'm') % 10}`; };
+    const version = (it) => { if (isImage(it)) return `v${versionsOf(it)[0].num}`; const m = /\bv(\d+(?:\.\d+)*)/.exec(it.meta); return m ? `v${m[1]}` : `v${1 + (hash(it.id) % 3)}.${hash(it.id + 'm') % 10}`; };
 
     function usedBy(it) {
       if (isShared(it)) {
@@ -94,6 +109,90 @@
     const CERT_LABEL = { valid: ['Valid', 'success'], expiring: ['Expires soon', 'warning'], expired: ['Expired', 'error'], pending: ['Pending verification', 'info'], none: ['Not issued', 'neutral'] };
     const certChip = (c) => chip(CERT_LABEL[c.state][0], CERT_LABEL[c.state][1]);
 
+    /* ----- Image and Versions (image files only) ----- */
+    const vers = {}, selRend = {}, selVer = {};
+    const dimsOf = (it) => { const m = /(\d+)\s*×\s*(\d+)/.exec(it.meta); return m ? [+m[1], +m[2]] : [400 + (hash(it.id) % 1200), 300 + (hash(it.id + 'd') % 700)]; };
+    /* The four formats Keystone keeps. A freshly uploaded image only has RGB and Web Portal, so the other two show as not available */
+    const FORMATS = [['cmyk', 'High Resolution CMYK', 'Print', 0.6], ['rgb', 'High Resolution RGB', 'Screen', 0.45], ['web', 'Web Portal', 'Web', 0.3], ['pop', 'Web Portal Popup', 'Web', 0.3]];
+    function renditionsOf(it) {
+      const [W, H] = dimsOf(it), mime = MIME[String(it.type).toUpperCase()] || 'image/png', uploaded = String(it.id).startsWith('up-');
+      return FORMATS.map(([key, name, use, bpp]) => {
+        if (uploaded && (key === 'cmyk' || key === 'pop')) return { key, name, use, missing: true };
+        const w = key === 'web' ? Math.min(300, W) : key === 'pop' ? Math.min(600, W) : W, h = Math.round((H / W) * w);
+        return { key, name, use, mime: key === 'cmyk' ? 'image/tiff' : mime, w, h, bytes: Math.round(w * h * bpp) };
+      });
+    }
+    const thumb = (w, h) => {
+      const landscape = w >= h, tw = landscape ? 56 : Math.max(24, Math.round((40 * w) / Math.max(h, 1))), th = landscape ? Math.max(24, Math.round((56 * h) / Math.max(w, 1))) : 40;
+      return `<span aria-hidden="true" class="shrink-0 mt-0.5 rounded-sm border border-light-outline-subtle bg-light-surface-subtle flex items-center justify-center text-light-on-surface-muted" style="width:${tw}px;height:${th}px">${icon('image', 16)}</span>`;
+    };
+    const iconBtn = (act, ic, label, extra, tip) => `<button type="button" data-pact="${act}" ${extra} aria-label="${label}" title="${tip}" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon(ic, 18)}</button>`;
+    const rowCls = (on) => `py-sm px-sm flex items-start gap-sm rounded-sm cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary ${on ? 'bg-light-primary-container' : 'hover:bg-light-surface-subtle'}`;
+
+    function imageBody(it) {
+      const [W, H] = dimsOf(it), rows = renditionsOf(it), sel = selRend[it.id] || null, have = rows.filter((r) => !r.missing).length;
+      const rowHtml = (r) => {
+        if (r.missing) return `<li class="py-sm px-sm flex items-start gap-sm text-body-sm text-light-on-surface-muted">${icon('hide_image', 20, 'mt-0.5')}<span class="min-w-0"><span class="block text-body-md text-light-on-surface-variant">${esc(r.name)}</span>Not available for this image</span></li>`;
+        return `<li tabindex="0" data-nav data-pact="sel-rend" data-rend="${r.key}" aria-current="${r.key === sel}" class="${rowCls(r.key === sel)}">${thumb(r.w, r.h)}
+          <div class="min-w-0 flex-1"><p class="text-body-md break-words">${esc(r.name)}</p>
+            <p class="text-body-sm text-light-on-surface-muted break-words">${esc(r.use)} · ${esc(r.mime)}</p>
+            <p class="text-body-sm text-light-on-surface-muted tabular-nums">${r.w} × ${r.h} px · ${sizeOf(r.bytes)}</p></div>
+          <div class="flex items-center gap-xs shrink-0">${iconBtn('view-rend', 'visibility', `View ${esc(r.name)}`, `data-rend="${r.key}"`, 'View')}${iconBtn('dl-rend', 'download', `Download ${esc(r.name)}`, `data-rend="${r.key}"`, 'Download')}</div></li>`;
+      };
+      return `${head('image', 'Image', `${esc(it.name)} · ${W} × ${H} px original`)}
+        <p class="text-body-sm text-light-on-surface-variant mb-md">${have === rows.length ? `This image is kept in ${rows.length} formats, one for each output.` : `This image has ${have} of ${rows.length} formats.`} Select a format, then view or download it.</p>
+        <ul class="flex flex-col gap-xs" aria-label="Image formats">${rows.map(rowHtml).join('')}</ul>`;
+    }
+
+    const VER_SEQ = ['0.1', '0.2', '1.0', '1.1', '1.2', '2.0'];
+    const VER_REASONS = ['Created', 'Replaced the image formats', 'Changed the colour profile', 'Updated the image', 'Cropped the image'];
+    function versionsOf(it) {
+      if (vers[it.id]) return vers[it.id];
+      const n = String(it.id).startsWith('up-') ? 1 : 2 + (hash(it.id) % 4), people = [...new Set([it.owner, ...KSO.PEOPLE.map((x) => x.name)])], list = [];
+      for (let k = 0; k < n; k++) {
+        const h = hash(`${it.id}t${k}`), num = VER_SEQ[k], back = (n - 1 - k) * (14 + (hash(it.id + k) % 20));
+        list.unshift({ num, type: /\.0$/.test(num) ? 'major' : 'minor', by: k === 0 ? it.owner : people[h % people.length], on: KS.addDays(it.modified, -back),
+          at: `${1 + (h % 12)}:${String(h % 60).padStart(2, '0')}:${String((h >> 3) % 60).padStart(2, '0')} ${h % 2 ? 'PM' : 'AM'}`, reason: k === 0 ? 'Created' : VER_REASONS[1 + (h % (VER_REASONS.length - 1))] });
+      }
+      return (vers[it.id] = list);
+    }
+    function versionsBody(it) {
+      const list = versionsOf(it), [W, H] = dimsOf(it), sel = selVer[it.id] || null;
+      const rowHtml = (v, i) => `<li tabindex="0" data-nav data-pact="sel-ver" data-ver="${v.num}" aria-current="${v.num === sel}" class="${rowCls(v.num === sel)}">${thumb(W, H)}
+          <div class="min-w-0 flex-1"><p class="text-body-md"><span class="tabular-nums">${v.num}</span> (${v.type})${i === 0 ? ` <span class="ml-xs">${chip('Current', 'success')}</span>` : ''}</p>
+            <dl class="mt-xs text-body-sm"><div class="flex gap-sm"><dt class="text-light-on-surface-muted shrink-0">Created on</dt><dd class="min-w-0 break-words">${esc(fmt(v.on))}, ${esc(v.at)}</dd></div>
+              <div class="flex gap-sm"><dt class="text-light-on-surface-muted shrink-0">Created by</dt><dd class="min-w-0 break-words">${esc(v.by)}</dd></div>
+              <div class="flex gap-sm"><dt class="text-light-on-surface-muted shrink-0">Reason</dt><dd class="min-w-0 break-words">${esc(v.reason)}</dd></div></dl></div>
+          ${i > 0 ? `<div class="shrink-0">${iconBtn('rollback', 'undo', `Roll back to version ${v.num}`, `data-ver="${v.num}"`, 'Roll back to this version')}</div>` : ''}</li>`;
+      return `${head('history', 'Versions', `${esc(it.name)} · ${list.length} ${list.length === 1 ? 'version' : 'versions'}`)}
+        <p class="text-body-sm text-light-on-surface-variant mb-md">${list.length > 1 ? 'The current version is first. Rolling back to an older version makes it the new current version, and the formats are rebuilt from it.' : 'This is the only version so far.'}</p>
+        <ul class="flex flex-col gap-xs" aria-label="Image versions">${list.map(rowHtml).join('')}</ul>`;
+    }
+    function rollback(it, num) {
+      const list = versionsOf(it), src = list.find((v) => v.num === num); if (!src || src === list[0]) return;
+      const [maj, min] = list[0].num.split('.').map(Number), prevModified = it.modified;
+      const next = { num: `${maj}.${min + 1}`, type: 'minor', by: ME, on: KS.TODAY, at: NOW().toUpperCase(), reason: `Rolled back to version ${num}` };
+      list.unshift(next); it.modified = KS.TODAY; cfg.onChange(); selVer[it.id] = next.num; paint('[data-pact="sel-ver"]');
+      KS.toast(`Rolled back to version ${num}. It is now version ${next.num}.`, { action: { label: 'Undo', onClick: () => {
+        if (list[0] !== next) return; list.shift(); it.modified = prevModified; delete selVer[it.id]; cfg.onChange(); paint();
+      } } });
+    }
+    function downloadRend(it, r) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${r.w}" height="${r.h}" viewBox="0 0 ${r.w} ${r.h}"><rect width="100%" height="100%" fill="#E8EEF4"/><text x="50%" y="50%" font-family="sans-serif" font-size="${Math.max(12, Math.round(r.w / 18))}" text-anchor="middle" fill="#3F5361">${esc(it.name)} · ${esc(r.name)}</text></svg>`;
+      try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' })); a.download = `${it.name} - ${r.name}.svg`; document.body.appendChild(a); a.click(); a.remove(); } catch (err) { /* download not available */ }
+      KS.toast(`${r.name} downloaded (a sample image, as the prototype has no image files)`);
+    }
+    /* The live screen opens its Preview pane on the chosen format. Here it opens in a dialog */
+    function previewRend(it, r) {
+      KS.dialog({
+        title: `${it.name}: ${r.name}`, size: 'max-w-2xl', confirm: 'Download', cancel: 'Close',
+        body: `<div role="img" aria-label="Sample preview of ${esc(r.name)}" class="mx-auto rounded-md border border-light-outline-subtle bg-light-surface-subtle flex items-center justify-center text-light-on-surface-muted" style="width:${Math.min(r.w, 560)}px;max-width:100%;aspect-ratio:${r.w} / ${r.h};max-height:340px">${icon('image', 48)}</div>
+          <dl class="mt-md">${kv('Format', esc(r.name))}${kv('Used for', esc(r.use))}${kv('File type', esc(r.mime))}${kv('Pixels', `${r.w} × ${r.h} px`)}${kv('File size', sizeOf(r.bytes))}</dl>
+          <p class="mt-sm text-body-sm text-light-on-surface-muted">Sample preview: the prototype has no image files.</p>`,
+        onConfirm: () => downloadRend(it, r),
+      });
+    }
+
     /* ---------- Pieces (the same look as the editor's side panel) ---------- */
     const kv = (k, v) => `<div class="flex justify-between gap-md text-body-sm py-xs border-b border-light-outline-subtle"><dt class="text-light-on-surface-variant">${k}</dt><dd class="text-right min-w-0 break-words">${v}</dd></div>`;
     const pbtn = (act, label, ic, kind = 'secondary', extra = '') => `<button type="button" data-pact="${act}" ${extra} class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm text-label-md ${kind === 'primary' ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-hover' : 'border border-light-outline text-light-on-surface hover:bg-light-surface-subtle'}">${ic ? icon(ic, 16) : ''}${label}</button>`;
@@ -111,7 +210,7 @@
       return `${head('info', 'Properties', esc(it.name))}
         ${it.issue ? `<div class="rounded-md bg-light-error-container text-light-on-error-container p-sm text-body-sm mb-md flex gap-xs">${icon('error', 16, 'mt-0.5')}<span><b>Issue:</b> ${esc(it.issue)}</span></div>` : ''}
         <dl class="mb-md">${kv('Name', esc(it.name))}${kv('Location', `<span class="font-mono text-mono-sm break-all">${esc(it.folder)}</span>`)}${kv('File type', esc(it.type))}${kv('Category', esc(it.cat))}
-          ${kv('ID', `<span class="font-mono text-mono-sm">${esc(it.id.length > 4 ? it.id : 'KS-' + it.id.toUpperCase())}</span>`)}${kv('Version', version(it))}
+          ${kv('ID', `<span class="font-mono text-mono-sm">${esc(it.id.length > 4 ? it.id : 'KS-' + it.id.toUpperCase())}</span>`)}${kv('Version', isImage(it) ? linkBtn('versions', version(it)) : version(it))}
           ${kv('Classification', clsChip(it.cls))}${kv('Status', statusChip(it.status))}${kv('Date modified', esc(fmt(it.modified)))}
           ${kv('Used by', linkBtn('usedby', u.rows.length ? `${u.rows.length} ${u.kind === 'packages' ? (u.rows.length === 1 ? 'package' : 'packages') : (u.rows.length === 1 ? 'document' : 'documents')}` : 'Nothing'))}
           ${kv('Certificates', linkBtn('cert', certChip(c)))}
@@ -286,34 +385,63 @@
         <div class="flex flex-col gap-sm">${bad || soon ? pbtn('request-verif', 'Request re-verification', 'how_to_reg', 'primary') : ''}${pbtn('download', 'Download certificate', 'download', bad || soon ? 'secondary' : 'primary')}</div>${histHtml}`;
     }
 
-    /* ---------- Panel ---------- */
+    /* ---------- Panel and rail ----------
+       The rail is always there. Choosing an icon (or Properties, Used by, Certificates or Owners in a row's menu)
+       expands the panel beside it for the selected item; choosing the same icon again, the close button or Escape
+       folds it away. Selecting another row while it is open shows that item. */
+    let expanded = false;
     function counts(it) { return { owners: ownersOf(it).length, usedby: usedBy(it).rows.length }; }
-    function paint(focusSel) {
-      if (!el || !cur) return;
-      const it = cur, n = counts(it);
-      const body = { props: propsBody, owners: ownersBody, usedby: usedByBody, cert: certBody }[tab](it);
-      $('[data-ptitle]').innerHTML = `${fileIcon(it)}<div class="min-w-0"><h2 id="bp-title" class="text-title-md truncate" title="${esc(it.name)}">${esc(it.name)}</h2><p class="text-body-sm text-light-on-surface-muted truncate">${esc(it.meta)}</p></div>`;
-      $('[data-ptabs]').innerHTML = TABS.map(([id, ic, label]) => {
-        const on = id === tab, badge = id === 'owners' ? n.owners : id === 'usedby' ? n.usedby : 0;
-        return `<button type="button" role="tab" id="bp-tab-${id}" data-ptab="${id}" aria-selected="${on}" aria-controls="bp-body" aria-label="${label}" title="${label}" tabindex="${on ? 0 : -1}" class="relative w-8 h-8 rounded-sm flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 20)}${badge ? `<span class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge}</span>` : ''}</button>`;
+    function paintRail() {
+      const n = cur ? counts(cur) : { owners: 0, usedby: 0 };
+      railEl.innerHTML = visibleTabs().map(([id, ic, label]) => {
+        const on = expanded && id === tab, badge = id === 'owners' ? n.owners : id === 'usedby' ? n.usedby : 0;
+        return `<button type="button" role="tab" id="bp-tab-${id}" data-ptab="${id}" aria-selected="${on}" aria-expanded="${on}" aria-controls="bp-body" aria-label="${label}" title="${label}" tabindex="${id === tab ? 0 : -1}" class="relative w-8 h-8 rounded-sm flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 20)}${badge ? `<span class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge}</span>` : ''}</button>`;
       }).join('');
-      const bodyEl = $('#bp-body'); bodyEl.setAttribute('aria-labelledby', `bp-tab-${tab}`); bodyEl.innerHTML = body;
-      if (focusSel) { const f = el.querySelector(focusSel); if (f) f.focus(); }
+    }
+    let wasExpanded = false;
+    function paint(focusSel) {
+      if ((tab === 'image' || tab === 'versions') && !isImage(cur)) tab = 'props';
+      paintRail();
+      if (expanded !== wasExpanded) { wasExpanded = expanded; if (cfg.onToggle) cfg.onToggle(expanded); }
+      el.classList.toggle('hidden', !expanded);
+      if (expanded) {
+        const label = TABS.find((x) => x[0] === tab)[2];
+        if (cur) {
+          const it = cur, body = { props: propsBody, owners: ownersBody, usedby: usedByBody, cert: certBody, image: imageBody, versions: versionsBody }[tab](it);
+          $('[data-ptitle]').innerHTML = `${fileIcon(it)}<div class="min-w-0"><h2 id="bp-title" class="text-title-md truncate" title="${esc(it.name)}">${esc(it.name)}</h2><p class="text-body-sm text-light-on-surface-muted truncate">${esc(it.meta)}</p></div>`;
+          $('#bp-body').innerHTML = body;
+        } else {
+          $('[data-ptitle]').innerHTML = `${icon(TABS.find((x) => x[0] === tab)[1], 22, 'text-light-primary')}<div class="min-w-0"><h2 id="bp-title" class="text-title-md truncate">${label}</h2><p class="text-body-sm text-light-on-surface-muted truncate">No item selected</p></div>`;
+          $('#bp-body').innerHTML = `<div class="rounded-md border border-dashed border-light-outline p-md text-center">${icon('touch_app', 32, 'text-light-on-surface-muted')}<p class="text-title-sm mt-xs">Select an item</p><p class="text-body-sm text-light-on-surface-variant mt-xs">Click a row in the list. Its properties, where it is used, its certificates and its owners show here.</p></div>`;
+        }
+        $('#bp-body').setAttribute('aria-labelledby', `bp-tab-${tab}`);
+      }
+      if (focusSel) { const f = document.querySelector(focusSel); if (f) f.focus({ preventScroll: true }); }
+    }
+    /* From the rail the same icon folds the panel; from a link inside the panel it just changes tab */
+    function setTab(id, fromRail) {
+      if (fromRail && expanded && id === tab) { expanded = false; return paint(`#bp-tab-${id}`); }
+      tab = id; expanded = true; showAll = false; paint(`#bp-tab-${tab}`);
     }
     function build() {
-      el = document.createElement('aside');
-      el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'false'); el.setAttribute('aria-labelledby', 'bp-title');
-      el.className = 'fixed top-0 right-0 bottom-0 z-30 flex flex-row max-w-full bg-light-surface border-l border-light-outline shadow-xl';
-      el.innerHTML = `<div class="w-[360px] max-w-[calc(100vw-44px)] min-w-0 flex flex-col min-h-0">
-        <div class="px-lg py-md border-b border-light-outline-subtle flex items-start gap-md">
+      el = cfg.panel; railEl = cfg.rail;
+      el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Item details');
+      el.innerHTML = `<div class="px-lg py-md border-b border-light-outline-subtle flex items-start gap-md shrink-0">
           <div data-ptitle class="flex-1 min-w-0 flex items-center gap-md"></div>
-          <button type="button" data-pclose aria-label="Close the properties panel" title="Close" class="w-8 h-8 shrink-0 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close', 18)}</button></div>
-        <div id="bp-body" role="tabpanel" tabindex="0" class="flex-1 min-h-0 overflow-y-auto p-lg"></div></div>
-        <div data-ptabs role="tablist" aria-orientation="vertical" aria-label="Item details" class="w-11 shrink-0 border-l border-light-outline-subtle flex flex-col items-center py-sm gap-xs"></div>`;
+          <button type="button" data-pclose aria-label="Fold away the details panel" title="Fold away" class="w-8 h-8 shrink-0 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close', 18)}</button></div>
+        <div id="bp-body" role="tabpanel" tabindex="0" class="flex-1 min-h-0 overflow-y-auto p-lg"></div>`;
+      railEl.addEventListener('click', (e) => { const b = e.target.closest('[data-ptab]'); if (b) setTab(b.dataset.ptab, true); });
+      railEl.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && expanded) { e.stopPropagation(); return close(); }
+        if (e.target.getAttribute('role') === 'tab' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+          const list = visibleTabs(), i = list.findIndex((x) => x[0] === tab), j = (i + (['ArrowDown', 'ArrowRight'].includes(e.key) ? 1 : list.length - 1)) % list.length;
+          tab = list[j][0]; showAll = false; paint(`#bp-tab-${tab}`); e.preventDefault();
+        }
+      });
       el.addEventListener('click', (e) => {
         const t = (s) => e.target.closest(s); let b; const it = cur;
         if (t('[data-pclose]')) return close();
-        if ((b = t('[data-ptab]'))) { tab = b.dataset.ptab; showAll = false; paint(`#bp-tab-${tab}`); return; }
+        if ((b = t('[data-ptab]'))) return setTab(b.dataset.ptab, false);
         if (!(b = t('[data-pact]'))) return;
         const a = b.dataset.pact;
         if (a === 'open') return cfg.openItem(it);
@@ -336,6 +464,15 @@
           paint('[data-pact="remind"]'); return KS.toast(`Verification requested from ${by}`);
         }
         if (a === 'remind') return KS.toast(`Reminder sent to ${certOf(it).by}`);
+        if (a === 'sel-rend' || a === 'sel-ver') {
+          const store = a === 'sel-rend' ? selRend : selVer, key = a === 'sel-rend' ? b.dataset.rend : b.dataset.ver;
+          store[it.id] = store[it.id] === key ? null : key; return paint(`[data-pact="${a}"][data-${a === 'sel-rend' ? 'rend' : 'ver'}="${key}"]`);
+        }
+        if (a === 'view-rend' || a === 'dl-rend') {
+          const r = renditionsOf(it).find((x) => x.key === b.dataset.rend);
+          return a === 'view-rend' ? previewRend(it, r) : downloadRend(it, r);
+        }
+        if (a === 'rollback') return rollback(it, b.dataset.ver);
         if (a === 'cancel-verif') {
           certs[it.id] = { state: 'none' };
           (certLog[it.id] = certLog[it.id] || []).unshift({ what: `${ME} cancelled the verification request`, when: `${fmt(KS.TODAY)}, ${NOW()}` });
@@ -354,29 +491,24 @@
         }
       });
       el.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') { e.stopPropagation(); return close(); }
-        if (e.target.getAttribute('role') === 'tab' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-          const i = TABS.findIndex((x) => x[0] === tab), j = (i + (['ArrowDown', 'ArrowRight'].includes(e.key) ? 1 : TABS.length - 1)) % TABS.length;
-          tab = TABS[j][0]; showAll = false; paint(`#bp-tab-${tab}`); e.preventDefault();
+        const row = e.target.hasAttribute && e.target.hasAttribute('data-nav') ? e.target : null;
+        if (row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); return row.click(); }
+        if (row && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+          const rows = [...row.parentElement.querySelectorAll('[data-nav]')], n = rows[rows.indexOf(row) + (e.key === 'ArrowDown' ? 1 : -1)];
+          if (n) { e.preventDefault(); n.focus(); } return;
         }
+        if (e.key === 'Escape') { e.stopPropagation(); close(); }
       });
-      document.body.appendChild(el);
+      paint();
     }
-    function open(it, to = 'props', from) {
-      if (!el) build();
-      if (cur !== it) showAll = false;
-      cur = it; tab = to; if (from) trigger = from;
-      paint(`#bp-tab-${tab}`);
-    }
-    function close() {
-      if (!el) return;
-      const id = cur && cur.id; el.remove(); el = null; cur = null; showAll = false;
-      const back = (trigger && document.contains(trigger) ? trigger : (id && document.querySelector(`[data-more="${id}"]`))); trigger = null;
-      if (back) back.focus();
-    }
-    const refresh = () => { if (el && cur) paint(); };
-    return { open, close, refresh, ownersOf, primaryOwner, isOpen: () => !!el };
+    /* Show an item without opening the panel; if the panel is open it follows */
+    function select(it) { if (cur !== it) showAll = false; cur = it; paint(); }
+    function open(it, to = 'props') { if (cur !== it) showAll = false; cur = it; tab = to; expanded = true; paint(`#bp-tab-${tab}`); }
+    function close() { if (!expanded) return; expanded = false; paint(`#bp-tab-${tab}`); }
+    const refresh = () => { if (cur) paint(); };
+    build();
+    return { open, select, close, refresh, ownersOf, primaryOwner, isOpen: () => expanded, current: () => cur };
   }
 
-  window.KSBrowseProps = { create };
+  window.KSBrowseProps = { create, isImage };
 })();

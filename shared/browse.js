@@ -120,7 +120,7 @@
   const COLS = [['name', 'File name'], ['type', 'File type'], ['modified', 'Date modified'], ['cls', 'Classification'], ['status', 'Status']];
 
   /* ---------- State ---------- */
-  const st = { folder: 'all', include: true, tab: 'all', q: '', cls: new Set(), owner: new Set(), cat: new Set(), layout: 'table', group: 'flat', sort: { k: 'modified', dir: -1 }, open: new Set(['\\Root\\']), treeQ: '', treeFilter: false, panel: true, menu: null };
+  const st = { folder: 'all', include: true, tab: 'all', q: '', cls: new Set(), owner: new Set(), cat: new Set(), layout: 'table', group: 'flat', sort: { k: 'modified', dir: -1 }, open: new Set(['\\Root\\']), treeQ: '', treeFilter: false, panel: true, menu: null, sel: null, fresh: new Set() };
   const inFolder = (it) => {
     if (st.folder === 'all') return true;
     if (st.folder === 'fav') return !!it.fav;
@@ -150,16 +150,16 @@
       <button type="button" data-more="${it.id}" aria-haspopup="menu" aria-label="More actions for ${esc(it.name)}" title="More actions" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('more_vert', 18)}</button></div>`;
 
   const nameCell = (it) => `<div class="flex items-center gap-md min-w-0">${fileIcon(it)}
-      <div class="min-w-0"><div class="flex items-center gap-xs min-w-0"><button type="button" data-open="${it.id}" class="text-title-sm text-light-on-surface truncate text-left hover:underline hover:text-light-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded-sm">${esc(it.name)}</button>${issueMark(it)}</div>
+      <div class="min-w-0"><div class="flex items-center gap-xs min-w-0"><button type="button" data-open="${it.id}" ${st.sel === it.id ? 'aria-current="true"' : ''} class="text-title-sm text-light-on-surface truncate text-left hover:underline hover:text-light-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded-sm">${esc(it.name)}</button>${issueMark(it)}</div>
         <p class="text-body-sm text-light-on-surface-muted truncate">${esc(it.meta)} · ${esc(it.owner)}</p></div></div>`;
-  const row = (it) => `<tr class="border-t border-light-outline-subtle hover:bg-light-surface-subtle">
+  const row = (it) => `<tr data-row="${it.id}" class="border-t border-light-outline-subtle cursor-pointer ${st.sel === it.id ? 'bg-light-primary-container' : st.fresh.has(it.id) ? 'bg-light-success-container' : 'hover:bg-light-surface-subtle'}">
       <td class="px-md py-sm max-w-[360px]">${nameCell(it)}</td>
       <td class="px-md py-sm text-body-md">${esc(it.type)}</td>
       <td class="px-md py-sm text-body-md whitespace-nowrap tabular-nums">${esc(fmt(it.modified))}</td>
       <td class="px-md py-sm">${clsChip(it.cls)}</td>
       <td class="px-md py-sm">${statusChip(it.status)}</td>
       <td class="px-md py-sm">${actions(it)}</td></tr>`;
-  const card = (it) => `<article class="rounded-md border border-light-outline-subtle bg-light-surface p-md flex flex-col gap-sm hover:border-light-outline">
+  const card = (it) => `<article data-row="${it.id}" class="rounded-md border p-md flex flex-col gap-sm cursor-pointer ${st.sel === it.id ? 'border-light-primary bg-light-primary-container' : 'border-light-outline-subtle bg-light-surface hover:border-light-outline'}">
       <div class="flex items-start gap-sm">${fileIcon(it)}<div class="min-w-0 flex-1"><div class="flex items-center gap-xs"><button type="button" data-open="${it.id}" class="text-title-md text-left hover:underline hover:text-light-primary rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${esc(it.name)}</button>${issueMark(it)}</div>
         <p class="text-body-sm text-light-on-surface-muted">${esc(it.meta)}</p></div></div>
       <div class="flex flex-wrap items-center gap-xs">${clsChip(it.cls)}${statusChip(it.status)}<span class="inline-flex items-center px-sm py-xs rounded-sm text-label-sm bg-light-surface-subtle text-light-on-surface-variant">${esc(it.type)}</span></div>
@@ -231,7 +231,11 @@
       <span class="ml-auto text-body-sm text-light-on-surface-muted tabular-nums" role="status" aria-live="polite">${list.length} ${list.length === 1 ? 'item' : 'items'}</span>`;
 
     const active = st.cls.size + st.owner.size + st.cat.size + (st.q ? 1 : 0) + (st.tab !== 'all' ? 1 : 0);
-    if (!list.length) {
+    if (!list.length && !active && st.folder !== 'all' && st.folder !== 'fav') {
+      $('#bw-results').innerHTML = `<div class="rounded-md border border-dashed border-light-outline py-3xl px-lg flex flex-col items-center gap-sm text-center">${icon('folder_open', 32, 'text-light-on-surface-muted')}
+        <p class="text-title-md">This folder is empty</p><p class="text-body-sm text-light-on-surface-variant">Upload files into it, or choose another folder.</p>
+        <button type="button" data-upload class="mt-xs inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('upload', 16)}Upload here</button></div>`;
+    } else if (!list.length) {
       $('#bw-results').innerHTML = `<div class="rounded-md border border-light-outline-subtle py-3xl px-lg flex flex-col items-center gap-sm text-center">${icon('search_off', 32, 'text-light-on-surface-muted')}
         <p class="text-title-md">Nothing matches</p><p class="text-body-sm text-light-on-surface-variant">${st.folder === 'all' ? 'Try fewer filters or a different search.' : 'This folder has nothing that matches. Try fewer filters, or choose All folders.'}</p>
         ${active ? '<button type="button" data-clear class="mt-xs px-md py-xs rounded-sm border border-light-outline text-label-md text-light-primary hover:bg-light-primary-container">Clear search and filters</button>' : ''}</div>`;
@@ -239,11 +243,12 @@
       $('#bw-results').innerHTML = groupsOf(list).map(([g, rows]) => `${g ? `<h3 class="text-label-md text-light-on-surface-variant mt-md mb-xs first:mt-0">${esc(g)} <span class="tabular-nums">(${rows.length})</span></h3>` : ''}
         <div class="grid grid-cols-1 xl:grid-cols-2 gap-md">${rows.map(card).join('')}</div>`).join('');
     } else {
-      $('#bw-results').innerHTML = `<div class="rounded-md border border-light-outline-subtle overflow-x-auto"><table class="w-full min-w-[760px] border-collapse">
+      $('#bw-results').innerHTML = `<div class="rounded-md border border-light-outline-subtle overflow-x-auto"><table class="w-full min-w-[600px] border-collapse">
         <thead><tr>${COLS.map(head).join('')}<th scope="col" class="px-md py-sm text-right text-label-md font-semibold bg-light-surface border-b border-light-outline-subtle"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>${groupsOf(list).map(([g, rows]) => `${g ? `<tr class="bg-light-surface-subtle border-t border-light-outline-subtle"><th colspan="6" scope="colgroup" class="px-md py-xs text-left text-label-md text-light-on-surface-variant">${esc(g)} <span class="tabular-nums">(${rows.length})</span></th></tr>` : ''}${rows.map(row).join('')}`).join('')}</tbody></table></div>`;
     }
     labels(active);
+    paintUploadLabel();
   }
 
   const setLabel = (key, base, set) => {
@@ -280,15 +285,24 @@
     const first = pop.querySelector('input'); if (first) first.focus();
   }
 
-  /* The Properties panel (Properties, Owners, Used by and Certificate tabs) is in browse-props.js */
-  const props = window.KSBrowseProps.create({
-    items: ITEMS, fmt, fileIcon, clsChip, statusChip, copyPath: (it) => copyPath(it), openItem: (it) => openItem(it), toggleFav: (it) => toggleFav(it),
+  /* The right-hand rail and the details panel it expands (Properties, Used by, Certificates, Owners) are in browse-props.js */
+  let props = null;
+  /* The folders panel folds away while the details panel is open on a narrower window, then comes back */
+  let foldedByPanel = false;
+  const showFolders = (show) => { $('#bw-folders').classList.toggle('hidden', !show); $('#bw-show').classList.toggle('hidden', show); };
+  function panelToggled(open) {
+    if (upload) upload.setRight(open ? 424 : 16);
+    if (open && window.innerWidth < 1700 && !$('#bw-folders').classList.contains('hidden')) { showFolders(false); foldedByPanel = true; }
+    else if (!open && foldedByPanel) { showFolders(true); foldedByPanel = false; }
+  }
+  const makeProps = () => window.KSBrowseProps.create({
+    panel: $('#bw-panel'), rail: $('#bw-rail'), onToggle: (open) => panelToggled(open), items: ITEMS, fmt, fileIcon, clsChip, statusChip, copyPath: (it) => copyPath(it), openItem: (it) => openItem(it), toggleFav: (it) => toggleFav(it),
     onChange: () => { ITEMS.forEach((i) => { i.owner = props.primaryOwner(i); }); OWNERS = [...new Set(ITEMS.map((i) => i.owner))].sort(); [...st.owner].forEach((o) => { if (!OWNERS.includes(o)) st.owner.delete(o); }); paintResults(); },
   });
 
   /* Row menu: one floating menu, placed by the button that opened it */
   let rowMenu = null;
-  function closeRowMenu() { if (rowMenu) { const b = rowMenu.btn; rowMenu.el.remove(); rowMenu = null; document.removeEventListener('mousedown', rowMenu_out, true); document.removeEventListener('keydown', rowMenu_key, true); if (b && document.contains(b)) b.focus(); } }
+  function closeRowMenu() { if (rowMenu) { const b = rowMenu.btn; rowMenu.el.remove(); rowMenu = null; document.removeEventListener('mousedown', rowMenu_out, true); document.removeEventListener('keydown', rowMenu_key, true); if (b && document.contains(b)) b.focus({ preventScroll: true }); } }
   const rowMenu_out = (e) => { if (rowMenu && !rowMenu.el.contains(e.target)) closeRowMenu(); };
   const rowMenu_key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeRowMenu(); } };
   function openRowMenu(btn, it) {
@@ -296,26 +310,66 @@
     const el = document.createElement('div'), r = btn.getBoundingClientRect();
     el.setAttribute('role', 'menu'); el.setAttribute('aria-label', `Actions for ${it.name}`);
     el.className = 'fixed z-50 w-56 bg-light-surface border border-light-outline rounded-md shadow-lg py-xs';
-    el.style.top = Math.max(8, Math.min(r.bottom + 4, window.innerHeight - 372)) + 'px'; el.style.left = Math.max(8, r.right - 224) + 'px';
+    /* Positioned inline so it is already out of the page flow when it is focused (the stylesheet is generated a moment later) */
+    el.style.cssText = `position:fixed;z-index:50;width:224px;top:${Math.max(8, Math.min(r.bottom + 4, window.innerHeight - 372))}px;left:${Math.max(8, r.right - 224)}px`;
     const item = (act, ic, label) => `<button type="button" role="menuitem" data-ract="${act}" class="w-full flex items-center gap-sm px-md py-xs text-left text-body-md hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon(ic, 18, 'text-light-on-surface-variant')}${label}</button>`;
     el.innerHTML = item('open', 'open_in_new', 'Open') + item('fav', it.fav ? 'star' : 'star_outline', it.fav ? 'Remove from favourites' : 'Add to favourites')
       + (TAB_OF[it.cat] === 'documents' || it.cat === 'Templates' ? item('dup', 'content_copy', 'Duplicate') : '') + item('path', 'link', 'Copy path')
       + '<div role="separator" class="my-xs border-t border-light-outline-subtle"></div>'
-      + item('props', 'info', 'Properties') + item('usedby', 'hub', 'Used by') + item('cert', 'verified_user', 'Certificates') + item('owners', 'manage_accounts', 'Owners');
+      + item('props', 'info', 'Properties') + item('usedby', 'hub', 'Used by') + item('cert', 'verified_user', 'Certificates') + (window.KSBrowseProps.isImage(it) ? item('image', 'image', 'Image') + item('versions', 'history', 'Versions') : '') + item('owners', 'manage_accounts', 'Owners');
     document.body.appendChild(el); rowMenu = { el, btn, it };
     document.addEventListener('mousedown', rowMenu_out, true); document.addEventListener('keydown', rowMenu_key, true);
-    el.querySelector('button').focus();
+    el.querySelector('button').focus({ preventScroll: true });
     el.addEventListener('click', (e) => {
       const a = e.target.closest('[data-ract]'); if (!a) return;
-      const item = rowMenu.it, from = rowMenu.btn; closeRowMenu();
+      const item = rowMenu.it; closeRowMenu();
       if (a.dataset.ract === 'open') openItem(item);
       else if (a.dataset.ract === 'fav') toggleFav(item);
       else if (a.dataset.ract === 'dup') KS.toast(`Duplicating ${item.name} isn't part of this prototype`);
       else if (a.dataset.ract === 'path') copyPath(item);
-      else props.open(item, a.dataset.ract, from);
+      else { selectItem(item); props.open(item, a.dataset.ract); }
     });
   }
 
+  /* ---------- Upload: in place, into the selected folder (browse-upload.js) ---------- */
+  let upload = null;
+  const uploadDest = () => (st.folder !== 'all' && st.folder !== 'fav' ? st.folder : '\\Uploads\\');
+  const bytes = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
+  const makeUpload = () => window.KSBrowseUpload.create({
+    addItem: (f) => addUploaded(f), visible: (it) => passes(it), show: (it) => showUploaded(it),
+  });
+  /* A file that has finished uploading becomes a draft in its folder, owned by the person who uploaded it */
+  function addUploaded(f) {
+    const who = window.KSO ? window.KSO.ME : 'Jennifer Park', folder = f.dest;
+    const base = f.name.replace(/\.[^.]+$/, '');
+    let name = base, n = 2; while (ITEMS.some((x) => x.folder === folder && x.name === name)) name = `${base} (${n++})`;
+    const it = I(`up-${Date.now().toString(36)}-${f.id}`, name, `Uploaded · ${bytes(f.size)}`, f.type, KS.TODAY, 'Internal', 'Draft', who, folder, f.kind === 'image' ? 'Content' : 'Documents');
+    ITEMS.unshift(it); st.fresh.add(it.id);
+    setTimeout(() => { st.fresh.delete(it.id); paintResults(); }, 4000);
+    paintTree(); paintResults(); return it;
+  }
+  function showUploaded(it) {
+    st.q = ''; st.tab = 'all'; st.cls.clear(); st.owner.clear(); st.cat.clear(); $('#bw-q').value = '';
+    setFolder(it.folder); selectItem(it);
+    const row = [...root.querySelectorAll('[data-row]')].find((r) => r.dataset.row === it.id); if (row) row.scrollIntoView({ block: 'center' });
+  }
+  /* The Upload buttons say where the files will go */
+  function paintUploadLabel() {
+    const dest = uploadDest(), where = st.folder === 'all' || st.folder === 'fav' ? `${dest} (select a folder to upload into it)` : dest;
+    root.querySelectorAll('[data-upload]').forEach((b) => { b.title = `Upload to ${where}`; b.setAttribute('aria-label', `Upload to ${where}`); });
+  }
+  /* Drag files onto the list to upload into the selected folder, or onto a folder to upload into that one */
+  function dropTarget(e) { const b = e.target.closest ? e.target.closest('[data-folder]') : null; return b && b.dataset.folder !== 'all' && b.dataset.folder !== 'fav' ? b : null; }
+  const hasFiles = (e) => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+  function dragOver(e) {
+    if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+    const t = dropTarget(e), dest = t ? t.dataset.folder : uploadDest();
+    root.querySelectorAll('[data-folder]').forEach((x) => x.classList.toggle('ring-2', x === t)); root.querySelectorAll('[data-folder]').forEach((x) => x.classList.toggle('ring-light-primary', x === t));
+    const d = $('#bw-drop'); d.classList.remove('hidden'); d.querySelector('[data-drop-dest]').textContent = dest;
+  }
+  function dragEnd() { const d = $('#bw-drop'); if (d) d.classList.add('hidden'); root.querySelectorAll('[data-folder]').forEach((x) => x.classList.remove('ring-2', 'ring-light-primary')); }
+
+  function selectItem(it) { if (st.sel === it.id) return; st.sel = it.id; props.select(it); paintResults(); }
   function copyPath(it) { try { navigator.clipboard.writeText(it.folder + it.name); } catch (err) { /* clipboard not available */ } KS.toast(`Path copied: ${it.folder}${it.name}`); }
   function openItem(it) {
     if (it.href) { location.href = it.href; return; }
@@ -328,7 +382,7 @@
   function setFolder(key) {
     st.folder = key;
     if (key !== 'all' && key !== 'fav') ancestors(key).forEach((n) => st.open.add(n.path));
-    st.include = true; paintTree(); paintResults();
+    st.include = true; paintTree(); paintResults(); paintUploadLabel();
     try { history.replaceState(null, '', key === 'all' ? 'browse.html' : `browse.html?folder=${encodeURIComponent(key)}`); } catch (e) { /* not available */ }
   }
   function clearAll() { st.cls.clear(); st.owner.clear(); st.cat.clear(); st.q = ''; st.tab = 'all'; $('#bw-q').value = ''; paintResults(); }
@@ -352,13 +406,14 @@
               <button type="button" id="bw-close" aria-label="Close the folders panel" title="Close panel" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close', 18)}</button></div>
             <div class="flex flex-col gap-sm">
               <button type="button" data-stub="New from org template" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}New from org template</button>
-              <button type="button" data-stub="Upload" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-outline text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('upload', 16)}Upload</button></div>
+              <button type="button" data-upload class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-outline text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('upload', 16)}Upload</button></div>
             <div class="flex items-center gap-xs"><button type="button" id="bw-all" data-folder="all">${solidIcon('folder', 20, 'text-[#F5A524]')}<span>All folders</span></button>
               <button type="button" id="bw-treefilter" aria-pressed="false" aria-label="Filter the folder list" title="Filter folders" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('filter_alt', 18)}</button></div>
             <div id="bw-treeq" class="hidden"><label class="sr-only" for="bw-treeinput">Filter folders by name</label><input id="bw-treeinput" type="search" placeholder="Filter folders" class="w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0"></div>
             <div id="bw-tree" class="-mt-xs flex-1 overflow-auto"></div>
           </aside>
-          <section class="flex-1 min-w-0 p-lg flex flex-col gap-md" aria-label="Results">
+          <section class="relative flex-1 min-w-0 p-lg flex flex-col gap-md" aria-label="Results">
+            <div id="bw-drop" class="hidden absolute inset-sm z-20 rounded-md border-2 border-dashed border-light-primary bg-light-primary-container/80 flex flex-col items-center justify-center gap-xs text-center pointer-events-none" aria-hidden="true">${icon('upload_file', 40, 'text-light-primary')}<p class="text-title-md text-light-on-primary-container">Drop files to upload</p><p class="text-body-md text-light-on-primary-container font-mono" data-drop-dest></p></div>
             <div class="flex items-center gap-md">
               <button type="button" id="bw-show" class="hidden inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${solidIcon('folder', 16)}Folders</button>
               <div class="relative flex-1">
@@ -367,6 +422,7 @@
                 <input id="bw-q" type="search" autocomplete="off" placeholder="Search across documents, content, forms, and templates…" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle pl-xl pr-xl py-sm text-body-md placeholder:text-light-on-surface-muted focus:border-light-primary focus:bg-light-surface focus:ring-0">
                 <button type="button" id="bw-search-clear" aria-label="Clear the search" class="hidden absolute right-sm top-1/2 -translate-y-1/2 w-6 h-6 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-hover">${icon('close', 16)}</button></div>
               <button type="button" id="bw-cmdk" title="Focus the search box (Cmd or Ctrl + K)" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-body-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('keyboard_command_key', 16)}K</button>
+              <button type="button" data-upload title="Upload files" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('upload', 16)}Upload</button>
             </div>
             <div id="bw-tabs" role="tablist" aria-label="What to show" class="flex flex-wrap items-center gap-sm"></div>
             <div class="flex flex-wrap items-center gap-xs">
@@ -376,8 +432,11 @@
             <div id="bw-crumb" class="flex flex-wrap items-center gap-sm min-h-[24px]"></div>
             <div id="bw-results" class="flex flex-col"></div>
           </section>
+          <aside id="bw-panel" class="hidden w-[360px] shrink-0 border-l border-light-outline-subtle bg-light-surface flex flex-col sticky top-0 self-start h-[calc(100vh-48px)]"></aside>
+          <div class="w-11 shrink-0 border-l border-light-outline-subtle"><div id="bw-rail" role="tablist" aria-orientation="vertical" aria-label="Item details" class="sticky top-0 py-sm flex flex-col items-center gap-xs"></div></div>
         </div>
       </div>`;
+    props = makeProps(); upload = makeUpload(); paintUploadLabel();
 
     /* ----- events ----- */
     root.addEventListener('click', (e) => {
@@ -393,16 +452,18 @@
       if ((b = t('[data-open]'))) return openItem(ITEMS.find((i) => i.id === b.dataset.open));
       if ((b = t('[data-fav]'))) return toggleFav(ITEMS.find((i) => i.id === b.dataset.fav));
       if ((b = t('[data-more]'))) return openRowMenu(b, ITEMS.find((i) => i.id === b.dataset.more));
+      if (t('[data-upload]')) return upload.pick(uploadDest());
       if ((b = t('[data-stub]'))) return KS.toast(`${b.dataset.stub} isn't part of this prototype`);
       if (t('#bw-clear') || t('[data-clear]')) { if (t('[data-clear]')) clearAll(); else { st.cls.clear(); st.owner.clear(); st.cat.clear(); paintResults(); } if (st.menu) openMenu(st.menu); return; }
       if (t('#bw-search-clear')) { st.q = ''; $('#bw-q').value = ''; paintResults(); $('#bw-q').focus(); return; }
       if (t('#bw-cmdk')) return $('#bw-q').focus();
-      if (t('#bw-close')) { $('#bw-folders').classList.add('hidden'); $('#bw-show').classList.remove('hidden'); $('#bw-show').focus(); return; }
-      if (t('#bw-show')) { $('#bw-folders').classList.remove('hidden'); $('#bw-show').classList.add('hidden'); return $('#bw-all').focus(); }
+      if (t('#bw-close')) { foldedByPanel = false; showFolders(false); $('#bw-show').focus(); return; }
+      if (t('#bw-show')) { foldedByPanel = false; showFolders(true); return $('#bw-all').focus(); }
       if (t('#bw-treefilter')) {
         st.treeFilter = !st.treeFilter; $('#bw-treefilter').setAttribute('aria-pressed', String(st.treeFilter)); $('#bw-treeq').classList.toggle('hidden', !st.treeFilter);
         if (st.treeFilter) $('#bw-treeinput').focus(); else { st.treeQ = ''; $('#bw-treeinput').value = ''; paintTree(); } return;
       }
+      if ((b = t('[data-row]')) && !t('button, a, input, select, label')) { selectItem(ITEMS.find((i) => i.id === b.dataset.row)); return; }
       if (st.menu && !t('[data-pop]')) closeMenu(false);
     });
     root.addEventListener('change', (e) => {
@@ -416,6 +477,16 @@
       if (e.target.id === 'bw-q') { st.q = e.target.value.trim(); paintResults(); }
       if (e.target.id === 'bw-treeinput') { st.treeQ = e.target.value; paintTree(); }
     });
+    /* Dragging files in */
+    root.addEventListener('dragover', dragOver);
+    root.addEventListener('dragleave', (e) => { if (!root.contains(e.relatedTarget)) dragEnd(); });
+    root.addEventListener('drop', (e) => {
+      if (!hasFiles(e)) return; e.preventDefault(); const t = dropTarget(e), dest = t ? t.dataset.folder : uploadDest(); dragEnd();
+      if (e.dataTransfer.files.length) upload.add(e.dataTransfer.files, dest);
+    });
+    /* A file dropped outside the list must not make the browser open it */
+    ['dragover', 'drop'].forEach((ev) => window.addEventListener(ev, (e) => { if (hasFiles(e) && !root.contains(e.target)) e.preventDefault(); }));
+    window.addEventListener('dragend', dragEnd);
     /* Tabs: arrow keys move between them */
     $('#bw-tabs').addEventListener('keydown', (e) => {
       if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;

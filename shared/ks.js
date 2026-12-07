@@ -109,7 +109,7 @@
     if (cBtn) cBtn.addEventListener('click', () => { if (!onConfirm || onConfirm(box) !== false) close(); });
     document.addEventListener('keydown', onKey);
     document.body.appendChild(overlay);
-    (box.querySelector('select, input, textarea') || cBtn || box.querySelector('[data-close]')).focus();
+    (box.querySelector('select, input, textarea') || cBtn || box.querySelector('[data-close]')).focus({ preventScroll: true });
     return box;
   };
   KS.selectField = (id, label, options, value) => `
