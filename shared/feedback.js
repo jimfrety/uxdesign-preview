@@ -12,7 +12,10 @@
   'use strict';
   const KS = window.KS, { esc, icon } = KS;
 
-  const ENDPOINT = '';
+  /* The Web app URL from feedback-sheet/Code.gs (ends in /exec). Empty: feedback stays in the browser. */
+  const ENDPOINT = 'https://script.google.com/macros/s/AKfycbz5ODN1X4hSx6yU5I3BSsnF0nA12wxFJqVBF261wmdEuNq7lFDmwbbmlb76_V7ftR3d9Q/exec';
+  /* The link to the feedback sheet, shown on the admin page. */
+  const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1qujW-RoanbgpPr5gge93mzYxUubVpvejIgQZrheIH1w/edit?gid=0#gid=0';
 
   const KEY = 'ks.feedback', NAME_KEY = 'ks.feedback.name', ADMIN_KEY = 'ks.feedback.admin';
   const KINDS = [['Idea', 'lightbulb', 'info'], ['Problem', 'bug_report', 'error'], ['Question', 'help_outline', 'warning'], ['Praise', 'thumb_up', 'success']];
@@ -101,5 +104,5 @@
     return box;
   };
 
-  window.KSFeedback = { open, all, save, add, copy, textOf, when, kindOf, KINDS, STATUSES, TONE, ENDPOINT, isAdmin, setAdmin };
+  window.KSFeedback = { open, all, save, add, copy, textOf, when, kindOf, KINDS, STATUSES, TONE, ENDPOINT, SHEET_URL, isAdmin, setAdmin };
 })();
