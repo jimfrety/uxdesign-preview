@@ -63,7 +63,10 @@
     .ks-sec.shared > .ks-body { border-color:#A9D3F2; }
     .ks-sec.lockedother > .ks-strip { background:#E3EAF0; color:#3F5361; border-color:#B9C7D3; }
     .ks-sec.lockedother > .ks-body { border-color:#B9C7D3; background:#FAFBFC; }
-    .ks-sec.editing > .ks-strip { background:#FDEED3; color:#7A4800; border-color:#F3AD2E; }
+    .ks-sec.editing > .ks-strip { background:#FDEED3; color:#7A4800; border-color:#F3AD2E; position:sticky; top:-24px; z-index:4; }
+    .ks-sec.gblocked > .ks-strip { background:#E3EAF0; color:#3F5361; border-color:#B9C7D3; }
+    .ks-sec.gblocked > .ks-body { border-color:#B9C7D3; background:#FAFBFC; }
+    .ks-strip button:disabled, #panel button:disabled { opacity:.55; cursor:not-allowed; }
     .ks-sec.editing > .ks-body { border-color:#F3AD2E; box-shadow:0 0 0 3px #FDEED3; }
     .ks-sec.proposed > .ks-strip { background:#F0E4FD; color:#5B1E96; border-color:#C9A5EE; }
 
@@ -77,7 +80,8 @@
     .ks-page .ks-sec.editing > .ks-body { border-radius:0 0 8px 8px; }
     /* The details bar: hidden until the item is selected, then a small tab on the item's top edge */
     .ks-page .ks-sec:not(.editing):not(.sel) > .ks-strip { display:none; }
-    .ks-page .ks-sec.sel:not(.editing) > .ks-strip { position:absolute; z-index:3; top:-14px; left:12px; max-width:calc(100% - 24px); flex-wrap:nowrap; white-space:nowrap; border:1px solid; border-radius:999px; padding:2px 4px 2px 10px; box-shadow:0 2px 8px rgba(20,30,50,.14); animation:ksIn .15s ease-out; }
+    /* The tab stays in view while you scroll a long item, so Edit is always within reach (it sticks to the top of the canvas). */
+    .ks-page .ks-sec.sel:not(.editing) > .ks-strip { position:sticky; z-index:3; top:-16px; margin:-14px 12px calc(14px - 30px); width:fit-content; height:30px; box-sizing:border-box; max-width:calc(100% - 24px); flex-wrap:nowrap; white-space:nowrap; border:1px solid; border-radius:999px; padding:2px 4px 2px 10px; box-shadow:0 2px 8px rgba(20,30,50,.14); animation:ksIn .15s ease-out; }
     .ks-page .ks-sec.sel:not(.editing) > .ks-strip .ks-info > span:last-child { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
     .ks-page .ks-sec.sel:not(.editing) > .ks-strip { align-items:center; }
     .ks-page .ks-sec.sel:not(.editing) > .ks-strip .ks-info { padding-top:0; align-items:center; }
@@ -85,7 +89,9 @@
     @keyframes ksIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
     /* Status you must not miss stays visible, but as a small marker */
     .ks-page .ks-sec.lockedother:not(.sel)::after { content:'Locked by ' attr(data-lock); position:absolute; top:-9px; right:12px; z-index:2; font-size:11px; line-height:16px; padding:0 8px; border-radius:999px; background:#E3EAF0; color:#3F5361; border:1px solid #B9C7D3; }
-    .ks-page .ks-sec.proposed:not(.lockedother):not(.sel):not(.editing)::after { content:'Proposed change pending'; position:absolute; top:-9px; right:12px; z-index:2; font-size:11px; line-height:16px; padding:0 8px; border-radius:999px; background:#F0E4FD; color:#5B1E96; border:1px solid #C9A5EE; }
+    .ks-page .ks-sec.glocked:not(.lockedother):not(.sel):not(.editing)::after { content:'Locked to ' attr(data-glock-name); position:absolute; top:-9px; right:12px; z-index:2; font-size:11px; line-height:16px; padding:0 8px; border-radius:999px; background:#E3EAF0; color:#3F5361; border:1px solid #B9C7D3; }
+    .ks-page .ks-sec.gblocked.sel > .ks-body { border-color:#B9C7D3; background:#FAFBFC; }
+    .ks-page .ks-sec.proposed:not(.lockedother):not(.glocked):not(.sel):not(.editing)::after { content:'Proposed change pending'; position:absolute; top:-9px; right:12px; z-index:2; font-size:11px; line-height:16px; padding:0 8px; border-radius:999px; background:#F0E4FD; color:#5B1E96; border:1px solid #C9A5EE; }
     .ks-snode small { opacity:0; transition:opacity .15s; display:inline-flex; align-items:center; gap:10px; } .ks-snode:hover small, .ks-snode:focus-within small { opacity:1; }
     .ks-snode small button { display:inline-flex; align-items:center; gap:3px; color:#3560C1; font-weight:600; padding:0 6px; border-radius:4px; } .ks-snode small button:hover { background:#E0F3FE; }
     .ks-rn { font:inherit; color:inherit; flex:1; min-width:0; border:1px solid #3560C1; border-radius:4px; padding:0 6px; background:#fff; outline:0; box-shadow:0 0 0 3px rgba(53,96,193,.2); user-select:text; }
@@ -127,7 +133,9 @@
   <script src="shared/ks.js"></script>
   <script src="shared/editor-objects.js"></script>
   <script src="shared/editor-word.js"></script>
+  <script src="shared/owners.js"></script>
   <script src="shared/editor-extras.js"></script>
+  <script src="shared/editor-glock.js"></script>
   <script src="shared/editor-panels.js"></script>
   <script src="shared/editor-preview.js"></script>
   <script src="shared/folder-nav.js"></script>
@@ -374,6 +382,12 @@
       head: (...a) => head(...a), kv: (...a) => kv(...a), saveItem: (id) => saveItem(id), discardItem: (id) => discardItem(id),
       setPanel: (p) => setPanel(p), off: ['forms', 'translations'],
     });
+    /* Group lock: only the members of a chosen group can edit the item (shared/editor-glock.js) */
+    const GL = KSEditorGroupLock.create({
+      S, esc, icon, chip, avatar, secEl, isEditing, lockedByOther, ME, NOW,
+      seed: { s1_5: { group: 'g-legal', by: 'Sarah Chen', when: '2 Dec 2026, 4:10 pm' }, s1_3: { group: 'g-compliance', by: 'Priya Nair', when: '1 Dec 2026, 9:30 am' } },
+      histOf: (id) => histOf(id), paintStrip: (s) => paintStrip(s), refresh: () => refresh(), updateRibbon: () => updateRibbon(),
+    });
     /* Every content item is its own file with its own lock, version and author trail */
     function paintStrip(sec) {
       const strip = sec.querySelector('.ks-strip');
@@ -381,15 +395,18 @@
       const id = sec.dataset.sec, shared = sec.classList.contains('shared'), proposed = S.proposed.has(id);
       const next = bump(sec.dataset.ver), label = esc(shared ? sec.dataset.name : sec.dataset.title);
       const trail = `last changed by ${esc(sec.dataset.by)}, ${esc(sec.dataset.when)}`;
-      sec.classList.toggle('lockedother', lockedByOther(sec));
+      sec.classList.toggle('lockedother', lockedByOther(sec)); GL.paint(sec);
       if (isEditing(sec)) {
         strip.innerHTML = `<div class="ks-info">${icon('lock', 16)}<span><b>Editing ${label}</b> · locked to you since ${esc(sec.dataset.since)}${shared ? ` · applies in all ${sec.dataset.used} documents` : ''} · saving creates v${next}</span></div>
           <div class="ks-act"><button type="button" data-act="discard" data-sec="${id}">Discard</button><button type="button" class="primary" data-act="save-item" data-sec="${id}">Save&hellip;</button></div>`;
       } else if (lockedByOther(sec)) {
         strip.innerHTML = `<div class="ks-info">${icon('lock', 16)}<span><b>Locked by ${esc(sec.dataset.lock)}</b> since ${esc(sec.dataset.since)} today · read-only until they save or discard</span></div>
           <div class="ks-act">${S.admin ? `<button type="button" data-act="release" data-sec="${id}">${icon('lock_open', 14)} Release lock (admin)</button>` : ''}<button type="button" data-act="notify" data-sec="${id}">${icon('notifications_none', 14)} Notify me when free</button></div>`;
+      } else if (GL.blocked(sec)) {
+        strip.innerHTML = `<div class="ks-info">${icon('lock_person', 16)}<span><b>Locked to ${esc(GL.name(sec))}</b> · only its members can edit · ${trail}</span></div>
+          <div class="ks-act"><button type="button" disabled title="Only members of ${esc(GL.name(sec))} can edit this item">${icon('lock', 14)} Edit</button></div>`;
       } else {
-        strip.innerHTML = `<div class="ks-info">${icon(shared ? 'link' : 'article', 16)}<span><b>${shared ? 'Shared · ' : ''}${label}</b> · v${esc(sec.dataset.ver)}${shared ? ` · used in <b>${sec.dataset.used} documents</b>` : ''} · ${trail}${proposed ? ' · <b>Proposed change pending</b>' : ''}</span></div>
+        strip.innerHTML = `<div class="ks-info">${icon(GL.of(sec) ? 'lock_person' : shared ? 'link' : 'article', 16)}<span><b>${shared ? 'Shared · ' : ''}${label}</b> · v${esc(sec.dataset.ver)}${shared ? ` · used in <b>${sec.dataset.used} documents</b>` : ''} · ${trail}${GL.of(sec) ? ` · <b>Locked to ${esc(GL.name(sec))}</b>` : ''}${proposed ? ' · <b>Proposed change pending</b>' : ''}</span></div>
           <div class="ks-act">
           <button type="button" data-act="edit-item" data-sec="${id}">${icon('edit', 14)} ${shared ? 'Edit shared content' : 'Edit'}</button></div>`;
       }
@@ -408,7 +425,7 @@
     function secInfo(sec) {
       const b = bodyOf(sec);
       return {
-        id: sec.dataset.sec, title: sec.dataset.title, kind: sec.dataset.kind, lockState: isEditing(sec) ? 'you' : (sec.dataset.lock || ''),
+        id: sec.dataset.sec, title: sec.dataset.title, kind: sec.dataset.kind, lockState: isEditing(sec) ? 'you' : (sec.dataset.lock || ''), glock: GL.of(sec) ? GL.name(sec) : '',
         changes: sec.querySelectorAll('ins, del').length,
         comments: S.comments.filter((c) => c.open && (c.sec === sec.dataset.sec || (b && b.querySelector(`mark[data-cid="${c.id}"]`)))).length,
       };
@@ -466,6 +483,7 @@
               ${i.changes ? `<span class="inline-flex items-center gap-0.5 text-label-sm text-light-on-success-container" title="${i.changes} tracked ${i.changes === 1 ? 'change' : 'changes'}">${icon('rate_review', 14)}${i.changes}</span>` : ''}
               ${i.comments ? `<span class="inline-flex items-center gap-0.5 text-label-sm text-light-on-warning-container" title="${i.comments} open ${i.comments === 1 ? 'comment' : 'comments'}">${icon('chat_bubble_outline', 14)}${i.comments}</span>` : ''}
               ${i.lockState === 'you' ? `<span class="text-light-warning" title="Locked to you">${icon('lock', 14)}</span>` : i.lockState ? `<span class="text-[#3F5361]" title="Locked by ${esc(i.lockState)}">${icon('lock', 14)}</span>` : ''}
+              ${i.glock ? `<span class="text-[#3F5361]" title="Locked to ${esc(i.glock)}">${icon('lock_person', 14)}</span>` : ''}
               ${S.dirty.has(i.id) ? '<span class="w-2 h-2 rounded-full bg-light-warning" title="Unsaved changes"></span>' : ''}
             </button></div>${treeNote(n.el, depth)}</li>`;
         }
@@ -557,7 +575,7 @@
       }
       if (p === 'comments') {
         return `${head('chat_bubble_outline', 'Comments', `${openComments().length} open`)}
-          <ul class="flex flex-col gap-sm mb-md">${S.comments.map((c) => `<li class="rounded-md border border-light-outline-subtle p-sm ${c.open ? '' : 'opacity-60'}">
+          <ul class="flex flex-col gap-sm mb-md">${S.comments.map((c) => `<li data-cmt="${c.id}" class="rounded-md border p-sm ${S.focusCmt === c.id ? 'border-light-primary ring-2 ring-light-primary' : 'border-light-outline-subtle'} ${c.open ? '' : 'opacity-60'}">
             <div class="flex items-center gap-sm">${avatar(c.by, 'w-5 h-5')}<span class="text-label-md">${esc(c.by)}</span><span class="text-body-sm text-light-on-surface-muted">${esc(c.when)}</span><span class="flex-1"></span>${c.open ? '' : chip('Resolved', 'success')}</div>
             ${c.quote ? `<p class="text-body-sm text-light-on-surface-muted border-l-2 border-light-warning pl-sm mt-xs break-words">${esc(c.quote)}</p>` : ''}
             <p class="text-body-md mt-xs break-words">${esc(c.text)}</p>
@@ -570,7 +588,7 @@
       }
       if (p === 'versions') {
         const sec = secEl(S.sel.secId || S.sel.id) || secEl('s1_2'), h = histOf(sec.dataset.sec);
-        const row = (v, i, extra) => v.event ? `<li class="py-sm border-b border-light-outline-subtle"><p class="text-label-md text-light-on-warning-container flex items-center gap-xs">${icon('lock_open', 14)}Lock released</p><p class="text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</p><p class="text-body-sm text-light-on-surface-muted">${esc(v.by)} · ${esc(v.when)}</p></li>` : `<li class="py-sm border-b border-light-outline-subtle"><div class="flex items-center justify-between"><span class="text-title-sm tabular-nums">v${v.v}</span>${v === h.find((x) => !x.event) ? chip('Current', 'success') : `<button type="button" data-act="stub" data-label="Compare versions" class="text-label-md text-light-primary hover:underline">Compare</button>`}</div>
+        const row = (v, i, extra) => v.event ? `<li class="py-sm border-b border-light-outline-subtle"><p class="text-label-md text-light-on-warning-container flex items-center gap-xs">${icon(v.icon || 'lock_open', 14)}${esc(v.title || 'Lock released')}</p><p class="text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</p><p class="text-body-sm text-light-on-surface-muted">${esc(v.by)} · ${esc(v.when)}</p></li>` : `<li class="py-sm border-b border-light-outline-subtle"><div class="flex items-center justify-between"><span class="text-title-sm tabular-nums">v${v.v}</span>${v === h.find((x) => !x.event) ? chip('Current', 'success') : `<button type="button" data-act="stub" data-label="Compare versions" class="text-label-md text-light-primary hover:underline">Compare</button>`}</div>
           <p class="text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</p><p class="text-body-sm text-light-on-surface-muted">${avatar(v.by, 'w-4 h-4')} ${esc(v.by)} · ${esc(v.when)}${v.words ? ` · ${esc(v.words)}` : ''}</p></li>`;
         const structRows = S.versions.map((v, i) => `<li class="py-sm border-b border-light-outline-subtle"><div class="flex items-center justify-between"><span class="text-title-sm tabular-nums">v${v.v}</span>${i === 0 ? chip('Current', 'success') : `<button type="button" data-act="stub" data-label="Compare versions" class="text-label-md text-light-primary hover:underline">Compare</button>`}</div>
             <p class="text-body-sm text-light-on-surface-variant">${esc(v.what)}</p><p class="text-body-sm text-light-on-surface-muted">${esc(v.by)} · ${esc(v.when)}</p></li>`).join('');
@@ -622,10 +640,12 @@
       const lock = isEditing(sec) ? chip('Locked to you', 'warning') : lockedByOther(sec) ? chip(`Locked by ${sec.dataset.lock}`, 'paused') : chip('Not locked', 'neutral');
       const action = isEditing(sec) ? `${pbtn('save-item', 'Save…', 'save', 'primary', `data-sec="${id}"`)}${pbtn('discard', 'Discard and unlock', 'close', 'secondary', `data-sec="${id}"`)}`
         : lockedByOther(sec) ? `${S.admin ? pbtn('release', `Release lock held by ${esc(sec.dataset.lock)}`, 'lock_open', 'secondary', `data-sec="${id}"`) : ''}${pbtn('notify', 'Notify me when free', 'notifications_none', 'secondary', `data-sec="${id}"`)}`
+        : GL.blocked(sec) ? pbtn('edit-item', `Locked to ${esc(GL.name(sec))}`, 'lock', 'secondary', `data-sec="${id}" disabled title="Only members of ${esc(GL.name(sec))} can edit this item"`)
         : pbtn('edit-item', 'Edit (locks it to you)', 'edit', 'secondary', `data-sec="${id}"`);
       return `${head(shared ? 'link' : 'article', esc(sec.dataset.title), shared ? 'Shared content item' : 'Content item')}
-        <dl class="mb-md">${kv('Content ID', `<span class="font-mono text-mono-sm">${sec.dataset.cid}</span>`)}${kv('Version', 'v' + sec.dataset.ver)}${kv('Last changed by', `<span class="inline-flex items-center gap-xs">${avatar(sec.dataset.by, 'w-4 h-4')}${esc(sec.dataset.by)}</span>`)}${kv('Last changed', esc(sec.dataset.when))}${kv('Lock', lock)}
+        <dl class="mb-md">${kv('Content ID', `<span class="font-mono text-mono-sm">${sec.dataset.cid}</span>`)}${kv('Version', 'v' + sec.dataset.ver)}${kv('Last changed by', `<span class="inline-flex items-center gap-xs">${avatar(sec.dataset.by, 'w-4 h-4')}${esc(sec.dataset.by)}</span>`)}${kv('Last changed', esc(sec.dataset.when))}${kv('Lock', lock)}${GL.row(sec)}
           ${kv('Verification', chip('Unverified', 'neutral'))}${shared ? kv('Used in', `${sec.dataset.used} documents`) : ''}</dl>
+        ${GL.panel(sec)}
         <div class="rounded-md bg-light-info-container text-light-on-info-container p-sm text-body-sm mb-md">${shared ? `This content item is shared. Changes apply in all ${sec.dataset.used} documents, and you see the impact before you save. ` : ''}It is locked to you while you edit, so nobody else can change it at the same time. Each save creates a new version that records you as the author.</div>
         <div class="flex flex-col gap-sm">${action}${shared ? pbtn('open-impact', `View impact (${st.total} documents)`, 'hub') : ''}</div>`;
     }
@@ -635,15 +655,29 @@
       $('panel').innerHTML = `<div class="px-md py-sm border-b border-light-outline-subtle shrink-0"><h2 class="text-label-lg text-light-on-surface-variant uppercase tracking-wider">${label}</h2></div>
         <div class="flex-1 overflow-y-auto p-md" id="panelBody">${panelBody()}</div>`;
       renderRail();
+      if (S.panel === 'comments' && S.focusCmt) { const li = $('panelBody').querySelector(`[data-cmt="${S.focusCmt}"]`); if (li) li.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    }
+    /* Clicking highlighted text opens its comment in the Comments tab and marks the card. */
+    function showComment(id) {
+      if (!S.comments.some((c) => c.id === id)) return;
+      S.focusCmt = id; S.panel = 'comments'; renderPanel();
     }
     function refresh(opts = {}) { renderTree(); EXT.afterRefresh(); renderRail(); if (opts.panel !== false) renderPanel(); updateSave(); updateReading(); }
+    /* When an item is selected the bar offers Edit for it. The bar never scrolls, so Edit stays in reach however long the item is. */
+    function ctxIdle() {
+      const hint = `<span class="inline-flex items-center gap-xs text-light-on-surface-muted">${icon('touch_app', 14)}Click an item to see its details. Choose Edit to change it.</span>`;
+      const id = S.sel.secId || (S.sel.kind === 'section' ? S.sel.id : ''), sec = id ? secEl(id) : null;
+      if (!sec || lockedByOther(sec)) return hint;
+      if (GL.blocked(sec)) return `<span class="inline-flex items-center gap-xs text-light-on-surface-muted min-w-0">${icon('lock_person', 14)}<span class="truncate">${esc(sec.dataset.title)} is locked to ${esc(GL.name(sec))}. Only its members can edit it.</span></span>`;
+      return `<button type="button" data-act="edit-item" data-sec="${sec.dataset.sec}" title="Start editing ${esc(sec.dataset.title)}. This locks it to you." class="inline-flex items-center gap-xs px-sm py-0.5 rounded-full border border-light-primary text-light-primary font-semibold truncate max-w-[26rem] hover:bg-light-primary-container">${icon('edit', 14)}<span class="truncate">Edit ${esc(sec.dataset.title)}</span></button>`;
+    }
     /* The tools belong to the item being edited. Without a lock they are off, and the bar says why. */
     function updateRibbon() {
       const mine = editingSecs(), editing = mine.length > 0;
       const cur = (S.lastRange && elOf(S.lastRange.commonAncestorContainer).closest('.ks-sec.editing')) || mine[0];
       $('ribbonCtx').innerHTML = editing
         ? `<button type="button" data-x-focus title="Scroll to the item you are editing" class="inline-flex items-center gap-xs px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-semibold truncate hover:brightness-95">${icon('edit', 14)}Editing ${esc(cur.dataset.title)}</button><span class="text-light-on-surface-muted truncate">${mine.length > 1 ? `and ${mine.length - 1} more` : 'The tools below change only this item'}</span>`
-        : `<span class="inline-flex items-center gap-xs text-light-on-surface-muted">${icon('touch_app', 14)}Click an item to see its details. Choose Edit to change it.</span>`;
+        : ctxIdle();
       $('ribbon').classList.toggle('idle', !editing);
       $('ribbonRight').innerHTML = EXT.ribbonRight(); EXT.updateBack();
       $('ribbon').querySelectorAll('[data-cmd], [data-x-ins], #styleSel, #reading').forEach((b) => { if (b.tagName === 'BUTTON' || b.tagName === 'SELECT') b.disabled = !editing; });
@@ -680,6 +714,7 @@
       if (sel.el && sel.kind !== 'section') sel.el.classList.add('selected');
       const secChanged = S.sel.secId !== sel.secId;
       S.sel = sel;
+      if (!same && !editingSecs().length) $('ribbonCtx').innerHTML = ctxIdle();
       if (!same) { renderTree(); if (S.panel === 'props' || S.panel === 'versions' || (S.panel === 'impact' && secChanged)) renderPanel(); }
     }
     document.addEventListener('selectionchange', () => {
@@ -691,6 +726,8 @@
       updateTools(); clearTimeout(updateReading.t); updateReading.t = setTimeout(updateReading, 150);
     });
     page.addEventListener('click', (e) => {
+      const cmtMark = e.target.closest('mark.ks-cmt'), pick = window.getSelection();
+      if (cmtMark && pick && pick.isCollapsed) showComment(cmtMark.dataset.cid);
       const body = e.target.closest('.ks-sec > .ks-body');
       if (body && body.contentEditable !== 'true' && !e.target.closest('.ks-strip')) {
         const sec = body.closest('.ks-sec');
@@ -704,7 +741,7 @@
 
       if (b && b.contentEditable === 'true') return b;
       const sec = b && b.closest('.ks-sec');
-      KS.toast(!sec ? 'Select some text in a content item first.' : lockedByOther(sec) ? `${sec.dataset.lock} is editing ${sec.dataset.title}. You can read it, but not change it until they save or discard.` : `Choose Edit on ${sec.dataset.title} first. That locks it to you so nobody else changes it at the same time.`);
+      KS.toast(!sec ? 'Select some text in a content item first.' : lockedByOther(sec) ? `${sec.dataset.lock} is editing ${sec.dataset.title}. You can read it, but not change it until they save or discard.` : GL.blocked(sec) ? `${sec.dataset.title} is locked to ${GL.name(sec)}. You can read it, but only its members can change it.` : `Choose Edit on ${sec.dataset.title} first. That locks it to you so nobody else changes it at the same time.`);
       return null;
     };
     function restore() {
@@ -951,6 +988,7 @@
     function lockItem(id) {
       const sec = secEl(id); if (!sec || isEditing(sec)) return;
       if (lockedByOther(sec)) return KS.toast(`${sec.dataset.lock} holds the lock on ${sec.dataset.title}. You can edit it when they save or discard.`);
+      if (GL.blocked(sec)) return KS.toast(`${sec.dataset.title} is locked to ${GL.name(sec)}. Only its members can edit it.`);
       sec.dataset.lock = ME; sec.dataset.since = NOW();
       S.snaps[id] = bodyOf(sec).innerHTML;
       sec.classList.add('editing'); paintStrip(sec); applyView();
@@ -1145,7 +1183,7 @@
 
     /* ---------- Panel and global actions ---------- */
     function setPanel(id) { S.panel = S.panel === id && id !== 'props' ? S.panel : id; renderPanel(); }
-    $('rail').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; S.panel = b.dataset.tab; S.pendingQuote = S.panel === 'comments' ? S.pendingQuote : null; renderPanel(); });
+    $('rail').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; S.panel = b.dataset.tab; S.focusCmt = null; S.pendingQuote = S.panel === 'comments' ? S.pendingQuote : null; renderPanel(); });
     const selectDocument = () => { setSel({ kind: 'document' }); $('canvas').scrollTo({ top: 0, behavior: 'smooth' }); };
     $('docTitle').addEventListener('click', selectDocument);
     $('docTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectDocument(); } });
@@ -1173,6 +1211,7 @@
     document.addEventListener('click', (e) => {
       const a = e.target.closest('[data-act]'); if (!a || a.disabled) return;
       const act = a.dataset.act, el = changeEls()[+a.dataset.i];
+      if (GL.act(act, a)) return;
       if (act === 'goto-versions') { S.panel = 'versions'; return renderPanel(); }
       if (act === 'edit-item') return lockItem(a.dataset.sec);
       if (act === 'discard') return discardItem(a.dataset.sec);
