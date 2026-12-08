@@ -363,14 +363,31 @@
       ${section('wf', 'Workflow', wf)}${section('tpl', 'Verification templates', tpl)}</div>`;
     done();
   };
+  /* Right icon rail expand/collapse (shared across all screens) */
+  KS.rightRailOpen = () => { try { return localStorage.getItem('ks.rail.open') === '1'; } catch (e) { return false; } };
+  KS.toggleRightRail = () => { const next = !KS.rightRailOpen(); try { localStorage.setItem('ks.rail.open', next ? '1' : '0'); } catch (e) {} return next; };
+  KS.railToggleBtn = (open) => `<button type="button" data-rail-toggle title="${open ? 'Collapse menu' : 'Expand menu'}" aria-label="${open ? 'Collapse menu' : 'Expand menu'}" aria-expanded="${open}" class="mt-auto ${open ? 'w-full px-sm justify-start gap-sm' : 'w-8 justify-center'} h-8 rounded-sm flex items-center text-light-on-surface-variant hover:bg-light-surface-subtle shrink-0">${KS.icon(open ? 'chevron_right' : 'chevron_left', 20)}${open ? '<span class="text-label-md truncate">Collapse</span>' : ''}</button>`;
+
   /* The rail icons. The icon of the panel on show folds the inspector away; another icon swaps the panel. */
   KS.paintRail = () => {
     const el = document.getElementById('inspector'), open = !!el && !el.classList.contains('hidden');
+    const rail = document.getElementById('ksRightRail'), wide = KS.rightRailOpen();
+    if (rail) {
+      rail.className = `${wide ? 'w-44 px-xs items-stretch' : 'w-11 items-center'} bg-light-surface border-l border-light-outline-subtle flex flex-col py-sm gap-xs shrink-0 sticky top-0 self-start h-[calc(100vh-56px)]`;
+    }
     document.querySelectorAll('[data-ipanel]').forEach((b) => {
       const on = open && b.dataset.ipanel === KS._panel;
       b.setAttribute('aria-pressed', String(on));
-      b.className = `w-8 h-8 rounded-sm flex items-center justify-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}`;
+      b.className = `${wide ? 'w-full px-sm justify-start gap-sm' : 'w-8 justify-center'} h-8 rounded-sm flex items-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}`;
+      const lbl = b.querySelector('[data-rail-label]'); if (lbl) lbl.classList.toggle('hidden', !wide);
     });
+    const help = rail && rail.querySelector('[data-stub="Help"]');
+    if (help) {
+      help.className = `mt-auto ${wide ? 'w-full px-sm justify-start gap-sm' : 'w-8 justify-center'} h-8 rounded-sm flex items-center text-light-on-surface-variant hover:bg-light-surface-subtle`;
+      const lbl = help.querySelector('[data-rail-label]'); if (lbl) lbl.classList.toggle('hidden', !wide);
+    }
+    const tog = rail && rail.querySelector('[data-rail-toggle]');
+    if (tog) tog.outerHTML = KS.railToggleBtn(wide).replace('mt-auto ', '');
   };
   KS.setPanel = (name) => {
     const el = document.getElementById('inspector'); if (!el) return;
@@ -490,13 +507,15 @@
       ['task_alt', 'My tasks'], ['work_outline', 'Portfolio management'], ['edit_document', 'Editor'], ['edit_note', 'DTP editor'], ['publish', 'Publishing'], ['group', 'Users & teams'], ['tune', 'Settings']];
     const hrefs = { Dashboard: 'dashboard.html', 'Browse & find': 'browse.html', Verifications: 'verifications.html', 'Portfolio management': 'process-control.html', Editor: 'editor.html', 'DTP editor': 'editor-dtp.html' };
     const activeNav = ['Editor', 'DTP editor', 'Dashboard', 'Browse & find', 'Verifications'].includes(active) ? active : 'Portfolio management';
+    const navOpen = (() => { try { return localStorage.getItem('ks.nav.open') === '1'; } catch (e) { return false; } })();
+    const navItemCls = (on, wide) => `relative ${wide ? 'w-full px-sm justify-start gap-sm' : 'w-10 justify-center'} h-10 rounded-sm flex items-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'} transition-colors duration-state-change`;
     const navHtml = nav.map(([ic, t]) => {
       if (hrefs[t]) {
         const on = t === activeNav;
-        return `<a href="${hrefs[t]}" title="${t}" aria-label="${t}" ${on ? 'aria-current="page"' : ''} class="relative w-10 h-10 rounded-sm flex items-center justify-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">
-          ${on ? '<span class="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-light-primary rounded-full"></span>' : ''}${KS.icon(ic, 20)}</a>`;
+        return `<a href="${hrefs[t]}" title="${t}" aria-label="${t}" data-nav-item data-on="${on ? '1' : ''}" ${on ? 'aria-current="page"' : ''} class="${navItemCls(on, navOpen)}">
+          ${on ? '<span class="absolute left-0 top-1.5 bottom-1.5 w-0.5 bg-light-primary rounded-full"></span>' : ''}${KS.icon(ic, 20)}<span data-nav-label class="${navOpen ? '' : 'hidden'} text-label-md truncate">${t}</span></a>`;
       }
-      return `<button type="button" data-stub="${esc(t)}" title="${esc(t)}" aria-label="${esc(t)}" class="w-10 h-10 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle transition-colors duration-state-change">${KS.icon(ic, 20)}</button>`;
+      return `<button type="button" data-stub="${esc(t)}" data-nav-item title="${esc(t)}" aria-label="${esc(t)}" class="${navItemCls(false, navOpen)}">${KS.icon(ic, 20)}<span data-nav-label class="${navOpen ? '' : 'hidden'} text-label-md truncate">${esc(t)}</span></button>`;
     }).join('');
     const tab = (label, href, stub) => {
       const sel = active === label;
@@ -519,9 +538,9 @@
           </div>
         </header>
         <div class="flex-1 flex min-w-0 ${opts.bare ? 'min-h-0' : ''}">
-          <aside aria-label="Primary navigation" class="w-14 bg-light-surface border-r border-light-outline-subtle flex flex-col items-center py-md justify-between shrink-0">
-            <nav class="flex flex-col items-center gap-xs w-full px-xs">${navHtml}</nav>
-            <button type="button" data-stub="Expanded menu" aria-label="Expand menu" class="w-10 h-10 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('chevron_right', 20)}</button>
+          <aside id="ksLeftNav" aria-label="Primary navigation" class="${navOpen ? 'w-52 px-xs items-stretch' : 'w-14 items-center'} bg-light-surface border-r border-light-outline-subtle flex flex-col py-md justify-between shrink-0 sticky top-0 self-start h-[calc(100vh-56px)]">
+            <nav class="flex flex-col ${navOpen ? 'items-stretch' : 'items-center'} gap-xs w-full px-xs">${navHtml}</nav>
+            <button type="button" data-nav-toggle title="${navOpen ? 'Collapse menu' : 'Expand menu'}" aria-label="${navOpen ? 'Collapse menu' : 'Expand menu'}" aria-expanded="${navOpen}" class="${navOpen ? 'w-full px-sm justify-start gap-sm' : 'w-10 justify-center'} h-10 rounded-sm flex items-center text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon(navOpen ? 'chevron_left' : 'chevron_right', 20)}${navOpen ? '<span class="text-label-md truncate">Collapse</span>' : ''}</button>
           </aside>
           ${opts.bare ? '<main id="bareMain" class="flex-1 min-w-0 flex flex-col bg-light-surface"></main>' : `          <main class="flex-1 min-w-0 flex flex-col bg-light-surface">
             <div class="px-xl pt-sm bg-light-surface border-b border-light-outline-subtle">
@@ -535,19 +554,45 @@
             <div id="content" class="flex-1 p-lg bg-light-surface-wave"></div>
           </main>
           <aside id="inspector" aria-label="Package actions" class="w-72 bg-light-surface border-l border-light-outline-subtle flex flex-col shrink-0"></aside>
-          <aside aria-label="Inspector tools" class="w-11 bg-light-surface border-l border-light-outline-subtle flex flex-col items-center py-sm gap-xs shrink-0">
-            <button type="button" data-ipanel="actions" title="Package actions" aria-label="Package actions" aria-pressed="true" class="w-8 h-8 rounded-sm bg-light-primary-container text-light-primary flex items-center justify-center">${KS.icon('bolt')}</button>
-            <button type="button" data-ipanel="ai" title="AI assistant" aria-label="AI assistant" aria-pressed="false" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('auto_awesome')}</button>
-            <button type="button" data-ipanel="props" title="Properties" aria-label="Properties" aria-pressed="false" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('info')}</button>
-            <button type="button" data-stub="Help" title="Help &amp; support" class="mt-auto w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('help_outline')}</button>
+          <aside id="ksRightRail" aria-label="Inspector tools" class="w-11 bg-light-surface border-l border-light-outline-subtle flex flex-col items-center py-sm gap-xs shrink-0 sticky top-0 self-start h-[calc(100vh-56px)]">
+            <button type="button" data-ipanel="actions" title="Package actions" aria-label="Package actions" aria-pressed="true" class="w-8 h-8 rounded-sm bg-light-primary-container text-light-primary flex items-center justify-center">${KS.icon('bolt')}<span data-rail-label class="hidden text-label-md truncate">Package actions</span></button>
+            <button type="button" data-ipanel="ai" title="AI assistant" aria-label="AI assistant" aria-pressed="false" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('auto_awesome')}<span data-rail-label class="hidden text-label-md truncate">AI assistant</span></button>
+            <button type="button" data-ipanel="props" title="Properties" aria-label="Properties" aria-pressed="false" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('info')}<span data-rail-label class="hidden text-label-md truncate">Properties</span></button>
+            <button type="button" data-stub="Help" title="Help &amp; support" class="mt-auto w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('help_outline')}<span data-rail-label class="hidden text-label-md truncate">Help &amp; support</span></button>
+            ${KS.railToggleBtn(KS.rightRailOpen()).replace('mt-auto ', '')}
           </aside>`}
         </div>
       </div>`;
 
     KS.paintBell();
     KS.session.paint();
+    if (!opts.bare) KS.paintRail();
+    const paintLeftNav = (wide) => {
+      const aside = document.getElementById('ksLeftNav'); if (!aside) return;
+      aside.className = `${wide ? 'w-52 px-xs items-stretch' : 'w-14 items-center'} bg-light-surface border-r border-light-outline-subtle flex flex-col py-md justify-between shrink-0 sticky top-0 self-start h-[calc(100vh-56px)]`;
+      const navEl = aside.querySelector('nav');
+      if (navEl) navEl.className = `flex flex-col ${wide ? 'items-stretch' : 'items-center'} gap-xs w-full px-xs`;
+      aside.querySelectorAll('[data-nav-item]').forEach((el) => {
+        el.className = navItemCls(el.dataset.on === '1', wide);
+        const lbl = el.querySelector('[data-nav-label]'); if (lbl) lbl.classList.toggle('hidden', !wide);
+      });
+      const tog = aside.querySelector('[data-nav-toggle]');
+      if (tog) {
+        tog.title = wide ? 'Collapse menu' : 'Expand menu';
+        tog.setAttribute('aria-label', tog.title);
+        tog.setAttribute('aria-expanded', String(wide));
+        tog.className = `${wide ? 'w-full px-sm justify-start gap-sm' : 'w-10 justify-center'} h-10 rounded-sm flex items-center text-light-on-surface-variant hover:bg-light-surface-subtle`;
+        tog.innerHTML = `${KS.icon(wide ? 'chevron_left' : 'chevron_right', 20)}${wide ? '<span class="text-label-md truncate">Collapse</span>' : ''}`;
+      }
+    };
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && KS.session.menu) { KS.session.menu = false; KS.session.paint(); } });
     document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-nav-toggle]')) {
+        const next = !(() => { try { return localStorage.getItem('ks.nav.open') === '1'; } catch (err) { return false; } })();
+        try { localStorage.setItem('ks.nav.open', next ? '1' : '0'); } catch (err) {}
+        return paintLeftNav(next);
+      }
+      if (e.target.closest('#ksRightRail [data-rail-toggle]')) { KS.toggleRightRail(); return KS.paintRail(); }
       if (e.target.closest('[data-session-toggle]')) { KS.session.menu = !KS.session.menu; return KS.session.paint(); }
       if (e.target.closest('[data-session-signout]')) return KS.session.signOut();
       if (e.target.closest('[data-role]')) { KS.session.menu = false; setTimeout(() => KS.session.paint(), 0); }

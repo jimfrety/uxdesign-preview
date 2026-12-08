@@ -149,7 +149,7 @@
      Review is for the verifying itself: the whole document on the page with the problems marked, and the checks and evidence beside it. */
   const ls = { get: (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage may be blocked */ } } };
   const M = { kind: 'all', group: ls.get('ksv.grp', 'none'), collapsed: new Set(), overdue: false, q: '', pkg: '', sort: 'due', sel: new Set(), keep: new Set(), needEv: false, cur: null, idx: 0, anchor: -1, done: 0, streak: 0, shown: null, ci: -1,
-    view: ls.get('ksv.view', 'item'), declOpen: ls.get('ksv.decl', true), remember: ls.get('ksv.rem', false), remDecl: '', tab: ls.get('ksv.tab', 'verify'), vsub: 'ev', fltOpen: false, docId: 'd0', shId: V.STAKEHOLDERS[0].id, w: Object.assign({ L: 300, R: 360 }, ls.get('ksv.w', {})), f: null, fid: null };
+    view: ls.get('ksv.view', 'item'), declOpen: ls.get('ksv.decl', true), remember: ls.get('ksv.rem', false), remDecl: '', tab: ls.get('ksv.tab', 'verify'), vsub: 'ev', fltOpen: false, docId: 'd0', shId: V.STAKEHOLDERS[0].id, w: Object.assign({ L: 400, R: 450 }, ls.get('ksv.w3', {})), f: null, fid: null };
   const ROW = 60, ORDER = ['failed', 'request', 'reset', 'renewal', 'unverified', 'returned'];
   const SORTS = [['due', 'Due date'], ['title', 'Name'], ['pkg', 'Package'], ['reason', 'Reason']];
 
@@ -173,7 +173,7 @@
   const contentHtml = (it, flat) => {
     const body = V.content(it).map(blockHtml).join(''), bads = (body.match(/data-pt-c=/g) || []).length, chgs = (body.match(/data-chg/g) || []).length;
     const key = (cls, label) => `<span class="inline-flex items-center gap-xs"><span class="w-3 h-3 rounded-sm ${cls}"></span>${label}</span>`;
-    return { chgs, bads, html: `<article aria-label="Content to verify" class="${flat ? '' : 'max-w-[820px] mx-auto bg-light-surface rounded-md border border-light-outline-subtle shadow-sm'}">
+    return { chgs, bads, html: `<article aria-label="Content to verify" class="${flat ? '' : 'max-w-[760px] mx-auto bg-light-surface rounded-md border border-light-outline-subtle shadow-sm'}">
       <div class="px-xl py-sm border-b border-light-outline-subtle text-body-sm text-light-on-surface-variant">${esc(it.type)} · ${esc(it.issuer)} · ${esc(it.pkg)} · <span class="font-mono">${it.id}</span></div>
       <div class="px-xl py-lg">${bads || chgs ? `<p class="mb-md flex flex-wrap gap-lg text-label-sm text-light-on-surface-variant">${bads ? key('bg-light-error-container border-b-2 border-light-error', 'Failed check') : ''}${chgs ? key('bg-[#DCE8FF]', 'Changed since last verified') : ''}</p>` : ''}${body}</div></article>` };
   };
@@ -189,7 +189,7 @@
       body = body.replace(/(\d+\.\d+)%/g, (m, num) => { const v = Math.max(0.15, parseFloat(num) + sh.feeDelta).toFixed(2) + '%'; return `<span class="px-xs rounded-sm bg-[#F0E4FD] text-[#5B1E96] font-mono text-mono-sm" title="Resolved for ${esc(sh.name)}">${v}</span>`; });
       body += `<div class="mx-xl mb-lg rounded-sm border border-[#D8B4FE] bg-[#F8F3FF] px-md py-sm text-body-sm text-[#4C1D95]"><p class="text-label-sm uppercase tracking-wider flex items-center gap-xs mb-xs">${icon('call_split', 14)}Dynamic clause · ${esc(sh.name)}</p><p class="text-body-md text-light-on-surface">${esc(sh.clause)} Distributed via ${esc(sh.channel)} (minimum ${esc(sh.minInv)}).</p></div>`;
     }
-    return { chgs: c2.chgs, ctx: c, html: `<div class="max-w-[820px] mx-auto bg-light-surface rounded-md border border-light-outline-subtle shadow-sm overflow-hidden">
+    return { chgs: c2.chgs, ctx: c, html: `<div class="max-w-[760px] mx-auto bg-light-surface rounded-md border border-light-outline-subtle shadow-sm overflow-hidden">
       <div class="px-xl py-md border-b border-light-outline-subtle flex items-center justify-between gap-sm"><div class="flex items-center gap-sm min-w-0">${icon('description', 20, 'text-light-on-surface-variant')}<div class="min-w-0"><p class="text-title-sm truncate">${esc(c.parent)}</p><p class="text-body-sm text-light-on-surface-variant">The highlighted part is the content you are verifying. The rest is shown for context.</p></div></div>${sh ? chip('Dynamic · ' + sh.name, 'purple') : chip('Static', 'neutral')}</div>
       ${c.before.map(nb).join('')}
       <div data-anchor class="m-md rounded-md ring-2 ring-light-primary relative bg-light-surface"><span class="absolute -top-3 left-md px-sm rounded-sm bg-light-primary text-light-on-primary text-label-sm">Verifying this content</span><div class="pt-xs">${body}</div></div>
@@ -238,18 +238,18 @@
     function splitter(el, key, dir, min, max, def) {
       const target = () => (key === 'L' ? $('mQueue') : $('rvRail'));
       const limit = (w) => { const other = key === 'L' ? M.w.R : M.w.L; return Math.max(min, Math.min(max, w, host.clientWidth - other - 420)); };
-      const set = (w, save) => { M.w[key] = Math.round(limit(w)); target().style.width = M.w[key] + 'px'; el.setAttribute('aria-valuenow', M.w[key]); if (save) ls.set('ksv.w', M.w); if (key === 'L') vl.paint(); };
+      const set = (w, save) => { M.w[key] = Math.round(limit(w)); target().style.width = M.w[key] + 'px'; el.setAttribute('aria-valuenow', M.w[key]); if (save) ls.set('ksv.w3', M.w); if (key === 'L') vl.paint(); };
       el.setAttribute('aria-valuemin', min); el.setAttribute('aria-valuemax', max); el.setAttribute('aria-valuenow', M.w[key]);
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault(); el.setPointerCapture(e.pointerId); const x0 = e.clientX, w0 = M.w[key]; document.body.classList.add('select-none');
-        const mv = (ev) => set(w0 + dir * (ev.clientX - x0)), up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); document.body.classList.remove('select-none'); ls.set('ksv.w', M.w); };
+        const mv = (ev) => set(w0 + dir * (ev.clientX - x0)), up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); document.body.classList.remove('select-none'); ls.set('ksv.w3', M.w); };
         el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up);
       });
       el.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); set(M.w[key] + dir * (e.key === 'ArrowRight' ? 16 : -16), true); } });
       el.addEventListener('dblclick', () => set(def, true));
       set(M.w[key]);
     }
-    splitter($('splitL'), 'L', 1, 240, 560, 300); splitter($('splitR'), 'R', -1, 300, 640, 360);
+    splitter($('splitL'), 'L', 1, 240, 560, 400); splitter($('splitR'), 'R', -1, 300, 640, 450);
 
     const base = () => { const q = M.q.trim().toLowerCase(); return V.queue().filter((it) => (!M.pkg || it.pkg === M.pkg) && (!q || it.title.toLowerCase().includes(q) || it.id.includes(q))); };
     const sortFn = { due: (a, b) => (a.due || '9').localeCompare(b.due || '9') || a.title.localeCompare(b.title), title: (a, b) => a.title.localeCompare(b.title), pkg: (a, b) => a.pkg.localeCompare(b.pkg) || a.title.localeCompare(b.title), reason: (a, b) => ORDER.indexOf(a.reason) - ORDER.indexOf(b.reason) || a.title.localeCompare(b.title) };
@@ -338,10 +338,13 @@
       const cs = V.checksFor(it), fails = cs.filter((c) => c.result === 'fail'), passed = cs.filter((c) => c.kind === 'auto' && c.result === 'pass'), manual = cs.filter((c) => c.kind === 'manual');
       const lv = KS.fmtDate(V.lastVerified(it)), vers = V.versions(it), acts = V.history(it).slice(0, 8), notes = it.notes || [], tasks = it.tasks || [], q = V.formFields(it);
       const badge = { history: vers.length, notes: notes.length, tasks: tasks.length };
+      const wide = KS.rightRailOpen();
+      $('rvTabs').className = `${wide ? 'w-44 px-xs items-stretch' : 'w-11 items-center'} bg-light-surface border-l border-light-outline-subtle flex flex-col py-sm gap-xs shrink-0`;
       $('rvTabs').innerHTML = RTABS.map(([id, ic, l]) => {
         const on = M.tab === id;
-        return `<button type="button" data-rtab="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="relative w-8 h-8 rounded-sm flex items-center justify-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'} ${FOCUS}">${icon(ic, 20)}${badge[id] ? `<span class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>` : ''}</button>`;
-      }).join('');
+        const bdg = badge[id] ? (wide ? `<span class="ml-auto min-w-[18px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>` : `<span class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>`) : '';
+        return `<button type="button" data-rtab="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="relative ${wide ? 'w-full px-sm justify-start gap-sm' : 'w-8 justify-center'} h-8 rounded-sm flex items-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'} ${FOCUS}">${icon(ic, 20)}${wide ? `<span class="text-label-md truncate">${l}</span>` : ''}${bdg}</button>`;
+      }).join('') + KS.railToggleBtn(wide);
       const tabLabel = (RTABS.find((t) => t[0] === M.tab) || RTABS[0])[2];
       $('rvRailHead').innerHTML = `<h2 class="text-label-lg text-light-on-surface-variant uppercase tracking-wider">${tabLabel}</h2>`;
 
@@ -471,6 +474,7 @@
       else if (t('[data-needev]')) { M.needEv = !M.needEv; refresh(true); }
       else if ((el = t('[data-view]'))) { M.view = el.dataset.view; ls.set('ksv.view', M.view); M.shown = null; paintReview(); }
       else if ((el = t('[data-rtab]'))) { M.tab = el.dataset.rtab; ls.set('ksv.tab', M.tab); paintRail(V.byId.get(M.cur)); }
+      else if (t('#rvTabs [data-rail-toggle]')) { KS.toggleRightRail(); const curIt = M.cur && V.byId.get(M.cur); if (curIt) paintRail(curIt); }
       else if ((el = t('[data-vsub]'))) { M.vsub = el.dataset.vsub; paintRail(V.byId.get(M.cur)); }
       else if ((el = t('[data-grp]'))) { const k = el.dataset.grp; M.collapsed.has(k) ? M.collapsed.delete(k) : M.collapsed.add(k); refresh(); }
       else if (t('#mFltBtn')) { M.fltOpen = !M.fltOpen; $('mFltBox').classList.toggle('hidden', !M.fltOpen); $('mFltBox').classList.toggle('flex', M.fltOpen); $('mFltBtn').setAttribute('aria-expanded', String(M.fltOpen)); }

@@ -395,11 +395,15 @@
     let expanded = false;
     function counts(it) { return { owners: ownersOf(it).length, usedby: usedBy(it).rows.length }; }
     function paintRail() {
-      const n = cur ? counts(cur) : { owners: 0, usedby: 0 };
+      const n = cur ? counts(cur) : { owners: 0, usedby: 0 }, wide = KS.rightRailOpen();
+      const wrap = railEl.parentElement;
+      if (wrap) wrap.className = `${wide ? 'w-44' : 'w-11'} shrink-0 border-l border-light-outline-subtle`;
+      railEl.className = `sticky top-0 h-[calc(100vh-152px)] py-sm flex flex-col ${wide ? 'px-xs items-stretch' : 'items-center'} gap-xs`;
       railEl.innerHTML = visibleTabs().map(([id, ic, label]) => {
         const on = expanded && id === tab, badge = id === 'owners' ? n.owners : id === 'usedby' ? n.usedby : 0;
-        return `<button type="button" role="tab" id="bp-tab-${id}" data-ptab="${id}" aria-selected="${on}" aria-expanded="${on}" aria-controls="bp-body" aria-label="${label}" title="${label}" tabindex="${id === tab ? 0 : -1}" class="relative w-8 h-8 rounded-sm flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 20)}${badge ? `<span class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge}</span>` : ''}</button>`;
-      }).join('');
+        const bdg = badge ? (wide ? `<span class="ml-auto min-w-[18px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge}</span>` : `<span class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge}</span>`) : '';
+        return `<button type="button" role="tab" id="bp-tab-${id}" data-ptab="${id}" aria-selected="${on}" aria-expanded="${on}" aria-controls="bp-body" aria-label="${label}" title="${label}" tabindex="${id === tab ? 0 : -1}" class="relative ${wide ? 'w-full px-sm justify-start gap-sm' : 'w-8 justify-center'} h-8 rounded-sm flex items-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 20)}${wide ? `<span class="text-label-md truncate">${label}</span>` : ''}${bdg}</button>`;
+      }).join('') + KS.railToggleBtn(wide);
     }
     let wasExpanded = false;
     function paint(focusSel) {
@@ -433,7 +437,10 @@
           <div data-ptitle class="flex-1 min-w-0 flex items-center gap-md"></div>
           <button type="button" data-pclose aria-label="Fold away the details panel" title="Fold away" class="w-8 h-8 shrink-0 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close', 18)}</button></div>
         <div id="bp-body" role="tabpanel" tabindex="0" class="flex-1 min-h-0 overflow-y-auto p-lg"></div>`;
-      railEl.addEventListener('click', (e) => { const b = e.target.closest('[data-ptab]'); if (b) setTab(b.dataset.ptab, true); });
+      railEl.addEventListener('click', (e) => {
+        if (e.target.closest('[data-rail-toggle]')) { KS.toggleRightRail(); return paintRail(); }
+        const b = e.target.closest('[data-ptab]'); if (b) setTab(b.dataset.ptab, true);
+      });
       railEl.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && expanded) { e.stopPropagation(); return close(); }
         if (e.target.getAttribute('role') === 'tab' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {

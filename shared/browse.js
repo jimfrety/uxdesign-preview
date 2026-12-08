@@ -532,7 +532,7 @@
             <div id="bw-results" class="flex flex-col"></div>
           </section>
           <aside id="bw-panel" style="width:${lay.wP}px" class="hidden shrink-0 border-l border-light-outline-subtle bg-light-surface flex flex-col sticky top-0 self-start h-[calc(100vh-48px)]"></aside>
-          <div class="w-11 shrink-0 border-l border-light-outline-subtle"><div id="bw-rail" role="tablist" aria-orientation="vertical" aria-label="Item details" class="sticky top-0 py-sm flex flex-col items-center gap-xs"></div></div>
+          <div id="bw-rail-wrap" class="w-11 shrink-0 border-l border-light-outline-subtle"><div id="bw-rail" role="tablist" aria-orientation="vertical" aria-label="Item details" class="sticky top-0 h-[calc(100vh-152px)] py-sm flex flex-col items-center gap-xs"></div></div>
         </div>
       </div>`;
     AIS = window.KSBrowseAI.create({ me: window.KSO ? window.KSO.ME : 'Jennifer Park', today: KS.TODAY, owners: () => OWNERS, folders: () => NODES });

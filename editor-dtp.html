@@ -533,11 +533,13 @@
     const openComments = () => S.comments.filter((c) => c.open);
     function renderRail() {
       const badge = { changes: changeEls().length, comments: openComments().length };
+      const wide = KS.rightRailOpen();
+      $('rail').className = `${wide ? 'w-44 px-xs items-stretch' : 'w-11 items-center'} bg-light-surface border-l border-light-outline-subtle flex flex-col py-sm gap-xs shrink-0`;
       $('rail').innerHTML = TABS.map(([id, ic, l]) => {
         const on = S.panel === id;
-        return `<button type="button" data-tab="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="relative w-8 h-8 rounded-sm flex items-center justify-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 20)}
-          ${badge[id] ? `<span class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>` : ''}</button>`;
-      }).join('');
+        const bdg = badge[id] ? (wide ? `<span class="ml-auto min-w-[18px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>` : `<span class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>`) : '';
+        return `<button type="button" data-tab="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="relative ${wide ? 'w-full px-sm justify-start gap-sm' : 'w-8 justify-center'} h-8 rounded-sm flex items-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 20)}${wide ? `<span class="text-label-md truncate">${l}</span>` : ''}${bdg}</button>`;
+      }).join('') + KS.railToggleBtn(wide);
     }
     const kv = (k, v) => `<div class="flex justify-between gap-md text-body-sm py-xs border-b border-light-outline-subtle"><dt class="text-light-on-surface-variant">${k}</dt><dd class="text-right min-w-0 break-words">${v}</dd></div>`;
     const pbtn = (act, label, ic, kind = 'secondary', extra = '') => `<button type="button" data-act="${act}" ${extra} class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm text-label-md ${kind === 'primary' ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-hover' : 'border border-light-outline text-light-on-surface hover:bg-light-surface-subtle'}">${ic ? icon(ic, 16) : ''}${label}</button>`;
@@ -1193,7 +1195,10 @@
 
     /* ---------- Panel and global actions ---------- */
     function setPanel(id) { S.panel = S.panel === id && id !== 'props' ? S.panel : id; renderPanel(); }
-    $('rail').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (!b) return; S.panel = b.dataset.tab; S.focusCmt = null; S.pendingQuote = S.panel === 'comments' ? S.pendingQuote : null; renderPanel(); });
+    $('rail').addEventListener('click', (e) => {
+      if (e.target.closest('[data-rail-toggle]')) { KS.toggleRightRail(); return renderRail(); }
+      const b = e.target.closest('[data-tab]'); if (!b) return; S.panel = b.dataset.tab; S.focusCmt = null; S.pendingQuote = S.panel === 'comments' ? S.pendingQuote : null; renderPanel();
+    });
     const selectDocument = () => { setSel({ kind: 'document' }); $('canvas').scrollTo({ top: 0, behavior: 'smooth' }); };
     $('docTitle').addEventListener('click', selectDocument);
     $('docTitle').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectDocument(); } });
