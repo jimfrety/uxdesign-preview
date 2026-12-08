@@ -148,7 +148,7 @@
   /* Two modes. The queue is for choosing what to work on: filter it, tick items, verify the ready ones in bulk.
      Review is for the verifying itself: the whole document on the page with the problems marked, and the checks and evidence beside it. */
   const ls = { get: (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage may be blocked */ } } };
-  const M = { kind: 'all', group: ls.get('ksv.grp', 'none'), overdue: false, q: '', pkg: '', sort: 'due', sel: new Set(), keep: new Set(), needEv: false, cur: null, idx: 0, anchor: -1, done: 0, streak: 0, shown: null, ci: -1,
+  const M = { kind: 'all', group: ls.get('ksv.grp', 'none'), collapsed: new Set(), overdue: false, q: '', pkg: '', sort: 'due', sel: new Set(), keep: new Set(), needEv: false, cur: null, idx: 0, anchor: -1, done: 0, streak: 0, shown: null, ci: -1,
     view: ls.get('ksv.view', 'item'), declOpen: ls.get('ksv.decl', true), remember: ls.get('ksv.rem', false), remDecl: '', tab: ls.get('ksv.tab', 'verify'), vsub: 'ev', fltOpen: false, docId: 'd0', shId: V.STAKEHOLDERS[0].id, w: Object.assign({ L: 300, R: 360 }, ls.get('ksv.w', {})), f: null, fid: null };
   const ROW = 60, ORDER = ['failed', 'request', 'reset', 'renewal', 'unverified', 'returned'];
   const SORTS = [['due', 'Due date'], ['title', 'Name'], ['pkg', 'Package'], ['reason', 'Reason']];
@@ -178,8 +178,8 @@
       <div class="px-xl py-lg">${bads || chgs ? `<p class="mb-md flex flex-wrap gap-lg text-label-sm text-light-on-surface-variant">${bads ? key('bg-light-error-container border-b-2 border-light-error', 'Failed check') : ''}${chgs ? key('bg-[#DCE8FF]', 'Changed since last verified') : ''}</p>` : ''}${body}</div></article>` };
   };
   const declHtml = (it) => { const d = V.declaration(it);
-    return `<details data-decl ${M.declOpen ? 'open' : ''} class="group max-w-[820px] mx-auto mb-md rounded-md bg-light-warning-container border border-[#F0D9A8]"><summary class="flex items-center gap-sm px-lg py-sm cursor-pointer list-none text-title-sm text-light-on-warning-container ${FOCUS}">${icon('assignment', 20)}Declaration<span class="ml-auto transition-transform group-open:rotate-180">${icon('expand_more', 20)}</span></summary>
-      <div class="px-lg pb-md text-body-md text-light-on-surface"><p>${esc(d.lead)}</p>${d.points.length ? `<ul class="list-disc pl-xl my-xs">${d.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${d.closing ? `<p>${esc(d.closing)}</p>` : ''}<p class="text-body-sm text-light-on-surface-variant mt-sm">You make this declaration when you verify.</p></div></details>`; };
+    return `<details data-decl ${M.declOpen ? 'open' : ''} class="group w-full bg-light-warning-container border-b border-[#F0D9A8]"><summary class="flex items-center gap-xs px-md py-xs cursor-pointer list-none text-label-lg text-light-on-warning-container ${FOCUS}">${icon('assignment', 16)}Declaration<span class="ml-xs font-normal text-body-sm text-light-on-surface-variant">You make this declaration when you verify.</span><span class="ml-auto transition-transform group-open:rotate-180">${icon('expand_more', 18)}</span></summary>
+      <div class="px-md pb-sm text-body-sm text-light-on-surface leading-snug"><p>${esc(d.lead)}</p>${d.points.length ? `<ul class="list-disc pl-lg my-0.5">${d.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${d.closing ? `<p class="mt-0.5">${esc(d.closing)}</p>` : ''}</div></details>`; };
   const docHtml = (it, docId, shId) => {
     const c = V.context(it, docId, shId), c2 = contentHtml(it, true);
     const nb = (x) => `<section class="px-xl py-md border-b border-light-outline-subtle bg-light-surface-subtle text-light-on-surface-variant"><div class="flex items-center gap-sm"><h2 class="text-title-md">${esc(x.h)}</h2><span class="text-label-sm">${x.status === 'Verified' ? `Verified ${KS.fmtDate(x.when, true)}` : x.status}</span></div><p class="text-body-md mt-xs">${esc(x.x)}</p></section>`;
@@ -201,7 +201,6 @@
     host.innerHTML = `
       <section id="mQueue" aria-label="My verifications" style="width:${M.w.L}px" class="shrink-0 min-h-0 flex flex-col bg-light-surface border-r border-light-outline-subtle">
         <div class="p-md flex flex-col gap-sm border-b border-light-outline-subtle">
-          <div class="flex flex-col gap-1"><div id="mProg" class="flex items-center justify-between gap-xs text-body-sm text-light-on-surface-variant tabular-nums"></div><div class="h-1.5 rounded-full bg-light-surface-subtle overflow-hidden" aria-hidden="true"><div id="mProgBar" class="h-full rounded-full bg-light-success transition-all duration-300" style="width:0%"></div></div></div>
           <div class="flex items-center gap-xs">
             <div class="relative flex-1 min-w-0"><span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
               <input id="mQ" type="search" value="${esc(M.q)}" placeholder="Search name or ID..." aria-label="Search my verifications" class="${IN} pl-9 w-full"></div>
@@ -223,6 +222,7 @@
         <div id="rvBar" class="flex flex-wrap items-center gap-md px-lg py-sm border-b border-light-outline-subtle bg-light-surface shrink-0 min-h-[56px]"></div>
         <div class="flex-1 min-h-0 flex">
           <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-light-surface-wave">
+            <div id="rvDecl" class="shrink-0"></div>
             <div id="rvTools" class="px-lg pt-sm shrink-0"></div>
             <div id="rvContent" class="flex-1 min-h-0 overflow-y-auto p-lg" tabindex="-1"></div></div>
           <div id="splitR" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the checks panel. Drag, or use the left and right arrow keys. Double-click to reset." title="Drag to resize" class="w-1.5 shrink-0 cursor-col-resize hover:bg-light-primary/40 focus-visible:bg-light-primary/60 outline-none"></div>
@@ -260,7 +260,7 @@
       rows.forEach((it) => { const k = keyOf(it); if (!map.has(k)) map.set(k, []); map.get(k).push(it); });
       const out = [];
       [...map.keys()].sort((a, b) => (a.startsWith('Other items') ? 1 : b.startsWith('Other items') ? -1 : a.localeCompare(b))).forEach((k) => {
-        const list = map.get(k); out.push({ _grp: true, label: k, count: list.length }); list.forEach((it) => out.push(it));
+        const list = map.get(k), closed = M.collapsed.has(k); out.push({ _grp: true, key: k, label: k, count: list.length, closed }); if (!closed) list.forEach((it) => out.push(it));
       });
       return out;
     }
@@ -284,8 +284,10 @@
       $('mFlags').innerHTML = flag('Overdue', od, M.overdue, 'data-overdue', od ? 'text-light-error font-semibold' : 'text-light-on-surface-muted') + flag('Needs evidence', ne, M.needEv, 'data-needev', ne ? 'text-light-on-warning-container font-semibold' : 'text-light-on-surface-muted');
       const goal = M.done < 10 ? 10 : M.done < 25 ? 25 : M.done < 50 ? 50 : 100;
       const pct = Math.min(100, Math.round((M.done / goal) * 100));
+      const badge = M.done >= 100 ? ['auto_awesome', 'Century', 'bg-light-warning-container text-light-on-warning-container'] : M.done >= 50 ? ['star', 'Compliance pro', 'bg-[#F0E4FD] text-[#5B1E96]'] : M.done >= 25 ? ['military_tech', 'Power verifier', 'bg-light-primary-container text-light-primary'] : M.done >= 10 ? ['emoji_events', 'Daily goal', 'bg-light-success-container text-light-on-success-container'] : M.done >= 5 ? ['workspace_premium', 'On a roll', 'bg-light-surface border border-light-outline-subtle text-light-on-surface-variant'] : null;
+      const badgeHtml = badge ? `<span class="inline-flex items-center gap-0.5 px-sm py-0.5 rounded-full text-label-sm font-semibold ${badge[2]}">${icon(badge[0], 14)}${badge[1]}</span>` : '';
       const streak = M.streak >= 2 ? `<span class="inline-flex items-center gap-0.5 px-xs py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container text-label-sm font-semibold" title="Verified in a row">${icon('local_fire_department', 14)}${M.streak}</span>` : '';
-      $('mProg').innerHTML = `<span><b>${n(V.queue().length)}</b> to do</span><span class="inline-flex items-center gap-xs">${streak}<span class="${M.done ? 'text-light-success font-semibold' : 'text-light-on-surface-muted'}">${M.done}/${goal} today</span></span>`;
+      $('mProg').innerHTML = `<span><b>${n(V.queue().length)}</b> to do</span><span class="inline-flex items-center gap-xs">${badgeHtml}${streak}<span class="${M.done ? 'text-light-success font-semibold' : 'text-light-on-surface-muted'}">${M.done}/${goal} today</span></span>`;
       if ($('mProgBar')) $('mProgBar').style.width = pct + '%';
       const fc = (M.kind !== 'all' ? 1 : 0) + (M.pkg ? 1 : 0) + (M.group !== 'none' ? 1 : 0) + (M.sort !== 'due' ? 1 : 0);
       if ($('mFltBadge')) { $('mFltBadge').textContent = fc; $('mFltBadge').classList.toggle('hidden', !fc); }
@@ -295,7 +297,7 @@
       el.innerHTML = M.needEv && miss ? `<div class="flex flex-col gap-sm px-md py-sm rounded-sm bg-light-warning-container text-light-on-warning-container"><span class="text-body-md"><b>${n(miss)}</b> ${miss === 1 ? 'item needs' : 'items need'} evidence before ${miss === 1 ? 'it' : 'they'} can be verified.</span></div>` : '';
     }
     function mRow(it, i) {
-      if (it._grp) return `<div role="presentation" style="height:${ROW}px" class="flex items-end pb-xs px-md border-b border-light-outline-subtle bg-light-surface-subtle"><span class="text-label-md text-light-on-surface-variant truncate flex-1">${esc(it.label)}</span><span class="text-label-sm text-light-on-surface-muted tabular-nums ml-sm">${n(it.count)}</span></div>`;
+      if (it._grp) return `<button type="button" data-grp="${esc(it.key)}" aria-expanded="${!it.closed}" style="height:${ROW}px" class="w-full text-left flex items-center gap-xs px-md border-b border-light-outline-subtle bg-light-surface-subtle hover:bg-light-surface-wave cursor-pointer ${FOCUS}">${icon(it.closed ? 'chevron_right' : 'expand_more', 18, 'text-light-on-surface-variant shrink-0')}<span class="text-label-md text-light-on-surface truncate flex-1">${esc(it.label)}</span><span class="text-label-sm text-light-on-surface-muted tabular-nums ml-sm">${n(it.count)}</span></button>`;
       const cur = M.cur === it.id, bad = it.failed.length, ne = V.needsEvidence(it);
       const od = it.due && V.days(it.due) < 0;
       const pill = bad ? chip(`${bad} failed`, 'error') : od ? chip(`${-V.days(it.due)}d overdue`, 'error') : ne ? chip('Needs evidence', 'warning') : it.reason === 'reset' ? chip('Changed', 'info') : `<span class="text-label-sm text-light-on-surface-muted shrink-0">${it.due ? KS.fmtDate(it.due, true) : ''}</span>`;
@@ -381,7 +383,7 @@
     function paintReview() {
       const it = M.cur && V.byId.get(M.cur);
       if (!it) {
-        M.shown = null; M.fid = null; $('rvBar').innerHTML = ''; $('rvTools').innerHTML = ''; $('rvRailTop').innerHTML = ''; $('rvRailHead').innerHTML = ''; $('rvRailBody').innerHTML = ''; $('rvTabs').innerHTML = '';
+        M.shown = null; M.fid = null; $('rvBar').innerHTML = ''; $('rvDecl').innerHTML = ''; $('rvTools').innerHTML = ''; $('rvRailTop').innerHTML = ''; $('rvRailHead').innerHTML = ''; $('rvRailBody').innerHTML = ''; $('rvTabs').innerHTML = '';
         $('rvContent').innerHTML = `<div class="h-full flex flex-col items-center justify-center text-center gap-sm text-light-on-surface-variant">${icon(V.queue().length ? 'filter_list_off' : 'task_alt', 48, V.queue().length ? '' : 'text-light-success')}<p class="text-title-md text-light-on-surface">${V.queue().length ? 'Nothing matches these filters' : 'You are all caught up'}</p>${V.queue().length ? `<button type="button" data-clear-filters class="${BTN}">Clear filters</button>` : '<p class="text-body-md">Nothing is waiting for you to verify.</p>'}</div>`;
         return;
       }
@@ -389,7 +391,7 @@
       const key = `${it.id}|${M.view}|${M.docId}|${M.shId}`;
       if (M.shown !== key) {
         const c = M.view === 'doc' ? docHtml(it, M.docId, M.shId) : contentHtml(it); M.chgs = c.chgs; M.ci = -1; M.shown = key;
-        $('rvContent').innerHTML = declHtml(it) + c.html; $('rvContent').scrollTop = 0;
+        $('rvDecl').innerHTML = declHtml(it); $('rvContent').innerHTML = c.html; $('rvContent').scrollTop = 0;
         const a = $('rvContent').querySelector('[data-anchor]'); if (a) $('rvContent').scrollTop = Math.max(0, a.getBoundingClientRect().top - $('rvContent').getBoundingClientRect().top - 90);
       }
       paintBar(it); paintRail(it); paintFoot(it);
@@ -404,7 +406,17 @@
       M.done += r.done.length; M.streak += r.done.length; r.done.forEach((id) => M.sel.delete(id));
       M.fid = null; refresh();
       const ms = [5, 10, 25, 50, 100].find((m) => prevDone < m && M.done >= m);
-      const cheer = ms === 10 ? ' · Daily goal reached!' : ms ? ` · ${ms} verified today!` : M.streak >= 3 ? ` · ${M.streak} in a row` : '';
+      const cheer = ms === 10 ? ' · Daily goal reached!' : ms ? ` · Milestone: ${ms} verified today!` : M.streak >= 3 ? ` · ${M.streak} in a row` : '';
+      if (ms && $('mProg')) {
+        const r0 = $('mProg').getBoundingClientRect(), cols = ['#16A34A', '#2563EB', '#F59E0B', '#9333EA', '#EC4899'];
+        for (let k = 0; k < 22; k++) {
+          const d = document.createElement('span'), a = (Math.PI * 2 * k) / 22, dist = 40 + Math.random() * 55;
+          d.style.cssText = `position:fixed;left:${r0.left + r0.width / 2}px;top:${r0.top + 12}px;width:6px;height:6px;border-radius:2px;background:${cols[k % cols.length]};pointer-events:none;z-index:99;transition:transform .9s cubic-bezier(.15,.85,.35,1),opacity .9s ease-out`;
+          document.body.appendChild(d);
+          requestAnimationFrame(() => { d.style.transform = `translate(${Math.cos(a) * dist}px, ${Math.sin(a) * dist + 24}px) rotate(${k * 45}deg)`; d.style.opacity = '0'; });
+          setTimeout(() => d.remove(), 950);
+        }
+      }
       KS.toast(`Verified ${plural(r.done.length, 'item', 'items')}${cheer}${r.skipped.length ? `. Skipped ${r.skipped.length} that ${r.skipped.length === 1 ? 'is' : 'are'} not ready` : ''}`, { action: { label: 'Undo', onClick: () => { r.undo(); M.done = Math.max(0, M.done - r.done.length); M.streak = Math.max(0, M.streak - r.done.length); M.cur = r.done[0] || M.cur; M.shown = null; M.fid = null; refresh(); } } });
       focusList(); return r;
     }
@@ -460,6 +472,7 @@
       else if ((el = t('[data-view]'))) { M.view = el.dataset.view; ls.set('ksv.view', M.view); M.shown = null; paintReview(); }
       else if ((el = t('[data-rtab]'))) { M.tab = el.dataset.rtab; ls.set('ksv.tab', M.tab); paintRail(V.byId.get(M.cur)); }
       else if ((el = t('[data-vsub]'))) { M.vsub = el.dataset.vsub; paintRail(V.byId.get(M.cur)); }
+      else if ((el = t('[data-grp]'))) { const k = el.dataset.grp; M.collapsed.has(k) ? M.collapsed.delete(k) : M.collapsed.add(k); refresh(); }
       else if (t('#mFltBtn')) { M.fltOpen = !M.fltOpen; $('mFltBox').classList.toggle('hidden', !M.fltOpen); $('mFltBox').classList.toggle('flex', M.fltOpen); $('mFltBtn').setAttribute('aria-expanded', String(M.fltOpen)); }
       else if ((el = t('[data-pt-go]'))) jump($('rvContent').querySelector(`[data-pt-c="${el.dataset.ptGo}"]`));
       else if ((el = t('button[data-chg]'))) { const ms = [...$('rvContent').querySelectorAll('ins[data-chg]')]; if (ms.length) { M.ci = (M.ci + +el.dataset.chg + ms.length) % ms.length; jump(ms[M.ci]); } }
@@ -496,7 +509,7 @@
     host.addEventListener('toggle', (e) => { const d = e.target; if (!d.dataset) return; if ('decl' in d.dataset) { M.declOpen = d.open; ls.set('ksv.decl', d.open); } }, true);
     let qT; $('mQ').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { M.q = e.target.value; refresh(true); }, 120); });
     $('mKind').addEventListener('change', (e) => { M.kind = e.target.value; refresh(true); focusList(); });
-    $('mGroup').addEventListener('change', (e) => { M.group = e.target.value; ls.set('ksv.grp', M.group); refresh(true); focusList(); });
+    $('mGroup').addEventListener('change', (e) => { M.group = e.target.value; M.collapsed.clear(); ls.set('ksv.grp', M.group); refresh(true); focusList(); });
     $('mPkg').addEventListener('change', (e) => { M.pkg = e.target.value; refresh(true); });
     $('mSort').addEventListener('change', (e) => { M.sort = e.target.value; refresh(true); });
     const onKey = (e) => {
@@ -783,11 +796,9 @@
         <div role="tablist" aria-label="Portfolio sections" class="flex items-end gap-xl mt-xs">${PM_TABS.map(([k, l, href]) => `<a role="tab" href="${href}" aria-selected="${S.tab === k}" class="pb-xs border-b-2 text-label-lg ${S.tab === k ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">${l}</a>`).join('')}</div>`;
       return;
     }
-    $('vHead').innerHTML = `<div class="flex items-baseline gap-md min-w-0"><h1 class="font-headline text-title-lg whitespace-nowrap">${isAdmin() ? 'Verifications' : 'My verifications'}</h1>
-        <p class="text-body-sm text-light-on-surface-variant truncate">${isAdmin() ? 'Check items, set the rules, and apply them.' : 'Check items and sign them off.'}</p>
-        <div class="ml-auto self-center flex items-center gap-sm shrink-0"><span class="text-label-sm text-light-on-surface-muted" title="Prototype only: administrators also see Templates, everyone else sees only My verifications">View as</span>
-          <div class="inline-flex rounded-sm border border-light-outline-subtle overflow-hidden" role="group" aria-label="View as">${[['verifier', 'Verifier'], ['admin', 'Administrator']].map(([v, l]) => `<button type="button" data-role="${v}" aria-pressed="${S.role === v}" class="px-sm py-0.5 text-label-sm ${S.role === v ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>`).join('')}</div></div></div>
-      ${isAdmin() ? `<div class="flex items-end gap-xl mt-xs"><div role="tablist" aria-label="Verification screens" class="flex items-end gap-xl">${TABS.map(([k, l]) => `<a role="tab" href="#${k}" aria-selected="${S.tab === k}" class="pb-xs border-b-2 text-label-lg ${S.tab === k ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">${l}${k === 'mine' ? ` <span class="ml-xs px-xs rounded-full bg-light-surface-subtle text-label-sm tabular-nums text-light-on-surface-variant">${n(left)}</span>` : ''}</a>`).join('')}</div>${S.tab === 'mine' ? '<div id="mFlags" class="ml-auto flex items-center gap-xs pb-xs" role="group" aria-label="Quick filters"></div>' : ''}</div>` : `<div class="flex items-center justify-end pb-sm pt-xs">${S.tab === 'mine' ? '<div id="mFlags" class="flex items-center gap-xs" role="group" aria-label="Quick filters"></div>' : ''}</div>`}`;
+    $('vHead').innerHTML = `<div class="flex items-center gap-xl min-h-[44px]"><h1 class="font-headline text-title-md whitespace-nowrap">${isAdmin() ? 'Verifications' : 'My verifications'}</h1>
+      ${isAdmin() ? `<div role="tablist" aria-label="Verification screens" class="flex items-center gap-lg self-stretch">${TABS.map(([k, l]) => `<a role="tab" href="#${k}" aria-selected="${S.tab === k}" class="inline-flex items-center border-b-2 text-label-lg ${S.tab === k ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">${l}${k === 'mine' ? ` <span class="ml-xs px-xs rounded-full bg-light-surface-subtle text-label-sm tabular-nums text-light-on-surface-variant">${n(left)}</span>` : ''}</a>`).join('')}</div>` : ''}
+      ${S.tab === 'mine' ? '<div class="flex-1 flex justify-center px-md"><div class="flex items-center gap-sm px-md py-1 rounded-full bg-light-surface-subtle border border-light-outline-subtle"><div id="mProg" class="flex items-center gap-sm text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap"></div><div class="w-28 h-2 rounded-full bg-light-surface border border-light-outline-subtle overflow-hidden" aria-hidden="true"><div id="mProgBar" class="h-full rounded-full bg-light-success transition-all duration-300" style="width:0%"></div></div></div></div><div id="mFlags" class="flex items-center gap-xs shrink-0" role="group" aria-label="Quick filters"></div>' : ''}</div>`;
   }
   function route() {
     if (S.cleanup) { S.cleanup(); S.cleanup = null; }
@@ -801,7 +812,7 @@
   }
   function mount() {
     KS.mountShell('Verifications', { bare: true });
-    $('bareMain').innerHTML = '<div id="vHead" class="px-xl pt-sm bg-light-surface border-b border-light-outline-subtle shrink-0"></div><div id="vBody" class="flex-1 min-h-0 flex bg-light-surface-wave"></div>';
+    $('bareMain').innerHTML = '<div id="vHead" class="px-xl bg-light-surface border-b border-light-outline-subtle shrink-0"></div><div id="vBody" class="flex-1 min-h-0 flex bg-light-surface-wave"></div>';
     document.addEventListener('click', (e) => {
       const r = e.target.closest('[data-role]'); if (!r) return;
       S.role = r.dataset.role; try { localStorage.setItem('ks.verif.role', S.role); } catch (x) { /* storage not available */ }

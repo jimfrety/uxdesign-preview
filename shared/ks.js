@@ -404,7 +404,9 @@
   const served = /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname);
   const sampleChosen = () => { try { return localStorage.getItem('ks.sample') === '1'; } catch (e) { return false; } };
   KS.session = { served, me: null, check: null, menu: false, sample: sampleChosen() };
-  const personaHtml = () => `<div class="flex items-center gap-sm">${KS.avatar('Jennifer Park', 'w-7 h-7')}<span class="text-body-sm">Jennifer Park</span></div>`;
+  const curRole = () => { try { return localStorage.getItem('ks.verif.role') || 'admin'; } catch (e) { return 'admin'; } };
+  const roleMenuHtml = () => { const r = curRole(); return `<div class="flex flex-col gap-xs"><span class="text-label-sm text-light-on-surface-muted px-sm">View as</span><div class="grid grid-cols-2 gap-xs px-sm" role="group" aria-label="View as">${[['verifier', 'Verifier'], ['admin', 'Administrator']].map(([v, l]) => `<button type="button" data-role="${v}" aria-pressed="${r === v}" class="px-sm py-xs rounded-sm border text-label-sm ${r === v ? 'bg-light-primary-container border-light-primary text-light-primary' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>`).join('')}</div></div>`; };
+  const personaHtml = (menu) => `<div class="relative"><button type="button" data-session-toggle aria-haspopup="true" aria-expanded="${!!menu}" class="flex items-center gap-sm rounded-sm px-sm py-xs hover:bg-light-surface-subtle">${KS.avatar('Jennifer Park', 'w-7 h-7')}<span class="text-body-sm">Jennifer Park</span>${KS.icon(menu ? 'expand_less' : 'expand_more', 16, 'text-light-on-surface-variant')}</button>${menu ? `<div role="menu" aria-label="User menu" class="absolute right-0 top-full mt-xs z-40 w-64 bg-light-surface border border-light-outline rounded-md shadow-lg p-md flex flex-col gap-sm">${roleMenuHtml()}</div>` : ''}</div>`;
   KS.session.paint = () => {
     const el = document.getElementById('sessionArea');
     if (!el) return;
@@ -412,7 +414,7 @@
     if (!me) {
       const next = served ? '?next=' + encodeURIComponent(location.pathname.replace(/^\//, '') + location.search) : '';
       /* Only the local server offers a sign-in. People using the shared web copy, or files, see sample data with no sign-in option. */
-      el.innerHTML = served && !KS.session.sample ? '' : `<div class="flex items-center gap-md"><span class="inline-flex items-center gap-xs text-label-sm text-light-on-surface-muted" title="${served ? 'This page shows sample data. Sign in to Keystone to use your own system.' : 'This page shows sample data.'}">${KS.icon('dataset', 14)}Sample data</span>${served ? `<a href="login.html${next}" class="text-label-md text-light-primary hover:underline">Sign in to Keystone</a>` : ''}${personaHtml()}</div>`;
+      el.innerHTML = served && !KS.session.sample ? '' : `<div class="flex items-center gap-md"><span class="inline-flex items-center gap-xs text-label-sm text-light-on-surface-muted" title="${served ? 'This page shows sample data. Sign in to Keystone to use your own system.' : 'This page shows sample data.'}">${KS.icon('dataset', 14)}Sample data</span>${served ? `<a href="login.html${next}" class="text-label-md text-light-primary hover:underline">Sign in to Keystone</a>` : ''}${personaHtml(menu)}</div>`;
       return;
     }
     const user = (check && check.user) || {};
@@ -427,7 +429,7 @@
         ${KS.icon(menu ? 'expand_less' : 'expand_more', 16, 'text-light-on-surface-variant')}</button>
       ${menu ? `<div role="menu" aria-label="Keystone account" class="absolute right-0 top-full mt-xs z-40 w-72 bg-light-surface border border-light-outline rounded-md shadow-lg p-md flex flex-col gap-md">
         <dl class="flex flex-col gap-xs">${row('System', me.system)}${row('Address', me.env_url.replace(/^https?:\/\//, ''))}${row('Signed in as', me.username)}${customer ? row('Customer', customer) : ''}${row('Method', me.auth_method)}${row('Session until', exp)}</dl>
-        <div class="flex flex-col gap-xs border-t border-light-outline-subtle pt-sm">
+        ${roleMenuHtml()}<div class="flex flex-col gap-xs border-t border-light-outline-subtle pt-sm">
           <a role="menuitem" href="${esc(me.env_url)}/ecc/" target="_blank" rel="noopener" class="px-sm py-sm rounded-sm flex items-center gap-md text-body-md hover:bg-light-surface-subtle">${KS.icon('open_in_new', 18, 'text-light-on-surface-variant')}Open Keystone</a>
           <button role="menuitem" type="button" data-session-signout class="w-full text-left px-sm py-sm rounded-sm flex items-center gap-md text-body-md hover:bg-light-surface-subtle">${KS.icon('logout', 18, 'text-light-on-surface-variant')}Switch system or sign out</button>
         </div></div>` : ''}`;
@@ -548,6 +550,7 @@
     document.addEventListener('click', (e) => {
       if (e.target.closest('[data-session-toggle]')) { KS.session.menu = !KS.session.menu; return KS.session.paint(); }
       if (e.target.closest('[data-session-signout]')) return KS.session.signOut();
+      if (e.target.closest('[data-role]')) { KS.session.menu = false; setTimeout(() => KS.session.paint(), 0); }
       if (KS.session.menu && !e.target.closest('#sessionArea')) { KS.session.menu = false; KS.session.paint(); }
       const stub = e.target.closest('[data-stub]');
       const href = e.target.closest('[data-href]');
