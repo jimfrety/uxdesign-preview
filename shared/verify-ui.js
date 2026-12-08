@@ -149,7 +149,7 @@
      Review is for the verifying itself: the whole document on the page with the problems marked, and the checks and evidence beside it. */
   const ls = { get: (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage may be blocked */ } } };
   const M = { kind: 'all', group: ls.get('ksv.grp', 'none'), collapsed: new Set(), overdue: false, q: '', pkg: '', sort: 'due', sel: new Set(), keep: new Set(), needEv: false, cur: null, idx: 0, anchor: -1, done: 0, streak: 0, shown: null, ci: -1,
-    view: ls.get('ksv.view', 'item'), declOpen: ls.get('ksv.decl', true), remember: ls.get('ksv.rem', false), remDecl: '', tab: ls.get('ksv.tab', 'verify'), vsub: 'ev', fltOpen: false, docId: 'd0', shId: V.STAKEHOLDERS[0].id, w: Object.assign({ L: 400, R: 450 }, ls.get('ksv.w3', {})), f: null, fid: null };
+    view: ls.get('ksv.view', 'item'), declOpen: ls.get('ksv.decl', true), remember: ls.get('ksv.rem', false), remDecl: '', tab: ls.get('ksv.tab', 'verify'), vsub: 'ev', fltOpen: false, docId: 'd0', shId: V.STAKEHOLDERS[0].id, w: Object.assign({}, ls.get('ksv.w4', {})), f: null, fid: null };
   const ROW = 60, ORDER = ['failed', 'request', 'reset', 'renewal', 'unverified', 'returned'];
   const SORTS = [['due', 'Due date'], ['title', 'Name'], ['pkg', 'Package'], ['reason', 'Reason']];
 
@@ -235,21 +235,22 @@
     const vl = VList($('mList'), { rowH: ROW, label: 'Items waiting for you', row: mRow });
 
     /* ----- Panels you can resize. Sizes are remembered. ----- */
-    function splitter(el, key, dir, min, max, def) {
+    function splitter(el, key, dir, min, max, pct) {
       const target = () => (key === 'L' ? $('mQueue') : $('rvRail'));
-      const limit = (w) => { const other = key === 'L' ? M.w.R : M.w.L; return Math.max(min, Math.min(max, w, host.clientWidth - other - 420)); };
-      const set = (w, save) => { M.w[key] = Math.round(limit(w)); target().style.width = M.w[key] + 'px'; el.setAttribute('aria-valuenow', M.w[key]); if (save) ls.set('ksv.w3', M.w); if (key === 'L') vl.paint(); };
-      el.setAttribute('aria-valuemin', min); el.setAttribute('aria-valuemax', max); el.setAttribute('aria-valuenow', M.w[key]);
+      const defW = () => Math.round(host.clientWidth * pct);
+      const limit = (w) => { const other = (key === 'L' ? M.w.R : M.w.L) || Math.round(host.clientWidth * (key === 'L' ? 0.28 : 0.20)); return Math.max(min, Math.min(max, w, host.clientWidth - other - 420)); };
+      const set = (w, save) => { M.w[key] = Math.round(limit(w)); target().style.width = M.w[key] + 'px'; el.setAttribute('aria-valuenow', M.w[key]); if (save) ls.set('ksv.w4', M.w); if (key === 'L') vl.paint(); };
+      el.setAttribute('aria-valuemin', min); el.setAttribute('aria-valuemax', max); el.setAttribute('aria-valuenow', M.w[key] || defW());
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault(); el.setPointerCapture(e.pointerId); const x0 = e.clientX, w0 = M.w[key]; document.body.classList.add('select-none');
-        const mv = (ev) => set(w0 + dir * (ev.clientX - x0)), up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); document.body.classList.remove('select-none'); ls.set('ksv.w3', M.w); };
+        const mv = (ev) => set(w0 + dir * (ev.clientX - x0)), up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); document.body.classList.remove('select-none'); ls.set('ksv.w4', M.w); };
         el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up);
       });
       el.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); set(M.w[key] + dir * (e.key === 'ArrowRight' ? 16 : -16), true); } });
-      el.addEventListener('dblclick', () => set(def, true));
-      set(M.w[key]);
+      el.addEventListener('dblclick', () => set(defW(), true));
+      set(M.w[key] || defW());
     }
-    splitter($('splitL'), 'L', 1, 240, 560, 400); splitter($('splitR'), 'R', -1, 300, 640, 450);
+    splitter($('splitL'), 'L', 1, 240, 560, 0.20); splitter($('splitR'), 'R', -1, 300, 640, 0.28);
 
     const base = () => { const q = M.q.trim().toLowerCase(); return V.queue().filter((it) => (!M.pkg || it.pkg === M.pkg) && (!q || it.title.toLowerCase().includes(q) || it.id.includes(q))); };
     const sortFn = { due: (a, b) => (a.due || '9').localeCompare(b.due || '9') || a.title.localeCompare(b.title), title: (a, b) => a.title.localeCompare(b.title), pkg: (a, b) => a.pkg.localeCompare(b.pkg) || a.title.localeCompare(b.title), reason: (a, b) => ORDER.indexOf(a.reason) - ORDER.indexOf(b.reason) || a.title.localeCompare(b.title) };

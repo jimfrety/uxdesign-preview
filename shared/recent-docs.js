@@ -56,7 +56,7 @@
         <button type="button" data-rd-open="${r.id}" class="text-label-sm text-light-primary hover:underline shrink-0" aria-label="Open ${esc(r.title)}">Open</button></li>`;
     }).join('') || '<li class="py-md text-body-md text-light-on-surface-variant">Nothing here yet.</li>'}</ul>`;
     el.innerHTML = KS.widgetCard({
-      key: 'recent', title: 'Recent documents', icon: 'history', headExtra: pills, summary: glance,
+      key: 'recent', title: 'Recent documents', icon: 'history', headExtra: pills, summary: glance, href: 'browse.html', hrefLabel: 'Browse & find',
       body: `<div class="px-lg pb-sm"><div role="tablist" aria-label="Recent documents" class="inline-flex rounded-sm border border-light-outline overflow-hidden">${TABS.map(tab).join('')}</div></div>
         <ul class="border-t border-light-outline-subtle divide-y divide-light-outline-subtle">${rows || '<li class="px-lg py-lg text-body-md text-light-on-surface-variant">Nothing here yet.</li>'}</ul>`,
       footer: list.length > LIMIT ? `<footer class="mt-auto px-lg py-sm border-t border-light-outline-subtle flex justify-end"><button type="button" data-rd="more" class="text-label-md text-light-primary hover:underline">${st.showAll ? 'Show fewer' : `Show all ${list.length}`}</button></footer>` : '',

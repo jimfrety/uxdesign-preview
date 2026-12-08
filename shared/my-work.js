@@ -93,7 +93,7 @@
       : `<div class="grid grid-cols-2 ${CFG.slim ? '' : 'sm:grid-cols-4'} gap-sm">${['overdue', 'today', 'week', 'later'].map((k) => KS.kpi({ label: BUCKETS[k], value: all.filter((t) => bucket(t) === k).length, tone: { overdue: 'error', today: 'warning', week: 'info', later: 'neutral' }[k], attrs: `data-w-due="${k}"` })).join('')}</div>`;
     const summary = all.length ? `<div id="att-panel" role="tabpanel">${panel}</div>
       ${KS.urgentRow({ title: esc(urgent.title), tag: dueTag(urgent), action: KS.urgentBtn(`data-w-open="${urgent.id}"`, esc(CFG.openLabel)) })}` : '';
-    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Needs your attention', icon: 'notification_important', iconCls: 'text-light-error', badge: all.length, chips, headExtra: sumTabs, summary, body, footer, slim: CFG.slim });
+    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Needs your attention', icon: 'notification_important', iconCls: 'text-light-error', badge: all.length, chips, headExtra: sumTabs, summary, body, footer, slim: CFG.slim, href: 'editor.html', hrefLabel: 'Open editor' });
 
     if (!all.length) { el.innerHTML = card(`<div class="px-lg pb-lg flex items-center gap-sm text-body-md text-light-on-surface-variant">${icon('check_circle', 20, 'text-light-success')}You are all caught up. Nothing is waiting for you.</div>`); return; }
 

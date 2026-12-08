@@ -105,7 +105,7 @@
       ${KS.barRows(withAlerts.map((x) => ({ label: x.p.name, n: x.c.length, color: x.c.some((a) => a.sev === 'high') ? KS.COLORS.error : KS.COLORS.warning, attrs: `data-pa-sum="pkg:${x.p.id}"` })))}</div>`}
       ${KS.urgentRow({ title: `${esc(top.title)} in ${esc(top.pkg.name)}`, action: KS.urgentBtn(`data-pa-open="${top.pkg.id}"`, 'Open package', 'a', `process-control.html?package=${encodeURIComponent(top.pkg.id)}&alerts=1`) })}` : '';
     const meta = withAlerts.length === 1 ? withAlerts[0].p.name : withAlerts.length ? `${withAlerts.length} packages` : '';
-    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Package alerts', icon: 'inventory_2', iconCls: 'text-light-warning', badge: all.length, meta, summary, body, footer });
+    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Package alerts', icon: 'inventory_2', iconCls: 'text-light-warning', badge: all.length, meta, summary, body, footer, href: 'process-control.html', hrefLabel: 'Portfolio management' });
     if (!all.length) { el.innerHTML = card(`<div class="px-lg pb-lg flex items-center gap-sm text-body-md text-light-on-surface-variant">${icon('check_circle', 20, 'text-light-success')}No package alerts. Nothing is overdue, blocked, failed or unverified.</div>`); return; }
     const sevBtn = (k, l, c) => `<button type="button" data-pa-sev="${k}" aria-pressed="${st.sev === k}" class="inline-flex items-center gap-xs px-sm py-xs rounded-full text-label-sm border ${st.sev === k ? 'bg-light-primary-container text-light-primary border-light-primary' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l} <span class="tabular-nums">${c}</span></button>`;
     const rows = shown.map((it) => {

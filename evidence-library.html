@@ -1,0 +1,544 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Evidence library — Objective Keystone</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <link rel="stylesheet" href="shared/ks.css" />
+</head>
+<body>
+  <div id="app"></div>
+  <script src="shared/ks.js"></script>
+  <script src="shared/evidence-data.js"></script>
+  <script>
+  (() => {
+    'use strict';
+    const KS = window.KS, EV = window.KSEvidence;
+    const { esc, icon, chip } = KS;
+    const $ = (id) => document.getElementById(id);
+
+    KS.mountShell('Evidence library', { bare: true });
+
+    const S = {
+      tab: 'builder',        // 'libraries' | 'builder'
+      libId: EV.libraries()[0].id,
+      libQ: '', libOwner: '', libCls: '',
+      findQ: '', browseLibId: null,
+      evQ: '', evType: '', evCls: '', evSub: 'current', // 'current' | 'selected'
+      kpi: '',               // '' | 'todo' | 'draft' | 'gaps'
+      sel: new Set(),
+      focus: '',             // '' | 'find' | 'evidence'
+      activeItem: null,
+      panelOpen: false,
+      panelTab: 'props',     // 'props' | 'ai' | 'used'
+    };
+
+    const clsChip = (c) => {
+      const k = c === 'Confidential' ? 'warning' : c === 'Public' ? 'success' : 'info';
+      const ic = c === 'Confidential' ? 'lock' : c === 'Public' ? 'public' : 'lock_open';
+      return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-label-sm ${k === 'warning' ? 'bg-light-warning-container text-light-on-warning-container' : k === 'success' ? 'bg-light-success-container text-light-on-success-container' : 'bg-light-primary-container text-light-on-primary-container'}">${icon(ic, 13)}${esc(c)}</span>`;
+    };
+    const statusChip = (st) => chip(st, st === 'Approved' ? 'success' : st === 'To check' ? 'info' : 'warning');
+
+    $('bareMain').innerHTML = `
+      <div class="flex-1 min-h-0 flex">
+        <div id="evScroll" class="flex-1 min-w-0 overflow-y-auto bg-light-surface-wave relative">
+          <div id="evDropOverlay" class="hidden fixed inset-0 z-40 bg-light-primary/15 backdrop-blur-[1px] flex items-center justify-center pointer-events-none">
+            <div class="bg-light-surface border-2 border-dashed border-light-primary rounded-md px-2xl py-xl text-center shadow-lg">
+              ${icon('auto_awesome', 36, 'text-light-primary')}
+              <p class="text-title-md mt-sm">Drop a file or link to prefill new evidence with AI</p>
+              <p class="text-body-sm text-light-on-surface-variant mt-xs">We'll extract title, type, classification, and tags automatically.</p>
+            </div>
+          </div>
+          <div class="bg-light-surface border-b border-light-outline-subtle px-xl pt-md">
+            <div class="flex items-start justify-between gap-md">
+              <div>
+                <h1 class="font-headline text-title-lg">Evidence library</h1>
+                <p class="text-body-sm text-light-on-surface-variant mt-0.5">Group reusable evidence for verifications, audits, and reviews.</p>
+              </div>
+              <button type="button" data-act="new-lib" class="inline-flex items-center gap-xs px-md py-sm rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0">${icon('add', 18)}New library</button>
+            </div>
+            <div id="evTabs" role="tablist" aria-label="Evidence library views" class="flex items-end gap-xl mt-md"></div>
+          </div>
+          <div class="p-xl flex flex-col gap-lg">
+            <div id="evKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-md"></div>
+            <div id="evProgress" class="bg-light-surface border border-light-outline-subtle rounded-md px-lg py-md"></div>
+            <div id="evBody"></div>
+          </div>
+        </div>
+        <aside id="evPanel" aria-label="Evidence details" class="hidden w-80 bg-light-surface border-l border-light-outline-subtle flex flex-col shrink-0 min-h-0"></aside>
+        <aside id="evRail" aria-label="Panel tabs" class="w-11 bg-light-surface border-l border-light-outline-subtle flex flex-col items-center py-sm gap-xs shrink-0"></aside>
+      </div>`;
+
+    function renderTabs() {
+      const tab = (id, label) => {
+        const on = S.tab === id;
+        return `<button type="button" role="tab" aria-selected="${on}" data-ev-tab="${id}" class="pb-sm border-b-2 text-label-lg ${on ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">${label}</button>`;
+      };
+      $('evTabs').innerHTML = tab('libraries', 'Libraries') + tab('builder', 'Evidence builder');
+    }
+
+    function renderKpis() {
+      const st = EV.stats();
+      const card = (id, ic, icCls, label, val) => {
+        const on = !!id && S.kpi === id;
+        return `<button type="button" data-kpi="${id}" class="text-left bg-light-surface border ${on ? 'border-light-primary ring-1 ring-light-primary' : 'border-light-outline-subtle hover:border-light-outline'} rounded-md px-lg py-md flex items-center justify-between gap-md transition-colors">
+          <span class="flex items-center gap-sm min-w-0"><span class="w-8 h-8 rounded-sm flex items-center justify-center ${icCls}">${icon(ic, 18)}</span><span class="text-body-md text-light-on-surface-variant truncate">${label}</span></span>
+          <span class="font-headline text-title-lg tabular-nums">${val}</span>
+        </button>`;
+      };
+      $('evKpis').innerHTML =
+        card('todo', 'assignment', 'bg-light-primary-container text-light-primary', 'To do', st.todo) +
+        card('draft', 'edit_note', 'bg-light-warning-container text-light-on-warning-container', 'Draft evidence', st.draft) +
+        card('gaps', 'warning_amber', 'bg-light-error-container text-light-error', 'Gaps', st.gaps) +
+        card('', 'check_circle', 'bg-light-success-container text-light-success', 'Linked this month', st.linkedMonth);
+
+      const pctTodo = st.total ? Math.round((st.todo / st.total) * 100) : 0;
+      $('evProgress').innerHTML = `
+        <div class="flex flex-wrap items-center gap-md">
+          <div class="text-label-md shrink-0">Where it's up to <span class="text-light-on-surface-variant font-normal ml-xs">${st.total} evidence items</span></div>
+          <div class="flex-1 min-w-[200px] h-2.5 rounded-full bg-light-surface-subtle overflow-hidden flex">
+            <div style="width:${pctTodo}%" class="bg-light-primary h-full" title="To check: ${st.todo}"></div>
+            <div style="width:${100 - pctTodo}%" class="bg-light-success h-full" title="Checked: ${st.checked}"></div>
+          </div>
+          <div class="flex items-center gap-md text-body-sm text-light-on-surface-variant shrink-0">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-light-primary"></span>To check <b class="text-light-on-surface tabular-nums">${st.todo}</b></span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-light-success"></span>Checked <b class="text-light-on-surface tabular-nums">${st.checked}</b></span>
+          </div>
+        </div>`;
+    }
+
+    function renderLibraries() {
+      const libs = EV.libraries();
+      const owners = [...new Set(libs.map((l) => l.owner))].sort();
+      const filtered = libs.filter((l) => {
+        if (S.libQ && !(l.name + ' ' + l.owner + ' ' + l.desc).toLowerCase().includes(S.libQ.toLowerCase())) return false;
+        if (S.libOwner && l.owner !== S.libOwner) return false;
+        if (S.libCls && l.classification !== S.libCls) return false;
+        return true;
+      });
+      $('evBody').innerHTML = `
+        <section class="bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md">
+          <div class="flex flex-wrap items-center justify-between gap-md">
+            <div class="flex items-baseline gap-sm"><h2 class="text-title-md">Evidence libraries</h2><span class="text-body-sm text-light-on-surface-variant">${filtered.length} ${filtered.length === 1 ? 'library' : 'libraries'}</span></div>
+            <div class="flex flex-wrap items-center gap-sm">
+              <input id="libSearch" type="search" value="${esc(S.libQ)}" placeholder="Search libraries…" class="rounded-sm border border-light-outline-input bg-light-surface-subtle px-sm py-xs text-body-sm w-56 focus:border-light-primary focus:bg-light-surface focus:ring-0">
+              <select id="libOwner" aria-label="Filter by owner" class="rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
+                <option value="">All owners</option>${owners.map((o) => `<option value="${esc(o)}" ${S.libOwner === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}
+              </select>
+              <select id="libCls" aria-label="Filter by classification" class="rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
+                <option value="">All classifications</option>${['Public', 'Internal', 'Confidential'].map((c) => `<option value="${c}" ${S.libCls === c ? 'selected' : ''}>${c}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="divide-y divide-light-outline-subtle border-t border-light-outline-subtle">
+            ${filtered.length ? filtered.map((l) => {
+              const count = EV.itemsIn(l.id).length;
+              return `<button type="button" data-open-lib="${l.id}" class="w-full py-md px-sm flex items-center justify-between gap-md text-left hover:bg-light-surface-subtle transition-colors">
+                <div class="flex items-center gap-md min-w-0">
+                  <span class="w-9 h-9 rounded-sm bg-light-primary-container/60 text-light-primary flex items-center justify-center shrink-0">${icon('folder', 20)}</span>
+                  <div class="min-w-0">
+                    <div class="text-title-sm truncate">${esc(l.name)}</div>
+                    <div class="text-body-sm text-light-on-surface-variant">${esc(l.owner)} · ${count} ${count === 1 ? 'item' : 'items'} · Updated ${KS.fmtDate(l.updated)}</div>
+                  </div>
+                </div>
+                <div class="flex items-center gap-sm shrink-0">${l.archived ? chip('Archived', 'neutral') : ''}${clsChip(l.classification)}${icon('chevron_right', 18, 'text-light-on-surface-muted')}</div>
+              </button>`;
+            }).join('') : '<p class="py-xl text-center text-body-md text-light-on-surface-muted">No libraries match those filters.</p>'}
+          </div>
+        </section>`;
+    }
+
+    function renderBuilder() {
+      const lib = EV.libById(S.libId);
+      const inLib = EV.itemsIn(lib.id);
+      const filteredEv = inLib.filter((it) => {
+        if (S.evSub === 'selected' && !S.sel.has(it.id)) return false;
+        if (S.kpi === 'todo' && it.status !== 'To check') return false;
+        if (S.kpi === 'draft' && it.status !== 'Draft') return false;
+        if (S.kpi === 'gaps' && !it.sourceChanged) return false;
+        if (S.evType && it.type !== S.evType) return false;
+        if (S.evCls && it.classification !== S.evCls) return false;
+        if (S.evQ && !(it.title + ' ' + it.ref + ' ' + it.tags.join(' ')).toLowerCase().includes(S.evQ.toLowerCase())) return false;
+        return true;
+      });
+
+      const otherLibs = EV.otherLibs(lib.id);
+      const recent = EV.recentElsewhere(lib.id);
+      const findQ = S.findQ.trim().toLowerCase();
+      const browseLib = S.browseLibId ? EV.libById(S.browseLibId) : null;
+      const browseItems = browseLib ? EV.itemsIn(browseLib.id).filter((i) => !findQ || (i.title + ' ' + i.ref).toLowerCase().includes(findQ)) : [];
+      const searchHits = (!browseLib && findQ) ? EV.ITEMS.filter((i) => (i.title + ' ' + i.ref + ' ' + i.tags.join(' ')).toLowerCase().includes(findQ)) : [];
+
+      const findCard = `
+        <section class="bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md ${S.focus === 'evidence' ? 'hidden' : ''}">
+          <div class="flex items-center justify-between gap-sm">
+            <h3 class="text-title-md">Find evidence</h3>
+            <div class="flex items-center gap-xs">
+              <button type="button" data-act="add-ev" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}Add evidence</button>
+              <button type="button" data-focus="find" title="${S.focus === 'find' ? 'Restore split view' : 'Expand Find evidence'}" aria-label="Expand Find evidence" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(S.focus === 'find' ? 'close_fullscreen' : 'open_in_full', 18)}</button>
+            </div>
+          </div>
+          <p class="text-body-sm text-light-on-surface-variant -mt-xs">Pick evidence from your other libraries, create a new item, or drop a file or link anywhere on this page to have AI prefill it.</p>
+          <div class="relative">
+            <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
+            <input id="findSearch" type="search" value="${esc(S.findQ)}" placeholder="Search your other libraries" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle pl-xl pr-sm py-xs text-body-sm focus:border-light-primary focus:bg-light-surface focus:ring-0">
+          </div>
+          ${browseLib ? `
+            <div class="flex items-center justify-between gap-sm pb-xs border-b border-light-outline-subtle">
+              <button type="button" data-browse-lib="" class="inline-flex items-center gap-xs text-label-md text-light-primary hover:underline">${icon('arrow_back', 16)}All other libraries</button>
+              <span class="text-label-md truncate">${esc(browseLib.name)}</span>
+            </div>
+            <div class="divide-y divide-light-outline-subtle">
+              ${browseItems.map((it) => {
+                const here = it.libs.includes(lib.id);
+                return `<div class="py-sm flex items-center justify-between gap-sm">
+                  <div class="min-w-0">
+                    <div class="text-body-md font-medium truncate">${esc(it.title)}</div>
+                    <div class="text-body-sm text-light-on-surface-variant truncate">${esc(it.ref)} · Updated ${KS.fmtDate(it.updated)}</div>
+                  </div>
+                  ${here ? chip('Already here', 'neutral') : `<button type="button" data-link-ev="${it.id}" class="shrink-0 inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('add', 15)}Add</button>`}
+                </div>`;
+              }).join('')}
+            </div>
+          ` : findQ ? `
+            <div class="text-label-md text-light-on-surface-variant">Search results (${searchHits.length})</div>
+            <div class="divide-y divide-light-outline-subtle">
+              ${searchHits.length ? searchHits.map((it) => {
+                const here = it.libs.includes(lib.id);
+                return `<div class="py-sm flex items-center justify-between gap-sm">
+                  <div class="min-w-0"><div class="text-body-md font-medium truncate">${esc(it.title)}</div><div class="text-body-sm text-light-on-surface-variant truncate">${esc(it.ref)} · ${esc(it.type)}</div></div>
+                  ${here ? chip('Already here', 'neutral') : `<button type="button" data-link-ev="${it.id}" class="shrink-0 inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('add', 15)}Add</button>`}
+                </div>`;
+              }).join('') : '<p class="py-md text-body-sm text-light-on-surface-muted">No matching evidence found.</p>'}
+            </div>
+          ` : `
+            <div>
+              <h4 class="text-label-md text-light-on-surface-variant mb-xs">Your other libraries</h4>
+              <div class="divide-y divide-light-outline-subtle">
+                ${otherLibs.map((l) => `<button type="button" data-browse-lib="${l.id}" class="w-full py-sm flex items-center justify-between gap-sm text-left hover:bg-light-surface-subtle rounded-sm px-xs">
+                  <div class="flex items-center gap-sm min-w-0">${icon('folder_open', 18, 'text-light-on-surface-variant shrink-0')}<div class="min-w-0"><div class="text-body-md font-medium truncate">${esc(l.name)}</div><div class="text-body-sm text-light-on-surface-variant truncate">${esc(l.owner)} · ${EV.itemsIn(l.id).length} items · Updated ${KS.fmtDate(l.updated)}</div></div></div>
+                  ${clsChip(l.classification)}
+                </button>`).join('')}
+              </div>
+            </div>
+            <div>
+              <h4 class="text-label-md text-light-on-surface-variant mb-xs">Recently updated elsewhere</h4>
+              <div class="divide-y divide-light-outline-subtle">
+                ${recent.map(({ item: it, fromLib, alreadyHere }) => `<div class="py-sm flex items-center justify-between gap-sm">
+                  <div class="min-w-0">
+                    <div class="text-body-md font-medium truncate">${esc(it.title)}</div>
+                    <div class="text-body-sm text-light-on-surface-variant truncate">${esc(fromLib.name)} · ${esc(it.ref)} · Updated ${KS.fmtDate(it.updated)}</div>
+                  </div>
+                  <div class="flex items-center gap-xs shrink-0">
+                    ${alreadyHere ? chip('Already here', 'neutral') : `<button type="button" data-link-ev="${it.id}" class="inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('add', 15)}Add</button>`}
+                  </div>
+                </div>`).join('')}
+              </div>
+            </div>
+          `}
+        </section>`;
+
+      const evCard = `
+        <section class="bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md ${S.focus === 'find' ? 'hidden' : ''}">
+          <div class="flex items-center justify-between gap-sm">
+            <h3 class="text-title-md">Evidence <span class="text-body-sm font-normal text-light-on-surface-variant ml-xs">${inLib.length} items</span></h3>
+            <button type="button" data-focus="evidence" title="${S.focus === 'evidence' ? 'Restore split view' : 'Expand Evidence list'}" aria-label="Expand Evidence list" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(S.focus === 'evidence' ? 'close_fullscreen' : 'open_in_full', 18)}</button>
+          </div>
+          <div class="relative">
+            <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
+            <input id="evSearch" type="search" value="${esc(S.evQ)}" placeholder="Search evidence" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle pl-xl pr-sm py-xs text-body-sm focus:border-light-primary focus:bg-light-surface focus:ring-0">
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-sm">
+            <div class="flex flex-wrap items-center gap-sm">
+              <select id="evType" aria-label="Filter by type" class="rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
+                <option value="">Type</option>${EV.TYPES.map((t) => `<option value="${t.id}" ${S.evType === t.id ? 'selected' : ''}>${t.id}</option>`).join('')}
+              </select>
+              <select id="evCls" aria-label="Filter by classification" class="rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
+                <option value="">Classification</option>${['Public', 'Internal', 'Confidential'].map((c) => `<option value="${c}" ${S.evCls === c ? 'selected' : ''}>${c}</option>`).join('')}
+              </select>
+              ${S.kpi ? `<button type="button" data-kpi="" class="inline-flex items-center gap-1 px-sm py-xs rounded-sm bg-light-primary-container text-light-primary text-label-sm">Filter: ${S.kpi} ${icon('close', 14)}</button>` : ''}
+            </div>
+            <div class="flex items-center gap-sm text-label-md">
+              <button type="button" data-sel-all class="text-light-primary hover:underline">Select all</button>
+              <button type="button" data-sel-none class="text-light-on-surface-variant hover:underline">Deselect all</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between border-b border-light-outline-subtle">
+            <div class="flex items-center gap-lg">
+              <button type="button" data-ev-sub="current" class="pb-xs border-b-2 text-label-md ${S.evSub === 'current' ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant'}">Current (${inLib.length})</button>
+              <button type="button" data-ev-sub="selected" class="pb-xs border-b-2 text-label-md ${S.evSub === 'selected' ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant'}">Selected (${S.sel.size})</button>
+            </div>
+            ${S.sel.size ? `<div class="flex items-center gap-xs pb-xs">
+              <button type="button" data-bulk="approve" class="px-sm py-0.5 rounded-sm bg-light-success-container text-light-on-success-container text-label-sm hover:opacity-90">Approve (${S.sel.size})</button>
+              <button type="button" data-bulk="remove" class="px-sm py-0.5 rounded-sm border border-light-outline text-light-error text-label-sm hover:bg-light-error-container/40">Remove</button>
+            </div>` : ''}
+          </div>
+          <div class="divide-y divide-light-outline-subtle">
+            ${filteredEv.length ? filteredEv.map((it) => {
+              const checked = S.sel.has(it.id), active = S.activeItem === it.id && S.panelOpen;
+              return `<div data-ev-row="${it.id}" class="py-sm px-xs flex items-start gap-sm rounded-sm cursor-pointer ${active ? 'bg-light-primary-container/40' : 'hover:bg-light-surface-subtle'}">
+                <input type="checkbox" data-ev-chk="${it.id}" ${checked ? 'checked' : ''} aria-label="Select ${esc(it.title)}" class="mt-1 rounded-sm border-light-outline text-light-primary focus:ring-0">
+                <span class="mt-0.5 text-light-on-surface-variant shrink-0">${icon(EV.TYPE_ICON[it.type] || 'description', 18)}</span>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center justify-between gap-sm">
+                    <span class="text-body-md font-medium truncate">${esc(it.title)}</span>
+                    <div class="flex items-center gap-xs shrink-0">
+                      <span class="inline-flex items-center gap-0.5 text-body-sm text-light-on-surface-variant tabular-nums" title="Linked verifications">${icon('link', 14)}${it.links}</span>
+                      ${statusChip(it.status)}
+                      ${clsChip(it.classification)}
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-xs mt-0.5 text-body-sm text-light-on-surface-variant">
+                    <span>${esc(it.ref)} · Updated ${KS.fmtDate(it.updated)}</span>
+                    ${it.sourceChanged ? `<span class="inline-flex items-center gap-1 text-light-error font-medium">${icon('warning', 14)}${esc(it.sourceChanged)}</span>` : ''}
+                    ${it.tags.map((tg) => `<span class="px-1.5 py-0 rounded-xs bg-light-surface-subtle border border-light-outline-subtle text-label-sm">${esc(tg)}</span>`).join('')}
+                  </div>
+                </div>
+              </div>`;
+            }).join('') : '<p class="py-xl text-center text-body-md text-light-on-surface-muted">No evidence items match these filters.</p>'}
+          </div>
+        </section>`;
+
+      $('evBody').innerHTML = `
+        <div class="flex flex-col gap-md">
+          <div class="flex flex-wrap items-center justify-between gap-md">
+            <div class="flex items-center gap-sm min-w-0">
+              <h2 class="font-headline text-title-md truncate">${esc(lib.name)}</h2>
+              ${clsChip(lib.classification)}
+              ${lib.archived ? chip('Archived', 'neutral') : ''}
+            </div>
+            <div class="flex items-center gap-xs">
+              <button type="button" data-act="edit-lib" title="Edit library" aria-label="Edit library" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('edit', 18)}</button>
+              <button type="button" data-act="export-lib" title="Export library CSV" aria-label="Export library CSV" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('download', 18)}</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 ${S.focus ? '' : 'xl:grid-cols-[minmax(320px,0.9fr)_minmax(420px,1.25fr)]'} gap-lg items-start">
+            ${findCard}${evCard}
+          </div>
+        </div>`;
+    }
+
+    const RTABS = [['props', 'info', 'Properties'], ['ai', 'auto_awesome', 'AI assistant'], ['used', 'hub', 'Used in']];
+    function renderRightRail() {
+      const wide = KS.rightRailOpen();
+      $('evRail').className = `${wide ? 'w-44 px-xs items-stretch' : 'w-11 items-center'} bg-light-surface border-l border-light-outline-subtle flex flex-col py-sm gap-xs shrink-0`;
+      $('evRail').innerHTML = RTABS.map(([id, ic, label]) => {
+        const on = S.panelOpen && S.panelTab === id;
+        return `<button type="button" data-rtab="${id}" title="${label}" aria-label="${label}" aria-pressed="${on}" class="relative ${wide ? 'w-full px-sm justify-start gap-sm' : 'w-8 justify-center'} h-8 rounded-sm flex items-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 20)}${wide ? `<span class="text-label-md truncate">${label}</span>` : ''}</button>`;
+      }).join('') + KS.railToggleBtn(wide);
+
+      $('evPanel').classList.toggle('hidden', !S.panelOpen);
+      if (!S.panelOpen) return;
+      const it = EV.ITEMS.find((x) => x.id === S.activeItem);
+      const lib = EV.libById(S.libId);
+      const title = (RTABS.find((t) => t[0] === S.panelTab) || RTABS[0])[2];
+      let body = '';
+      if (S.panelTab === 'ai') {
+        body = `<div class="rounded-md bg-light-primary-container/40 p-md text-body-sm flex flex-col gap-sm">
+          <div class="flex items-center gap-xs text-light-primary font-medium">${icon('auto_awesome', 16)}Evidence gap &amp; quality check</div>
+          <p>1 web snapshot (<b>APRA CPS 230</b>) has changed at source since capture. 2 items are still in <b>Draft</b>.</p>
+          <button type="button" data-kpi="gaps" class="self-start px-sm py-xs rounded-sm bg-light-primary text-light-on-primary text-label-sm">Show gaps</button>
+        </div>
+        <p class="text-body-sm text-light-on-surface-variant">Tip: drag and drop any PDF, spreadsheet, or URL onto this page to create a prefilled evidence item.</p>`;
+      } else if (!it) {
+        body = `<div class="rounded-md border border-dashed border-light-outline p-md text-center text-body-sm text-light-on-surface-variant">Select an evidence item from the list to inspect its details, status, and linked libraries.</div>`;
+      } else if (S.panelTab === 'used') {
+        const libs = EV.libraries().filter((l) => it.libs.includes(l.id));
+        body = `<h4 class="text-label-md text-light-on-surface-variant">Included in ${libs.length} ${libs.length === 1 ? 'library' : 'libraries'}</h4>
+          <ul class="flex flex-col gap-xs">${libs.map((l) => `<li class="flex items-center justify-between gap-sm text-body-sm py-xs border-b border-light-outline-subtle"><span>${esc(l.name)}</span>${clsChip(l.classification)}</li>`).join('')}</ul>
+          <p class="text-body-sm text-light-on-surface-variant mt-sm">Referenced by <b>${it.links}</b> verification ${it.links === 1 ? 'item' : 'items'}.</p>`;
+      } else {
+        body = `<div class="flex items-center gap-sm">${icon(EV.TYPE_ICON[it.type] || 'description', 22, 'text-light-primary')}<div class="min-w-0"><div class="text-title-sm">${esc(it.title)}</div><div class="text-body-sm text-light-on-surface-variant">${esc(it.ref)}</div></div></div>
+          <p class="text-body-sm text-light-on-surface-variant">${esc(it.summary)}</p>
+          <dl class="text-body-sm divide-y divide-light-outline-subtle">
+            <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Status</dt><dd>${statusChip(it.status)}</dd></div>
+            <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Classification</dt><dd>${clsChip(it.classification)}</dd></div>
+            <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Type</dt><dd>${esc(it.type)}</dd></div>
+            <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Owner</dt><dd>${esc(it.owner)}</dd></div>
+            <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Updated</dt><dd>${KS.fmtDate(it.updated)}</dd></div>
+          </dl>
+          <div class="flex flex-wrap gap-xs pt-sm">
+            ${it.status !== 'Approved' ? `<button type="button" data-item-approve="${it.id}" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md">Mark approved</button>` : ''}
+            <button type="button" data-item-remove="${it.id}" class="px-md py-xs rounded-sm border border-light-outline text-light-error text-label-md">Remove from ${esc(lib.name)}</button>
+          </div>`;
+      }
+      $('evPanel').innerHTML = `<div class="px-md py-sm border-b border-light-outline-subtle flex items-center justify-between shrink-0">
+          <h3 class="text-label-lg uppercase tracking-wider text-light-on-surface-variant">${title}</h3>
+          <button type="button" data-panel-close aria-label="Close panel" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close', 18)}</button>
+        </div>
+        <div class="flex-1 min-h-0 overflow-y-auto p-md flex flex-col gap-md">${body}</div>`;
+    }
+
+    function openNewLibraryDialog() {
+      KS.dialog({
+        title: 'New evidence library',
+        confirm: 'Create library',
+        body: `<div class="flex flex-col gap-md">
+          <label class="block"><span class="block text-label-md mb-xs">Library name *</span><input id="nlName" placeholder="e.g. Q3 2026 PDS verification" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"></label>
+          <label class="block"><span class="block text-label-md mb-xs">Classification</span><select id="nlCls" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"><option>Internal</option><option>Confidential</option><option>Public</option></select></label>
+          <label class="block"><span class="block text-label-md mb-xs">Description</span><textarea id="nlDesc" rows="2" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"></textarea></label>
+        </div>`,
+        onConfirm: () => {
+          const name = $('nlName').value.trim();
+          if (!name) { $('nlName').focus(); return false; }
+          const lib = EV.createLibrary({ name, classification: $('nlCls').value, desc: $('nlDesc').value });
+          S.libId = lib.id; S.tab = 'builder'; S.sel.clear();
+          KS.toast(`Created "${lib.name}"`);
+          render();
+        },
+      });
+    }
+
+    function openEditLibraryDialog() {
+      const lib = EV.libById(S.libId);
+      KS.dialog({
+        title: 'Edit library',
+        confirm: 'Save changes',
+        body: `<div class="flex flex-col gap-md">
+          <label class="block"><span class="block text-label-md mb-xs">Library name *</span><input id="elName" value="${esc(lib.name)}" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"></label>
+          <label class="block"><span class="block text-label-md mb-xs">Classification</span><select id="elCls" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md">${['Internal', 'Confidential', 'Public'].map((c) => `<option ${lib.classification === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+          <label class="inline-flex items-center gap-sm text-body-md cursor-pointer"><input id="elArch" type="checkbox" ${lib.archived ? 'checked' : ''} class="rounded-sm border-light-outline text-light-primary">Archive this library</label>
+        </div>`,
+        onConfirm: () => {
+          const name = $('elName').value.trim();
+          if (!name) return false;
+          EV.updateLibrary(lib.id, { name, classification: $('elCls').value, archived: $('elArch').checked });
+          KS.toast('Library updated');
+          render();
+        },
+      });
+    }
+
+    function openAddEvidenceDialog(prefill = {}) {
+      const lib = EV.libById(S.libId);
+      KS.dialog({
+        title: prefill.ai ? 'Add evidence (AI prefilled)' : 'Add evidence',
+        confirm: 'Add to library',
+        body: `<div class="flex flex-col gap-md">
+          <label class="block"><span class="block text-label-md mb-xs">Title *</span><input id="aeTitle" value="${esc(prefill.title || '')}" placeholder="e.g. Fee schedule — Q3 2026" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"></label>
+          <div class="grid grid-cols-2 gap-md">
+            <label class="block"><span class="block text-label-md mb-xs">Type</span><select id="aeType" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md">${EV.TYPES.map((t) => `<option ${prefill.type === t.id ? 'selected' : ''}>${t.id}</option>`).join('')}</select></label>
+            <label class="block"><span class="block text-label-md mb-xs">Classification</span><select id="aeCls" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md">${['Internal', 'Confidential', 'Public'].map((c) => `<option ${prefill.classification === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+          </div>
+          <div class="grid grid-cols-2 gap-md">
+            <label class="block"><span class="block text-label-md mb-xs">Reference or file/URL</span><input id="aeRef" value="${esc(prefill.ref || '')}" placeholder="KS-DOC-2150 or filename.pdf" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"></label>
+            <label class="block"><span class="block text-label-md mb-xs">Status</span><select id="aeStatus" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"><option>Draft</option><option>To check</option><option>Approved</option></select></label>
+          </div>
+          <label class="block"><span class="block text-label-md mb-xs">Tags (comma separated)</span><input id="aeTags" value="${esc(prefill.tags || '')}" placeholder="fees, q3-2026" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"></label>
+          <label class="block"><span class="block text-label-md mb-xs">Summary</span><textarea id="aeSum" rows="2" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md">${esc(prefill.summary || '')}</textarea></label>
+        </div>`,
+        onConfirm: () => {
+          const title = $('aeTitle').value.trim();
+          if (!title) { $('aeTitle').focus(); return false; }
+          const it = EV.createItem({
+            title,
+            type: $('aeType').value,
+            classification: $('aeCls').value,
+            ref: $('aeRef').value,
+            status: $('aeStatus').value,
+            tags: $('aeTags').value,
+            summary: $('aeSum').value,
+          }, lib.id);
+          S.activeItem = it.id; S.panelOpen = true; S.panelTab = 'props';
+          KS.toast(`Added "${it.title}"`);
+          render();
+        },
+      });
+    }
+
+    function render() {
+      renderTabs();
+      renderKpis();
+      if (S.tab === 'libraries') renderLibraries();
+      else renderBuilder();
+      renderRightRail();
+    }
+
+    /* Events */
+    $('bareMain').addEventListener('click', (e) => {
+      const t = (s) => e.target.closest(s); let b;
+      if ((b = t('[data-ev-tab]'))) { S.tab = b.dataset.evTab; return render(); }
+      if ((b = t('[data-kpi]'))) { S.kpi = S.kpi === b.dataset.kpi ? '' : b.dataset.kpi; S.tab = 'builder'; return render(); }
+      if ((b = t('[data-open-lib]'))) { S.libId = b.dataset.openLib; S.tab = 'builder'; S.sel.clear(); S.browseLibId = null; return render(); }
+      if ((b = t('[data-browse-lib]'))) { S.browseLibId = b.dataset.browseLib || null; return render(); }
+      if ((b = t('[data-link-ev]'))) {
+        if (EV.addToLib(b.dataset.linkEv, S.libId)) KS.toast('Added to library');
+        return render();
+      }
+      if ((b = t('[data-focus]'))) { S.focus = S.focus === b.dataset.focus ? '' : b.dataset.focus; return render(); }
+      if ((b = t('[data-ev-sub]'))) { S.evSub = b.dataset.evSub; return render(); }
+      if (t('[data-sel-all]')) { EV.itemsIn(S.libId).forEach((i) => S.sel.add(i.id)); return render(); }
+      if (t('[data-sel-none]')) { S.sel.clear(); return render(); }
+      if ((b = t('[data-bulk]'))) {
+        const ids = [...S.sel];
+        if (b.dataset.bulk === 'approve') { ids.forEach((id) => EV.updateItem(id, { status: 'Approved' })); KS.toast(`Approved ${ids.length} items`); }
+        if (b.dataset.bulk === 'remove') { ids.forEach((id) => EV.removeFromLib(id, S.libId)); KS.toast(`Removed ${ids.length} items`); }
+        S.sel.clear(); return render();
+      }
+      if ((b = t('[data-act]'))) {
+        const a = b.dataset.act;
+        if (a === 'new-lib') return openNewLibraryDialog();
+        if (a === 'edit-lib') return openEditLibraryDialog();
+        if (a === 'add-ev') return openAddEvidenceDialog();
+        if (a === 'export-lib') return KS.toast(`Exported "${EV.libById(S.libId).name}" CSV`);
+      }
+      if ((b = t('[data-ev-chk]'))) {
+        const id = b.dataset.evChk;
+        S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id);
+        return render();
+      }
+      if ((b = t('[data-ev-row]'))) {
+        S.activeItem = b.dataset.evRow; S.panelOpen = true; S.panelTab = 'props';
+        return render();
+      }
+      if (t('#evRail [data-rail-toggle]')) { KS.toggleRightRail(); return renderRightRail(); }
+      if ((b = t('[data-rtab]'))) {
+        if (S.panelOpen && S.panelTab === b.dataset.rtab) S.panelOpen = false;
+        else { S.panelOpen = true; S.panelTab = b.dataset.rtab; }
+        return renderRightRail();
+      }
+      if (t('[data-panel-close]')) { S.panelOpen = false; return renderRightRail(); }
+      if ((b = t('[data-item-approve]'))) { EV.updateItem(b.dataset.itemApprove, { status: 'Approved' }); KS.toast('Marked approved'); return render(); }
+      if ((b = t('[data-item-remove]'))) { EV.removeFromLib(b.dataset.itemRemove, S.libId); S.sel.delete(b.dataset.itemRemove); S.panelOpen = false; KS.toast('Removed from library'); return render(); }
+    });
+
+    $('bareMain').addEventListener('input', (e) => {
+      if (e.target.id === 'libSearch') { S.libQ = e.target.value; renderLibraries(); $('libSearch')?.focus(); }
+      if (e.target.id === 'findSearch') { S.findQ = e.target.value; renderBuilder(); $('findSearch')?.focus(); }
+      if (e.target.id === 'evSearch') { S.evQ = e.target.value; renderBuilder(); $('evSearch')?.focus(); }
+    });
+    $('bareMain').addEventListener('change', (e) => {
+      if (e.target.id === 'libOwner') { S.libOwner = e.target.value; renderLibraries(); }
+      if (e.target.id === 'libCls') { S.libCls = e.target.value; renderLibraries(); }
+      if (e.target.id === 'evType') { S.evType = e.target.value; renderBuilder(); }
+      if (e.target.id === 'evCls') { S.evCls = e.target.value; renderBuilder(); }
+    });
+
+    /* Drag & drop file/link anywhere on the page for AI prefill */
+    let dragDepth = 0;
+    document.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; $('evDropOverlay').classList.remove('hidden'); });
+    document.addEventListener('dragover', (e) => e.preventDefault());
+    document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('evDropOverlay').classList.add('hidden'); } });
+    document.addEventListener('drop', (e) => {
+      e.preventDefault(); dragDepth = 0; $('evDropOverlay').classList.add('hidden');
+      const file = e.dataTransfer?.files?.[0];
+      const url = e.dataTransfer?.getData('text/uri-list') || e.dataTransfer?.getData('text/plain');
+      if (file) {
+        openAddEvidenceDialog({ ai: true, title: file.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' '), ref: file.name, type: 'File', classification: 'Internal', tags: 'uploaded, ai-prefilled', summary: `AI prefilled from dropped file "${file.name}".` });
+      } else if (url && /^https?:\/\//i.test(url.trim())) {
+        openAddEvidenceDialog({ ai: true, title: 'Web snapshot — ' + url.trim().replace(/^https?:\/\//, '').split('/')[0], ref: url.trim(), type: 'Web snapshot', classification: 'Public', tags: 'web, ai-prefilled', summary: `AI prefilled snapshot from ${url.trim()}.` });
+      }
+    });
+
+    render();
+  })();
+  </script>
+</body>
+</html>
