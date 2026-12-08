@@ -224,7 +224,7 @@
   /* ---------- The factory: wires the tools into one editor instance ---------- */
   function create(ctx) {
     const { page, S, $, ME } = ctx;
-    const OPEN = { design: true, cell: true, layout: false, details: true, size: true, numbering: false, link: false, formats: false };
+    const OPEN = { tbl: true, cell: true, checks: true, link: false, cbr: false, formats: false };
     S.cellSel = []; S.cellBorder = { style: 'solid', width: 1, color: '#32373F' }; S.imgUnit = 'mm'; S.imgKeep = true;
     const secOf = (el) => el && el.closest('.ks-sec');
     const editable = (el) => { const s = secOf(el); return !!s && ctx.isEditing(s); };
@@ -466,19 +466,27 @@
     const clrName = (hex) => { if (!hex) return 'None'; const p = PALETTE.find((x) => x[1].toLowerCase() === hex.toLowerCase()); return p ? p[0].replace('AMP/MyNorth - ', '') : hex; };
 
     /* ---------- Properties panel: shared form pieces ---------- */
-    const SEL = 'w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-md focus:border-light-primary focus:ring-0 disabled:opacity-50 disabled:cursor-not-allowed';
-    const INP = 'w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-md focus:border-light-primary focus:ring-0 disabled:opacity-50 disabled:cursor-not-allowed';
+    const SEL = 'w-full min-h-[40px] rounded-sm border border-light-outline bg-light-surface px-sm py-sm text-body-md text-light-on-surface focus:border-light-primary focus:ring-0 disabled:opacity-50 disabled:cursor-not-allowed';
+    const INP = SEL;
     const optHtml = (opts, val) => opts.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`; }).join('');
     const sel = (o, opts, val, d, label) => `<select data-o="${o}" aria-label="${esc(label || '')}" ${d} class="${SEL}">${optHtml(opts, val)}</select>`;
-    const fld = (label, ctl) => `<div class="mb-sm"><p class="text-label-md text-light-on-surface-variant mb-xs">${label}</p>${ctl}</div>`;
-    const grp = (key, title, inner) => `<details data-g="${key}" ${OPEN[key] ? 'open' : ''} class="mb-sm border-b border-light-outline-subtle pb-sm"><summary class="cursor-pointer select-none text-label-lg py-xs">${title}</summary><div class="pt-xs">${inner}</div></details>`;
-    const tbtn = (o, ic, label, d, pressed, text) => `<button type="button" data-o="${o}" ${d} aria-label="${esc(label)}" title="${esc(label)}" aria-pressed="${!!pressed}" class="${text ? 'px-sm' : 'w-8'} h-8 rounded-sm border border-light-outline flex items-center justify-center gap-xs text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle aria-pressed:bg-light-primary-container aria-pressed:text-light-primary aria-pressed:border-light-primary disabled:opacity-40 disabled:cursor-not-allowed">${ic ? icon(ic, 18) : ''}${text || ''}</button>`;
-    const clrBtn = (o, hex, d, label) => `<button type="button" data-o="${o}" ${d} aria-label="${esc(label)}: ${esc(clrName(hex))}" class="w-full inline-flex items-center gap-sm rounded-sm border border-light-outline px-sm py-xs text-body-md hover:bg-light-surface-subtle disabled:opacity-50 disabled:cursor-not-allowed">${swatch(hex)}<span class="truncate">${esc(clrName(hex))}</span></button>`;
-    const note = (t) => `<div class="rounded-md bg-light-info-container text-light-on-info-container p-sm text-body-sm mb-md">${t}</div>`;
+    /* A labelled field: the label is dark and readable, help text sits underneath */
+    const fld = (label, ctl, help) => `<div class="flex flex-col gap-xs"><p class="text-label-lg text-light-on-surface">${label}</p>${ctl}${help ? `<p class="text-body-sm text-light-on-surface-variant">${help}</p>` : ''}</div>`;
+    /* A collapsible section card: icon, clear title, optional detail on the right */
+    const grp = (key, ic, title, detail, inner) => `<details data-g="${key}" ${OPEN[key] ? 'open' : ''} class="group mb-md rounded-md border border-light-outline-subtle bg-light-surface">
+      <summary class="flex items-center gap-sm px-md py-sm cursor-pointer select-none rounded-md list-none [&::-webkit-details-marker]:hidden hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon(ic, 20, 'text-light-primary shrink-0')}<span class="text-title-sm flex-1 min-w-0">${title}${detail ? `<span class="block text-body-sm font-normal text-light-on-surface-variant truncate">${detail}</span>` : ''}</span>${icon('expand_more', 20, 'text-light-on-surface-variant shrink-0 transition-transform group-open:rotate-180')}</summary>
+      <div class="px-md pb-md pt-xs flex flex-col gap-md border-t border-light-outline-subtle">${inner}</div></details>`;
+    const clrBtn = (o, hex, d, label) => `<button type="button" data-o="${o}" ${d} aria-label="${esc(label)}: ${esc(clrName(hex))}" class="w-full min-h-[40px] inline-flex items-center gap-sm rounded-sm border border-light-outline px-sm py-sm text-body-md text-left hover:bg-light-surface-subtle disabled:opacity-50 disabled:cursor-not-allowed">${swatch(hex)}<span class="flex-1 truncate">${esc(clrName(hex))}</span>${icon('palette', 18, 'text-light-on-surface-variant')}</button>`;
+    const actBtn = (o, ic, label, d, extra = '') => `<button type="button" data-o="${o}" ${d} ${extra} class="w-full min-h-[40px] inline-flex items-center justify-center gap-xs px-md py-sm rounded-sm border border-light-outline text-label-lg text-light-on-surface hover:bg-light-surface-subtle disabled:opacity-50 disabled:cursor-not-allowed">${icon(ic, 18)}${label}</button>`;
+    const tick = (o, label, help, on, d, extra = '') => `<label class="flex items-start gap-sm cursor-pointer"><input type="checkbox" data-o="${o}" ${on ? 'checked' : ''} ${d} ${extra} class="mt-0.5 w-5 h-5 rounded-sm border-light-outline-input text-light-primary focus:ring-0"><span class="min-w-0"><span class="block text-body-md font-medium text-light-on-surface">${label}</span>${help ? `<span class="block text-body-sm text-light-on-surface-variant">${help}</span>` : ''}</span></label>`;
+    const note = (t) => `<div class="rounded-md bg-light-info-container text-light-on-info-container p-md text-body-md mb-md flex items-start gap-sm">${t}</div>`;
+    /* The ribbon holds the everyday table and picture commands. These buttons take you to the tab. */
+    const gotoBtn = (tab, ic, label) => `<button type="button" data-goto="${tab}" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-primary text-label-lg text-light-primary hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon(ic, 18)}${label}</button>`;
+    const ribbonHint = (what, buttons) => `<div class="rounded-md border border-light-outline-subtle bg-light-surface-subtle p-md mb-md"><p class="text-body-md text-light-on-surface mb-sm">${what} are in the ribbon above. This panel holds the rest.</p><div class="flex flex-wrap gap-sm">${buttons}</div></div>`;
     const readOnly = (el) => {
       const s = secOf(el); if (editable(el)) return '';
       const other = ctx.lockedByOther(s);
-      return note(`${icon('lock', 14)} ${other ? `<b>${esc(s.dataset.lock)}</b> is editing this content item.` : 'Read-only.'} ${other ? 'You can look, but not change.' : `Choose Edit on <b>${esc(s.dataset.title)}</b> to change this. That locks it to you.`}${other ? '' : `<button type="button" data-act="edit-item" data-sec="${s.dataset.sec}" class="block mt-xs font-semibold underline">Edit (locks it to you)</button>`}`);
+      return note(`${icon('lock', 20, 'shrink-0')}<span>${other ? `<b>${esc(s.dataset.lock)}</b> is editing this content item. You can look, but not change.` : `Read-only. Choose Edit on <b>${esc(s.dataset.title)}</b> to change this. That locks it to you.`}${other ? '' : `<button type="button" data-act="edit-item" data-sec="${s.dataset.sec}" class="block mt-xs font-semibold underline">Edit (locks it to you)</button>`}</span>`);
     };
 
     /* Dimension control: Fit / At least / percent plus amount and unit */
@@ -488,11 +496,11 @@
       const m = v.match(/^([\d.]+)(px|pt|mm|cm|in)$/); const px = m ? toPx(+m[1], m[2]) : 0;
       return { mode: 'exact', amt: round(fromPx(px, 'mm'), 'mm'), unit: 'mm' };
     }
-    function dim(key, v, d, percent, pctUnit) {
+    function dim(key, v, d, percent, pctUnit, lbl = 'Size') {
       const p = dimParse(v, percent), modes = percent ? [['10%', '10%'], ['25%', '25%'], ['50%', '50%'], ['75%', '75%'], ['100%', '100%'], ['exact', 'Exact']] : [['auto', 'Fit to content'], ['exact', 'At least']];
       const units = (percent || pctUnit ? [['%', '%']] : []).concat(DIM_UNITS);
-      return `<div class="flex flex-wrap items-center gap-xs" data-dim="${key}"><select data-o="d:${key}" data-part="mode" ${d} aria-label="Size" class="${SEL} flex-1 min-w-[7rem]">${optHtml(modes, p.mode)}</select>
-        ${p.mode === 'exact' ? `<input data-o="d:${key}" data-part="amt" type="number" min="0" step="0.1" value="${p.amt}" ${d} aria-label="Amount" class="${INP} w-20"><select data-o="d:${key}" data-part="unit" ${d} aria-label="Units" class="${SEL} w-20">${optHtml(units, p.unit)}</select>` : ''}</div>`;
+      return `<div class="flex flex-wrap items-center gap-xs" data-dim="${key}"><select data-o="d:${key}" data-part="mode" ${d} aria-label="${lbl}" class="${SEL} flex-1 min-w-[7rem]">${optHtml(modes, p.mode)}</select>
+        ${p.mode === 'exact' ? `<input data-o="d:${key}" data-part="amt" type="number" min="0" step="0.1" value="${p.amt}" ${d} aria-label="${lbl} amount" class="${INP} w-24"><select data-o="d:${key}" data-part="unit" ${d} aria-label="${lbl} units" class="${SEL} w-24">${optHtml(units, p.unit)}</select>` : ''}</div>`;
     }
     function dimRead(panel, key, percent) {
       const wrap = panel.querySelector(`[data-dim="${key}"]`), mode = wrap.querySelector('[data-part="mode"]').value;
@@ -505,44 +513,25 @@
     function tableBody() {
       const t = S.sel.el, sec = secOf(t), ed = editable(t), d = ed ? '' : 'disabled', cs = cells(), c0 = cs[0], g = gridOf(t);
       const rows = g.length, cols = g[0] ? g[0].length : 0, linked = t.dataset.linked;
-      const num = t.dataset.numbering || 'none', cb = S.cellBorder;
       const hdr = cs.length && cs.every((c) => c.tagName === 'TH');
-      const bg = c0 ? hexOf(c0.style.backgroundColor) : '', fg = c0 ? hexOf(c0.style.color) : '';
+      const fg = c0 ? hexOf(c0.style.color) : '';
       const sc = c0 && c0.dataset.sc === '1', tint = (c0 && c0.dataset.tint) || '30';
-      const va = (c0 && c0.style.verticalAlign) || 'top', ha = (c0 && c0.style.textAlign) || 'left';
       const bx = c0 ? selBox(g, cs) : null; const cellLabel = cs.length > 1 ? `${cs.length} cells selected` : c0 ? `Row ${bx.r1 + 1}, column ${bx.c1 + 1}` : 'No cell selected';
-      const colw = c0 ? (c0.style.width || '') : '', rowh = c0 ? (c0.parentElement.style.height || '') : '';
-      const grid = ['top', 'middle', 'bottom'].map((v) => ['left', 'center', 'right'].map((h) => `<button type="button" data-o="t:align" data-v="${v}|${h}" ${d} aria-label="${v} ${h}" aria-pressed="${va === v && ha === h}" class="h-8 rounded-sm border border-light-outline flex items-center justify-center hover:bg-light-surface-subtle aria-pressed:bg-light-primary-container aria-pressed:border-light-primary disabled:opacity-40"><span class="w-2 h-2 rounded-full ${va === v && ha === h ? 'bg-light-primary' : 'bg-light-on-surface-disabled'}"></span></button>`).join('')).join('');
-      const cbtn = (v, label, ic) => tbtn('t:cb', ic, label, d, false, '').replace('data-o="t:cb"', `data-o="t:cb" data-v="${v}"`);
       return `${ctx.head('table_chart', 'Table', `${rows} ${rows === 1 ? 'row' : 'rows'} × ${cols} ${cols === 1 ? 'column' : 'columns'} · in ${esc(sec.dataset.title)}`)}
         ${readOnly(t)}
-        ${linked ? note(`${icon('link', 14)} Linked to <b>${esc(linked)}</b>. The rows and cells update from the spreadsheet, so they cannot be edited here. You can still change the look. Detach it from the Table controls menu to edit it by hand.`) : ''}
-        ${grp('design', 'Design', `
-          ${fld('Caption', `<input data-o="t:caption" type="text" value="${esc(t.dataset.caption || '')}" placeholder="Add caption" ${d} class="${INP}">`)}
-          ${fld('Style', `<div class="flex items-center gap-sm"><span class="flex-1 text-body-md truncate">${esc(styleName(t.dataset.ts))}</span><button type="button" data-o="t:style" ${d} class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle disabled:opacity-50">${icon('brush', 16)}Change style</button></div>`)}
-          <div class="grid grid-cols-3 gap-sm">
-            ${fld('Borders', sel('t:border', [['', 'Auto'], ['none', 'None'], 1, 2, 3, 4, 5], t.dataset.border || '', d, 'Table borders'))}
-            ${fld('Padding', sel('t:pad', [['', '--Select--'], 0, 1, 2, 3, 4, 5], t.dataset.pad === undefined ? '' : t.dataset.pad, d, 'Table padding'))}
-            ${fld('Font size', sel('t:font', [['', '100%']].concat(Array.from({ length: 18 }, (_, i) => [`${10 + i * 5}%`, `${10 + i * 5}%`]).filter((x) => x[0] !== '100%')), t.style.fontSize || '', d, 'Table font size'))}</div>
-          ${fld('Numbering', `<div class="flex gap-xs">${sel('t:num', [['none', 'None'], ['auto', 'Auto'], ['manual', 'Manual']], num, d, 'Table numbering')}${num === 'manual' ? `<input data-o="t:numtext" type="text" value="${esc(t.dataset.numtext || '')}" placeholder="Table 4" ${d} aria-label="Manual number" class="${INP} w-28">` : ''}</div>`)}
-          <button type="button" data-o="t:clear" ${d} class="w-full inline-flex items-center justify-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle disabled:opacity-50" title="Resets style, border, font size, numbering, padding and all cell formatting">${icon('format_clear', 16)}Clear all formatting</button>`)}
-        ${grp('cell', `Cell <span class="text-body-sm font-normal text-light-on-surface-muted">· ${cellLabel}</span>`, `
-          <label class="flex items-center gap-sm text-body-md mb-sm"><input type="checkbox" data-o="t:header" ${hdr ? 'checked' : ''} ${d} class="rounded-sm border-light-outline-input text-light-primary focus:ring-0">Header cell</label>
-          ${fld('Font colour', clrBtn('t:fg', fg, d, 'Font colour'))}
-          ${fld('Background', clrBtn('t:bg', sc ? '' : bg, sc ? 'disabled' : d, 'Background colour'))}
-          <label class="flex items-center gap-sm text-body-md mb-xs"><input type="checkbox" data-o="t:sc" ${sc ? 'checked' : ''} ${d} class="rounded-sm border-light-outline-input text-light-primary focus:ring-0">Use section colour</label>
-          <div class="mb-sm">${sel('t:tint', [['', '--Select tint %--']].concat([10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((n) => [String(n), n + '%'])), sc ? tint : '', sc ? d : 'disabled', 'Tint')}</div>
-          ${fld('Text rotation', sel('t:rot', [['0', '0°'], ['90', '90°'], ['180', '180°'], ['270', '270°']], (c0 && c0.dataset.rot) || '0', d, 'Cell text rotation'))}
-          ${fld('Cell borders', `<div class="grid grid-cols-[1fr_4.5rem] gap-xs mb-xs">${sel('t:cbstyle', ['Solid', 'Dashed', 'Dotted', 'Double', 'Groove', 'Inset', 'Outset', 'Ridge'].map((x) => [x.toLowerCase(), x]), cb.style, d, 'Border style')}${sel('t:cbwidth', [1, 2, 3, 4, 5].map((n) => [n, n + ' px']), cb.width, d, 'Border width')}</div>
-            <div class="mb-xs">${clrBtn('t:cbcolor', cb.color, d, 'Border colour')}</div>
-            <div class="flex flex-wrap gap-xs">${cbtn('all', 'All borders', 'border_all')}${cbtn('outer', 'Outer borders', 'border_outer')}${cbtn('inner', 'Inner borders', 'border_inner')}${cbtn('none', 'No borders', 'border_clear')}${cbtn('left', 'Left border', 'border_left')}${cbtn('right', 'Right border', 'border_right')}${cbtn('top', 'Top border', 'border_top')}${cbtn('bottom', 'Bottom border', 'border_bottom')}</div>`)}`)}
-        ${grp('layout', 'Layout', `
-          ${fld('Table width', dim('tw', t.style.width, d, true))}
-          ${fld('Row height', dim('rh', rowh, d, false))}
-          ${fld('Column width', dim('cw', colw, d, false, true))}
-          <button type="button" data-o="t:distribute" ${d} class="w-full mb-sm inline-flex items-center justify-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle disabled:opacity-50">${icon('view_column', 16)}Distribute columns evenly</button>
-          ${fld('Contents', `<div class="grid grid-cols-3 gap-xs w-40">${grid}</div>`)}`)}
-        <p class="text-body-sm text-light-on-surface-muted">Cell settings apply to the cell with your cursor, or to every cell you have selected. Drag across cells, or hold Shift and click, to select several.</p>`;
+        ${linked ? note(`${icon('link', 20, 'shrink-0')}<span>Linked to <b>${esc(linked)}</b>. The rows and cells update from the spreadsheet, so they cannot be edited here. You can still change the look. Detach it on the Table Layout tab to edit it by hand.</span>`) : ''}
+        ${ribbonHint('Styles, borders, shading, captions, row and column sizes, and alignment', gotoBtn('tdesign', 'palette', 'Table Design') + gotoBtn('tlayout', 'dashboard_customize', 'Table Layout'))}
+        ${grp('tbl', 'table_chart', 'Whole table', 'Applies to every cell', `
+          ${fld('Table width', dim('tw', t.style.width, d, true, false, 'Table width'))}
+          ${fld('Outer border', sel('t:border', [['', 'Automatic'], ['none', 'None'], ...[1, 2, 3, 4, 5].map((n) => [n, `${n} px`])], t.dataset.border || '', d, 'Outer table border'), 'The line around the whole table. Borders between cells are on the Table Design tab.')}
+          ${fld('Text size', sel('t:font', [['', '100% (normal)']].concat(Array.from({ length: 18 }, (_, i) => [`${10 + i * 5}%`, `${10 + i * 5}%`]).filter((x) => x[0] !== '100%')), t.style.fontSize || '', d, 'Table text size'))}
+          ${actBtn('t:clear', 'format_clear', 'Clear all formatting', d, 'title="Resets style, border, text size, numbering, padding and all cell formatting"')}`)}
+        ${grp('cell', 'grid_on', 'Selected cells', cellLabel, `
+          ${tick('t:header', 'Header cell', 'Marks the cell as a heading. Screen readers announce it.', hdr, d)}
+          ${fld('Text colour', clrBtn('t:fg', fg, d, 'Text colour'))}
+          ${tick('t:sc', 'Use section colour', 'Fills the cell with the colour of its section.', sc, d)}
+          ${fld('Section colour strength', sel('t:tint', [['', 'Choose strength']].concat([10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map((n) => [String(n), n + '%'])), sc ? tint : '', sc ? d : 'disabled', 'Section colour strength'), sc ? '' : 'Switch on Use section colour first.')}`)}
+        <p class="text-body-sm text-light-on-surface-variant">Cell settings apply to the cell with your cursor, or to every cell you have selected. Drag across cells, or hold Shift and click, to select several.</p>`;
     }
 
     function clearFormatting(t) {
@@ -566,30 +555,15 @@
     function tableProp(o, el) {
       const t = curTable(); if (!t) return; const cs = cells(); const val = el.type === 'checkbox' ? el.checked : el.value;
       const each = (fn) => cs.forEach(fn);
-      if (o === 't:style') return styleDialog();
       if (o === 't:fg') return colourDialog('Font colour', hexOf(cs[0].style.color), (hex) => { mut(t, () => each((c) => { c.style.color = hex; })); ctx.refresh(); });
-      if (o === 't:bg') return colourDialog('Cell background', hexOf(cs[0].style.backgroundColor), (hex) => { mut(t, () => each((c) => { c.style.backgroundColor = hex; delete c.dataset.sc; })); ctx.refresh(); });
-      if (o === 't:cbcolor') return colourDialog('Border colour', S.cellBorder.color, (hex) => { S.cellBorder.color = hex || '#32373F'; ctx.renderPanel(); });
-      if (o === 't:cbstyle') { S.cellBorder.style = val; return; }
-      if (o === 't:cbwidth') { S.cellBorder.width = +val; return; }
       mut(t, () => {
-        if (o === 't:caption') { t.dataset.caption = val.trim(); if (!val.trim()) delete t.dataset.caption; }
-        else if (o === 't:border') { if (val) t.dataset.border = val; else delete t.dataset.border; }
-        else if (o === 't:pad') { if (val !== '') t.dataset.pad = val; else delete t.dataset.pad; }
+        if (o === 't:border') { if (val) t.dataset.border = val; else delete t.dataset.border; }
         else if (o === 't:font') t.style.fontSize = val;
-        else if (o === 't:num') { t.dataset.numbering = val; if (val === 'none') delete t.dataset.numbering; }
-        else if (o === 't:numtext') t.dataset.numtext = val.trim();
         else if (o === 't:clear') { clearFormatting(t); KS.toast('Formatting cleared. Discard the item if you want the saved version back.'); }
         else if (o === 't:header') each((c) => { if (c.tagName === (val ? 'TH' : 'TD')) return; const n = document.createElement(val ? 'th' : 'td'); [...c.attributes].forEach((a) => n.setAttribute(a.name, a.value)); n.innerHTML = c.innerHTML; c.replaceWith(n); cs[cs.indexOf(c)] = n; S.cellSel = S.cellSel.length ? cs : []; if (S.sel.cell === c) S.sel.cell = n; S.cellSel.forEach((x) => x.classList.add('ks-cellsel')); });
         else if (o === 't:sc') each((c) => { if (val) { c.dataset.sc = '1'; c.dataset.tint = c.dataset.tint || '30'; paintCellBg(c); } else { delete c.dataset.sc; c.style.backgroundColor = ''; } });
         else if (o === 't:tint') each((c) => { if (val) { c.dataset.tint = val; paintCellBg(c); } });
-        else if (o === 't:rot') each((c) => { const r = val; if (r === '0') { delete c.dataset.rot; c.style.writingMode = ''; c.style.rotate = ''; } else { c.dataset.rot = r; c.style.writingMode = r === '180' ? '' : 'vertical-rl'; c.style.rotate = r === '270' || r === '180' ? '180deg' : ''; } });
-        else if (o === 't:cb') applyBorders(t, el.dataset.v);
-        else if (o === 't:align') { const [v, h] = el.dataset.v.split('|'); each((c) => { c.style.verticalAlign = v; c.style.textAlign = h; }); }
-        else if (o === 't:distribute') { const g = gridOf(t), w = g[0].length; [...t.rows].forEach((r) => [...r.cells].forEach((c) => { c.style.width = (100 * (c.colSpan || 1) / w).toFixed(3) + '%'; })); KS.toast('Columns are now equal widths.'); }
         else if (o === 'd:tw') { t.style.width = dimRead($('panel'), 'tw', true); }
-        else if (o === 'd:rh') { const v = dimRead($('panel'), 'rh', false); const g = gridOf(t), bx = selBox(g, cs); for (let r = bx.r1; r <= bx.r2; r++) t.rows[r].style.height = v; }
-        else if (o === 'd:cw') { const v = dimRead($('panel'), 'cw', false); const g = gridOf(t), bx = selBox(g, cs); g.forEach((row) => row.forEach((c, i) => { if (i >= bx.c1 && i <= bx.c2 && (c.colSpan || 1) === 1) c.style.width = v; })); }
       });
       ctx.refresh();
     }
@@ -639,56 +613,35 @@
     }
     function imageBody() {
       const fig = S.sel.el, img = fig.querySelector('img'), sec = secOf(fig), ed = editable(fig), d = ed ? '' : 'disabled';
-      const u = S.imgUnit, wpx = parseFloat(img.style.width) || img.naturalWidth || 0, hpx = parseFloat(img.style.height) || img.naturalHeight || 0;
+      const wpx = parseFloat(img.style.width) || img.naturalWidth || 0, hpx = parseFloat(img.style.height) || img.naturalHeight || 0;
       const file = fig.dataset.file || 'image', lib = LIBRARY.find((x) => x.file === file);
-      const warns = [];
-      if (Math.max(wpx, hpx) > IMG_SPEC.maxPx) warns.push('Image size is larger than approved size.');
-      if (!IMG_SPEC.types.includes(ext(file))) warns.push('Image type is not an approved type.');
-      const num = fig.dataset.numbering || 'none', al = fig.dataset.align || 'block-center', dynamic = true;
-      const fmtRows = FORMATS.map(([k, l]) => `<li class="flex items-center gap-sm py-xs border-b border-light-outline-subtle text-body-sm"><span class="flex-1 min-w-0"><span class="block">${l}</span><span class="block text-light-on-surface-muted truncate">${fig.dataset['fmt' + k] ? esc(fig.dataset['fmt' + k]) : 'Uses the main image'}</span></span><button type="button" data-o="i:fmt" data-v="${k}" ${d} class="px-sm py-0.5 rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle disabled:opacity-50">Replace</button></li>`).join('');
+      const alt = (img.getAttribute('alt') || '').trim(), decorative = fig.dataset.decorative === '1';
+      const bigPx = Math.max(wpx, hpx) > IMG_SPEC.maxPx, badType = !IMG_SPEC.types.includes(ext(file));
+      const check = (ok, text) => `<li class="flex items-start gap-sm text-body-md">${icon(ok ? 'check_circle' : 'error', 20, ok ? 'text-light-success shrink-0' : 'text-light-error shrink-0')}<span class="min-w-0 break-words">${text}</span></li>`;
+      const altOk = decorative || !!alt;
+      const checks = [
+        check(altOk, decorative ? 'Marked as decorative. Screen readers skip it.' : alt ? `Alt text: \u201c${esc(alt)}\u201d` : 'No alt text. People using a screen reader will not know what this shows.'),
+        check(!bigPx, bigPx ? `Image size is larger than approved size (limit ${IMG_SPEC.maxPx} px).` : `Size is within the approved limit (${IMG_SPEC.maxPx} px).`),
+        check(!badType, badType ? 'Image type is not an approved type.' : `File type .${esc(ext(file))} is approved.`),
+      ].join('');
+      const fmtRows = FORMATS.map(([k, l]) => `<li class="flex items-center gap-sm py-sm border-b border-light-outline-subtle last:border-b-0"><span class="flex-1 min-w-0"><span class="block text-body-md font-medium">${l}</span><span class="block text-body-sm text-light-on-surface-variant truncate">${fig.dataset['fmt' + k] ? esc(fig.dataset['fmt' + k]) : 'Uses the main image'}</span></span><button type="button" data-o="i:fmt" data-v="${k}" ${d} class="shrink-0 px-md py-xs rounded-sm border border-light-outline text-label-lg hover:bg-light-surface-subtle disabled:opacity-50">Replace</button></li>`).join('');
       return `${ctx.head('image', 'Image', `In ${esc(sec.dataset.title)}`)}
         ${readOnly(fig)}
-        ${fld('Name', `<div class="flex items-center gap-sm"><img src="${img.src}" alt="" class="w-12 h-9 object-contain rounded-sm border border-light-outline-subtle bg-white"><div class="flex-1 min-w-0"><p class="text-body-md truncate" title="${esc(file)}">${esc(lib ? lib.name : file)}</p><p class="text-body-sm text-light-on-surface-muted truncate font-mono">${esc(file)}</p></div></div>
-          <button type="button" data-o="i:change" ${d} class="w-full mt-sm inline-flex items-center justify-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle disabled:opacity-50">${icon('swap_horiz', 16)}Change image</button>`)}
-        ${grp('link', 'Link', fig.dataset.link ? `<p class="text-body-sm break-all mb-sm">${esc(fig.dataset.link)}${fig.dataset.newwin === '1' ? ' (new window)' : ''}</p><div class="flex gap-xs"><button type="button" data-o="i:link" ${d} class="flex-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle disabled:opacity-50">Update link</button><button type="button" data-o="i:unlink" ${d} class="flex-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle disabled:opacity-50">Remove link</button></div>` : `<button type="button" data-o="i:link" ${d} class="w-full inline-flex items-center justify-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle disabled:opacity-50">${icon('link', 16)}Insert link</button>`)}
-        ${dynamic ? `<div class="mb-sm border-b border-light-outline-subtle pb-sm"><p class="text-label-lg py-xs">Content by reference</p><button type="button" data-o="i:cbr" ${d} title="Add Content By Reference" class="w-full inline-flex items-center justify-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle disabled:opacity-50">${icon('account_tree', 16)}Add content by reference</button><p class="text-body-sm text-light-on-surface-muted mt-xs">Dynamic documents only. Lets a field or data source choose the image at publish.</p></div>` : ''}
-        ${grp('details', 'Details', `
-          ${fld('Alt text', `<input data-o="i:alt" type="text" value="${esc(img.getAttribute('alt') || '')}" placeholder="Add alt" ${d} class="${INP}">${img.getAttribute('alt') ? '' : `<p class="text-body-sm text-light-warning mt-xs">${icon('warning_amber', 14)} No alt text. People using a screen reader will not know what this shows.</p>`}`)}
-          ${fld('Caption', `<input data-o="i:caption" type="text" value="${esc(fig.dataset.caption || '')}" placeholder="Add caption" ${d} class="${INP}">`)}
-          ${warns.map((w) => `<p class="flex items-start gap-xs text-body-sm text-light-on-error-container bg-light-error-container rounded-sm px-sm py-xs mb-xs">${icon('error_outline', 16)}<span>${w}</span></p>`).join('')}`)}
-        ${grp('size', 'Size', `
-          <div class="mb-sm">${sel('i:unit', UNITS, u, d, 'Units')}</div>
-          <div class="grid grid-cols-2 gap-sm mb-sm"><div><label for="imgW" class="block text-label-md text-light-on-surface-variant mb-xs">Width</label><input id="imgW" data-o="i:w" type="number" min="1" step="${u === 'px' ? 1 : 0.1}" value="${round(fromPx(wpx, u), u)}" ${d} class="${INP}"></div>
-            <div><label for="imgH" class="block text-label-md text-light-on-surface-variant mb-xs">Height</label><input id="imgH" data-o="i:h" type="number" min="1" step="${u === 'px' ? 1 : 0.1}" value="${round(fromPx(hpx, u), u)}" ${d} class="${INP}"></div></div>
-          <label class="flex items-center gap-sm text-body-md"><input type="checkbox" data-o="i:keep" ${S.imgKeep ? 'checked' : ''} class="rounded-sm border-light-outline-input text-light-primary focus:ring-0">Keep proportions</label>
-          <p class="text-body-sm text-light-on-surface-muted mt-xs">${Math.round(wpx)} × ${Math.round(hpx)} px · approved up to ${IMG_SPEC.maxPx} px</p>`)}
-        ${grp('numbering', 'Numbering', `
-          <div class="flex gap-xs mb-sm">${sel('i:num', [['none', 'None'], ['auto', 'Auto'], ['manual', 'Manual']], num, d, 'Image numbering')}${num !== 'none' ? sel('i:numtype', [['picture', 'Picture'], ['map', 'Map'], ['figure', 'Figure']], fig.dataset.numtype || 'figure', d, 'Numbering type') : ''}</div>
-          ${num === 'manual' ? `<input data-o="i:numtext" type="text" value="${esc(fig.dataset.numtext || '')}" placeholder="Figure 4" ${d} aria-label="Manual number" class="${INP}">` : ''}`)}
-        ${grp('layout', 'Layout', `<p class="text-body-sm text-light-on-surface-variant mb-xs">Block sits on its own line. Inline lets text wrap around it.</p><div class="grid grid-cols-4 gap-xs">${ALIGNS.map(([v, ic, l]) => tbtn('i:align', ic, l, d, al === v).replace('data-o="i:align"', `data-o="i:align" data-v="${v}"`)).join('')}</div>`)}
-        ${grp('formats', 'Replace image for formats', `<ul>${fmtRows}</ul><p class="text-body-sm text-light-on-surface-muted mt-xs">A different file can be used for each output.</p>`)}`;
+        <div class="flex items-center gap-md rounded-md border border-light-outline-subtle p-md mb-md"><img src="${img.src}" alt="" class="w-16 h-12 object-contain rounded-sm border border-light-outline-subtle bg-white shrink-0">
+          <div class="min-w-0"><p class="text-body-md font-medium truncate" title="${esc(file)}">${esc(lib ? lib.name : file)}</p><p class="text-body-sm text-light-on-surface-variant truncate font-mono">${esc(file)}</p>
+            <p class="text-body-sm text-light-on-surface-variant">${round(fromPx(wpx, 'mm'), 'mm')} × ${round(fromPx(hpx, 'mm'), 'mm')} mm · ${Math.round(wpx)} × ${Math.round(hpx)} px</p></div></div>
+        ${ribbonHint('Changing the picture, alt text, size, position, wrapping, link and caption', gotoBtn('pic', 'image', 'Picture Format'))}
+        ${grp('checks', 'fact_check', 'Checks', altOk && !bigPx && !badType ? 'All good' : 'Needs attention', `<ul class="flex flex-col gap-sm">${checks}</ul>`)}
+        ${grp('link', 'link', 'Link', fig.dataset.link ? 'Linked' : 'No link', fig.dataset.link ? `<p class="text-body-md break-all">${esc(fig.dataset.link)}${fig.dataset.newwin === '1' ? ' <span class="text-body-sm text-light-on-surface-variant">(opens in a new window)</span>' : ''}</p>${actBtn('i:unlink', 'link_off', 'Remove link', d)}` : '<p class="text-body-md text-light-on-surface-variant">This image does not link anywhere. Add a link from the Picture Format tab.</p>')}
+        ${grp('cbr', 'account_tree', 'Content by reference', 'Dynamic documents only', `<p class="text-body-md text-light-on-surface-variant">Lets a field or data source choose the image when the document is published.</p>${actBtn('i:cbr', 'account_tree', 'Add content by reference', d, 'title="Add Content By Reference"')}`)}
+        ${grp('formats', 'devices', 'Replace image for formats', 'A different file for each output', `<ul>${fmtRows}</ul>`)}`;
     }
     function imageProp(o, el) {
-      const fig = S.sel.el; if (!fig || fig.tagName !== 'FIGURE') return; const img = fig.querySelector('img'), val = el.type === 'checkbox' ? el.checked : el.value, u = S.imgUnit;
-      if (o === 'i:change') return imagePicker('Change image', fig);
-      if (o === 'i:link') return linkDialog(fig);
+      const fig = S.sel.el; if (!fig || fig.tagName !== 'FIGURE') return;
       if (o === 'i:cbr') return KS.toast('Content by reference swaps this image for a reference to stored content. It is not built in this prototype yet.');
       if (o === 'i:fmt') { const k = el.dataset.v; return imagePickerFormat(fig, k); }
-      if (o === 'i:unit') { S.imgUnit = val; return ctx.renderPanel(); }
-      if (o === 'i:keep') { S.imgKeep = val; return; }
       mut(fig, () => {
-        if (o === 'i:alt') img.setAttribute('alt', val.trim());
-        else if (o === 'i:caption') { fig.dataset.caption = val.trim(); if (!val.trim()) delete fig.dataset.caption; }
-        else if (o === 'i:unlink') { delete fig.dataset.link; delete fig.dataset.newwin; }
-        else if (o === 'i:num') { fig.dataset.numbering = val; if (val === 'none') delete fig.dataset.numbering; }
-        else if (o === 'i:numtype') fig.dataset.numtype = val;
-        else if (o === 'i:numtext') fig.dataset.numtext = val.trim();
-        else if (o === 'i:align') fig.dataset.align = el.dataset.v;
-        else if (o === 'i:w' || o === 'i:h') {
-          const px = Math.max(1, Math.round(toPx(parseFloat(val) || 1, u))), w0 = parseFloat(img.style.width) || px, h0 = parseFloat(img.style.height) || px;
-          if (o === 'i:w') { img.style.width = px + 'px'; if (S.imgKeep) img.style.height = Math.round(px * h0 / w0) + 'px'; }
-          else { img.style.height = px + 'px'; if (S.imgKeep) img.style.width = Math.round(px * w0 / h0) + 'px'; }
-        }
+        if (o === 'i:unlink') { delete fig.dataset.link; delete fig.dataset.newwin; }
       });
       ctx.refresh();
     }

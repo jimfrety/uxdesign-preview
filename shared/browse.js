@@ -54,6 +54,7 @@
     I('d2', 'PDS — Growth Fund (2025 Q4)', 'Investment · Superseded', 'PDF', '2025-12-18', 'Public', 'Approved', 'Priya Naidoo', PD, 'Documents'),
     I('d3', 'TMD — Growth Fund (2026 Q2)', 'TMD · Current', 'PDF', '2026-04-27', 'Public', 'Approved', 'Marcus Chen', `${PD}TMD\\`, 'Documents', { fav: true, issue: 'Verification failed: 2 of 14 checks' }),
     I('d4', 'PDS — Conservative Fund (2026 Q1)', 'Investment · Current', 'PDF', '2026-03-14', 'Public', 'Approved', 'Aisha Patel', PD, 'Documents'),
+    I('d7', 'Fees and costs summary — Growth Fund', 'Fees · Current', 'PDF', '2026-10-14', 'Public', 'Approved', 'Priya Naidoo', PD, 'Documents'),
     I('d5', 'Climate Disclosure Report 2026', 'Climate · Annual', 'PDF', '2026-04-29', 'Internal', 'In review', 'Scott Marshall', `${R}Reports\\`, 'Documents'),
     I('d6', 'TMD breach register — Q1 2026', 'TMD · Internal', 'XLSX', '2026-03-30', 'Confidential', 'Approved', 'Marcus Chen', `${R}Reports\\`, 'Documents'),
     I('n1', 'BNZ KiwiSaver — Hampton balanced PDS', 'KiwiSaver · DDO BNZ', 'Document', '2024-08-03', 'Internal', 'Approved', 'Joe Bishop', `${PD}Reusable content\\`, 'Content'),
@@ -117,18 +118,30 @@
   const STATUS_STYLE = { Approved: 'bg-light-success-container text-light-on-success-container', 'In review': 'bg-light-warning-container text-light-on-warning-container', Draft: 'bg-light-surface-subtle border border-light-outline-subtle text-light-on-surface-variant', Locked: 'bg-[#E3EAF0] text-[#3F5361]' };
   const TABS = [['all', 'All', 'list'], ['issues', 'Issues', 'error_outline'], ['documents', 'Documents', 'description'], ['content', 'Content', 'link'], ['forms', 'Forms', 'dynamic_form']];
   const GROUPS = [['flat', 'Flat', 'list'], ['library', 'Library', 'inventory_2'], ['owner', 'Owner', 'person'], ['type', 'Type', 'account_tree']];
-  const COLS = [['name', 'File name'], ['type', 'File type'], ['modified', 'Date modified'], ['cls', 'Classification'], ['status', 'Status']];
+  const COLS = [['name', 'File name'], ['type', 'File type'], ['modified', 'Date modified'], ['cls', 'Classification'], ['status', 'State']];
+
+  /* ---------- Layout: widths you can drag (kept for next time) ---------- */
+  const DEF = { wL: 288, wP: 360, cols: { name: 340, type: 110, modified: 150, cls: 150, status: 120 } };
+  const LIM = { wL: [200, 520], wP: [300, 640], col: 70, colMax: 700, actions: 130 };
+  const LAY_KEY = 'ks.browse.layout';
+  const lay = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem(LAY_KEY)) || {}; } catch (e) { /* not available */ } return { wL: +o.wL || DEF.wL, wP: +o.wP || DEF.wP, cols: { ...DEF.cols, ...(o.cols || {}) } }; })();
+  const saveLay = () => { try { localStorage.setItem(LAY_KEY, JSON.stringify(lay)); } catch (e) { /* not available */ } };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, Math.round(v)));
 
   /* ---------- State ---------- */
-  const st = { folder: 'all', include: true, tab: 'all', q: '', cls: new Set(), owner: new Set(), cat: new Set(), layout: 'table', group: 'flat', sort: { k: 'modified', dir: -1 }, open: new Set(['\\Root\\']), treeQ: '', treeFilter: false, panel: true, menu: null, sel: null, fresh: new Set() };
+  const st = { folder: 'all', include: true, tab: 'all', q: '', cls: new Set(), owner: new Set(), cat: new Set(), layout: 'table', group: 'flat', sort: { k: 'modified', dir: -1 }, open: new Set(['\\Root\\']), treeQ: '', treeFilter: false, panel: true, menu: null, sel: null, fresh: new Set(), aiOn: false, ai: null, aiOrder: false };
+  /* AI search (browse-ai.js): a plain English question read as filters and keywords */
+  let AIS = null;
+  const aiActive = () => !!(st.aiOn && st.ai);
   const inFolder = (it) => {
+    if (aiActive() && AIS.hasFolder(st.ai)) return true; /* a folder named in the question replaces the folder you had open */
     if (st.folder === 'all') return true;
     if (st.folder === 'fav') return !!it.fav;
     return st.include ? it.folder.startsWith(st.folder) : it.folder === st.folder;
   };
   const textOf = (it) => `${it.name} ${it.meta} ${it.owner} ${it.type} ${it.cat} ${it.cls} ${it.status}`.toLowerCase();
   const passes = (it, skipTab) => inFolder(it)
-    && (!st.q || st.q.toLowerCase().split(/\s+/).every((w) => textOf(it).includes(w)))
+    && (aiActive() ? AIS.test(st.ai, it).ok : (!st.q || st.q.toLowerCase().split(/\s+/).every((w) => textOf(it).includes(w))))
     && (!st.cls.size || st.cls.has(it.cls)) && (!st.owner.size || st.owner.has(it.owner)) && (!st.cat.size || st.cat.has(it.cat))
     && (skipTab || st.tab === 'all' || (st.tab === 'issues' ? !!it.issue : TAB_OF[it.cat] === st.tab));
   const countUnder = (path) => ITEMS.filter((it) => it.folder.startsWith(path)).length;
@@ -151,17 +164,17 @@
 
   const nameCell = (it) => `<div class="flex items-center gap-md min-w-0">${fileIcon(it)}
       <div class="min-w-0"><div class="flex items-center gap-xs min-w-0"><button type="button" data-open="${it.id}" ${st.sel === it.id ? 'aria-current="true"' : ''} class="text-title-sm text-light-on-surface truncate text-left hover:underline hover:text-light-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded-sm">${esc(it.name)}</button>${issueMark(it)}</div>
-        <p class="text-body-sm text-light-on-surface-muted truncate">${esc(it.meta)} · ${esc(it.owner)}</p></div></div>`;
+        <p class="text-body-sm text-light-on-surface-muted truncate">${esc(it.meta)} · ${esc(it.owner)}</p>${aiActive() ? AIS.whyLine(st.ai, it) : ''}</div></div>`;
   const row = (it) => `<tr data-row="${it.id}" class="border-t border-light-outline-subtle cursor-pointer ${st.sel === it.id ? 'bg-light-primary-container' : st.fresh.has(it.id) ? 'bg-light-success-container' : 'hover:bg-light-surface-subtle'}">
-      <td class="px-md py-sm max-w-[360px]">${nameCell(it)}</td>
-      <td class="px-md py-sm text-body-md">${esc(it.type)}</td>
-      <td class="px-md py-sm text-body-md whitespace-nowrap tabular-nums">${esc(fmt(it.modified))}</td>
-      <td class="px-md py-sm">${clsChip(it.cls)}</td>
-      <td class="px-md py-sm">${statusChip(it.status)}</td>
+      <td class="px-md py-sm overflow-hidden">${nameCell(it)}</td>
+      <td class="px-md py-sm text-body-md overflow-hidden text-ellipsis whitespace-nowrap">${esc(it.type)}</td>
+      <td class="px-md py-sm text-body-md whitespace-nowrap tabular-nums overflow-hidden text-ellipsis">${esc(fmt(it.modified))}</td>
+      <td class="px-md py-sm overflow-hidden">${clsChip(it.cls)}</td>
+      <td class="px-md py-sm overflow-hidden">${statusChip(it.status)}</td>
       <td class="px-md py-sm">${actions(it)}</td></tr>`;
   const card = (it) => `<article data-row="${it.id}" class="rounded-md border p-md flex flex-col gap-sm cursor-pointer ${st.sel === it.id ? 'border-light-primary bg-light-primary-container' : 'border-light-outline-subtle bg-light-surface hover:border-light-outline'}">
       <div class="flex items-start gap-sm">${fileIcon(it)}<div class="min-w-0 flex-1"><div class="flex items-center gap-xs"><button type="button" data-open="${it.id}" class="text-title-md text-left hover:underline hover:text-light-primary rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${esc(it.name)}</button>${issueMark(it)}</div>
-        <p class="text-body-sm text-light-on-surface-muted">${esc(it.meta)}</p></div></div>
+        <p class="text-body-sm text-light-on-surface-muted">${esc(it.meta)}</p>${aiActive() ? AIS.whyLine(st.ai, it) : ''}</div></div>
       <div class="flex flex-wrap items-center gap-xs">${clsChip(it.cls)}${statusChip(it.status)}<span class="inline-flex items-center px-sm py-xs rounded-sm text-label-sm bg-light-surface-subtle text-light-on-surface-variant">${esc(it.type)}</span></div>
       <div class="mt-auto pt-sm border-t border-light-outline-subtle flex items-center justify-between gap-sm"><span class="text-body-sm text-light-on-surface-muted truncate">${esc(it.owner)} · ${esc(fmt(it.modified))}</span>${actions(it)}</div></article>`;
 
@@ -173,10 +186,13 @@
     return names.map((n) => [n, list.filter((i) => key(i) === n)]);
   };
   const head = ([k, l]) => {
-    const on = st.sort.k === k;
-    return `<th scope="col" aria-sort="${on ? (st.sort.dir > 0 ? 'ascending' : 'descending') : 'none'}" class="px-md py-sm text-left text-label-md font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-subtle">
-      <button type="button" data-sort="${k}" class="inline-flex items-center gap-xs hover:text-light-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded-sm">${l}${icon(on ? (st.sort.dir > 0 ? 'arrow_upward' : 'arrow_downward') : 'unfold_more', 14, on ? 'text-light-primary' : 'text-light-on-surface-muted')}</button></th>`;
+    const on = st.sort.k === k && !(aiActive() && st.aiOrder);
+    return `<th scope="col" aria-sort="${on ? (st.sort.dir > 0 ? 'ascending' : 'descending') : 'none'}" class="relative overflow-hidden px-md py-sm text-left text-label-md font-semibold text-light-on-surface bg-light-surface border-b border-light-outline-subtle">
+      <button type="button" data-sort="${k}" class="inline-flex items-center gap-xs hover:text-light-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded-sm">${l}${icon(on ? (st.sort.dir > 0 ? 'arrow_upward' : 'arrow_downward') : 'unfold_more', 14, on ? 'text-light-primary' : 'text-light-on-surface-muted')}</button>
+      <div role="separator" tabindex="0" data-colrz="${k}" aria-orientation="vertical" aria-label="Resize the ${esc(l)} column. Drag, or use the left and right arrow keys. Double-click to reset." aria-valuemin="${LIM.col}" aria-valuemax="${LIM.colMax}" aria-valuenow="${lay.cols[k]}" title="Drag to resize" class="absolute top-0 right-0 h-full w-2 cursor-col-resize hover:bg-light-primary/40 focus-visible:bg-light-primary/60 focus-visible:outline-none"></div></th>`;
   };
+
+  const tableW = () => `width:max(100%,${COLS.reduce((n, [k]) => n + lay.cols[k], 0) + LIM.actions}px)`;
 
   /* ---------- Painting ---------- */
   let root;
@@ -224,13 +240,16 @@
     scope.forEach((i) => { if (n[TAB_OF[i.cat]] !== undefined) n[TAB_OF[i.cat]]++; });
     $('#bw-tabs').innerHTML = TABS.map(([k, l, ic]) => `<button type="button" role="tab" aria-selected="${st.tab === k}" data-tab="${k}" tabindex="${st.tab === k ? 0 : -1}" class="inline-flex items-center gap-xs px-sm py-xs rounded-md border text-label-md ${st.tab === k ? 'bg-light-primary-container border-light-primary text-light-primary' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 16)}${l} <span class="tabular-nums">(${n[k]})</span></button>`).join('');
 
-    const list = ITEMS.filter((i) => passes(i)).sort(cmp);
+    if (aiActive()) st.ai.mode = 'all';
+    if (aiActive() && ITEMS.filter((i) => passes(i)).length === 0 && st.ai.parsed.cons.filter((c) => c.group === 'kw' && !st.ai.off.has(c.id)).length > 1) st.ai.mode = 'any';
+    const list = ITEMS.filter((i) => passes(i)).sort(aiActive() && st.aiOrder ? (a, b) => (AIS.test(st.ai, b).score - AIS.test(st.ai, a).score) || cmp(a, b) : cmp);
+    paintAi(list);
     const realFolder = st.folder !== 'all' && st.folder !== 'fav';
     const subs = realFolder && NODE(st.folder) && NODE(st.folder).kids.length;
     $('#bw-crumb').innerHTML = `${crumb()}${subs ? `<label class="inline-flex items-center gap-xs text-body-sm text-light-on-surface-variant ml-md cursor-pointer"><input type="checkbox" data-include ${st.include ? 'checked' : ''} class="rounded-sm border-light-outline-input text-light-primary focus:ring-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">Include subfolders</label>` : ''}
       <span class="ml-auto text-body-sm text-light-on-surface-muted tabular-nums" role="status" aria-live="polite">${list.length} ${list.length === 1 ? 'item' : 'items'}</span>`;
 
-    const active = st.cls.size + st.owner.size + st.cat.size + (st.q ? 1 : 0) + (st.tab !== 'all' ? 1 : 0);
+    const active = st.cls.size + st.owner.size + st.cat.size + (st.q || aiActive() ? 1 : 0) + (st.tab !== 'all' ? 1 : 0);
     if (!list.length && !active && st.folder !== 'all' && st.folder !== 'fav') {
       $('#bw-results').innerHTML = `<div class="rounded-md border border-dashed border-light-outline py-3xl px-lg flex flex-col items-center gap-sm text-center">${icon('folder_open', 32, 'text-light-on-surface-muted')}
         <p class="text-title-md">This folder is empty</p><p class="text-body-sm text-light-on-surface-variant">Upload files into it, or choose another folder.</p>
@@ -243,12 +262,42 @@
       $('#bw-results').innerHTML = groupsOf(list).map(([g, rows]) => `${g ? `<h3 class="text-label-md text-light-on-surface-variant mt-md mb-xs first:mt-0">${esc(g)} <span class="tabular-nums">(${rows.length})</span></h3>` : ''}
         <div class="grid grid-cols-1 xl:grid-cols-2 gap-md">${rows.map(card).join('')}</div>`).join('');
     } else {
-      $('#bw-results').innerHTML = `<div class="rounded-md border border-light-outline-subtle overflow-x-auto"><table class="w-full min-w-[600px] border-collapse">
+      $('#bw-results').innerHTML = `<div class="rounded-md border border-light-outline-subtle overflow-x-auto"><table id="bw-table" class="border-collapse" style="table-layout:fixed;${tableW()}">
+        <colgroup>${COLS.map(([k]) => `<col data-col="${k}" style="width:${lay.cols[k]}px">`).join('')}<col></colgroup>
         <thead><tr>${COLS.map(head).join('')}<th scope="col" class="px-md py-sm text-right text-label-md font-semibold bg-light-surface border-b border-light-outline-subtle"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>${groupsOf(list).map(([g, rows]) => `${g ? `<tr class="bg-light-surface-subtle border-t border-light-outline-subtle"><th colspan="6" scope="colgroup" class="px-md py-xs text-left text-label-md text-light-on-surface-variant">${esc(g)} <span class="tabular-nums">(${rows.length})</span></th></tr>` : ''}${rows.map(row).join('')}`).join('')}</tbody></table></div>`;
     }
     labels(active);
     paintUploadLabel();
+  }
+
+  /* The AI search panel: how the question was read, and what was found */
+  function paintAi(list) {
+    const box = $('#bw-ai'); if (!box) return;
+    box.classList.toggle('hidden', !st.aiOn);
+    if (!st.aiOn) { box.innerHTML = ''; return; }
+    const scope = st.ai && AIS.hasFolder(st.ai) ? '' : st.folder === 'all' ? ' in all folders' : st.folder === 'fav' ? ' in your favourites' : ` in ${NODE(st.folder) ? NODE(st.folder).name : 'this folder'}${st.include && NODE(st.folder) && NODE(st.folder).kids.length ? ' and its subfolders' : ''}`;
+    const countWithout = (id) => { const keep = st.ai.off; st.ai.off = new Set([...keep, id]); const k = ITEMS.filter((i) => passes(i)).length; st.ai.off = keep; return k; };
+    box.innerHTML = AIS.panel(st.ai, list, scope, countWithout);
+  }
+  function setAiMode(on) {
+    st.aiOn = on; st.ai = null; st.aiOrder = false;
+    const b = $('#bw-ai-toggle'), q = $('#bw-q'), go = $('#bw-ai-go');
+    b.setAttribute('aria-pressed', String(on));
+    b.className = `shrink-0 inline-flex items-center gap-xs px-sm py-xs rounded-sm border text-label-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary ${on ? 'border-light-primary bg-light-primary text-light-on-primary' : 'border-light-outline text-light-on-surface hover:bg-light-surface-subtle'}`;
+    go.classList.toggle('hidden', !on);
+    $('#bw-q-icon').innerHTML = icon(on ? 'auto_awesome' : 'search', 18);
+    q.placeholder = on ? 'Ask in plain English, for example: approved PDFs about fees from last year' : 'Search across documents, content, forms, and templates…';
+    q.classList.toggle('border-light-primary', on);
+    st.q = ''; q.value = ''; q.focus();
+    paintResults();
+  }
+  function runAi(text) {
+    const q = String(text == null ? $('#bw-q').value : text).trim(); $('#bw-q').value = q;
+    if (!q) { st.ai = null; paintResults(); return; }
+    st.ai = { parsed: AIS.parse(q), off: new Set(), mode: 'all' }; st.aiOrder = true;
+    paintResults();
+    const p = $('#bw-ai [role="status"]'); if (p) p.setAttribute('tabindex', '-1');
   }
 
   const setLabel = (key, base, set) => {
@@ -260,7 +309,7 @@
     setLabel('cls', 'Classification', st.cls); setLabel('owner', 'Owner', st.owner); setLabel('cat', 'Category', st.cat);
     $('[data-menu="view"] .lbl').textContent = `View: ${st.layout === 'table' ? 'Table' : 'Cards'} · ${GROUPS.find((g) => g[0] === st.group)[1]}`;
     $('#bw-clear').classList.toggle('hidden', !(st.cls.size + st.owner.size + st.cat.size));
-    $('#bw-search-clear').classList.toggle('hidden', !st.q);
+    $('#bw-search-clear').classList.toggle('hidden', !(st.q || st.ai));
   }
 
   /* ---------- Menus ---------- */
@@ -291,12 +340,12 @@
   let foldedByPanel = false;
   const showFolders = (show) => { $('#bw-folders').classList.toggle('hidden', !show); $('#bw-show').classList.toggle('hidden', show); };
   function panelToggled(open) {
-    if (upload) upload.setRight(open ? 424 : 16);
+    if (upload) upload.setRight(open ? lay.wP + 64 : 16);
     if (open && window.innerWidth < 1700 && !$('#bw-folders').classList.contains('hidden')) { showFolders(false); foldedByPanel = true; }
     else if (!open && foldedByPanel) { showFolders(true); foldedByPanel = false; }
   }
   const makeProps = () => window.KSBrowseProps.create({
-    panel: $('#bw-panel'), rail: $('#bw-rail'), onToggle: (open) => panelToggled(open), items: ITEMS, fmt, fileIcon, clsChip, statusChip, copyPath: (it) => copyPath(it), openItem: (it) => openItem(it), toggleFav: (it) => toggleFav(it),
+    panel: $('#bw-panel'), rail: $('#bw-rail'), onToggle: (open) => panelToggled(open), items: ITEMS, classes: CLASSES, states: Object.keys(STATUS_STYLE), fmt, fileIcon, clsChip, statusChip, copyPath: (it) => copyPath(it), openItem: (it) => openItem(it), toggleFav: (it) => toggleFav(it),
     onChange: () => { ITEMS.forEach((i) => { i.owner = props.primaryOwner(i); }); OWNERS = [...new Set(ITEMS.map((i) => i.owner))].sort(); [...st.owner].forEach((o) => { if (!OWNERS.includes(o)) st.owner.delete(o); }); paintResults(); },
   });
 
@@ -349,7 +398,7 @@
     paintTree(); paintResults(); return it;
   }
   function showUploaded(it) {
-    st.q = ''; st.tab = 'all'; st.cls.clear(); st.owner.clear(); st.cat.clear(); $('#bw-q').value = '';
+    st.q = ''; st.ai = null; st.tab = 'all'; st.cls.clear(); st.owner.clear(); st.cat.clear(); $('#bw-q').value = '';
     setFolder(it.folder); selectItem(it);
     const row = [...root.querySelectorAll('[data-row]')].find((r) => r.dataset.row === it.id); if (row) row.scrollIntoView({ block: 'center' });
   }
@@ -385,7 +434,53 @@
     st.include = true; paintTree(); paintResults(); paintUploadLabel();
     try { history.replaceState(null, '', key === 'all' ? 'browse.html' : `browse.html?folder=${encodeURIComponent(key)}`); } catch (e) { /* not available */ }
   }
-  function clearAll() { st.cls.clear(); st.owner.clear(); st.cat.clear(); st.q = ''; st.tab = 'all'; $('#bw-q').value = ''; paintResults(); }
+  function clearAll() { st.cls.clear(); st.owner.clear(); st.cat.clear(); st.q = ''; st.ai = null; st.tab = 'all'; $('#bw-q').value = ''; paintResults(); }
+
+  /* ---------- Resizing: the two side panels and the table columns ---------- */
+  /* One drag or keyboard routine. dir is 1 when moving right makes the thing wider, -1 when it makes it narrower */
+  function resizable(handle, { get, set, min, max, dir, reset, done }) {
+    const sync = () => handle.setAttribute('aria-valuenow', String(get()));
+    const apply = (v) => { set(clamp(v, min(), max())); sync(); };
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.button) return; e.preventDefault(); handle.setPointerCapture(e.pointerId);
+      const x0 = e.clientX, w0 = get(); document.body.style.cursor = 'col-resize'; document.body.style.userSelect = 'none';
+      const move = (m) => apply(w0 + dir * (m.clientX - x0));
+      const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); handle.removeEventListener('pointercancel', up); document.body.style.cursor = ''; document.body.style.userSelect = ''; done(); };
+      handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', up); handle.addEventListener('pointercancel', up);
+    });
+    handle.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 48 : 16;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); apply(get() + dir * (e.key === 'ArrowRight' ? step : -step)); done(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); apply(e.key === 'Home' ? min() : max()); done(); }
+    });
+    handle.addEventListener('dblclick', (e) => { e.preventDefault(); apply(reset()); done(); });
+    sync();
+  }
+  /* The results area keeps at least this much room */
+  const CENTRE_MIN = 420;
+  const spare = (other) => { const box = $('#bw-folders').parentElement; return box.clientWidth - 44 - other - CENTRE_MIN; };
+  const foldersShown = () => !$('#bw-folders').classList.contains('hidden');
+  const panelShown = () => !$('#bw-panel').classList.contains('hidden');
+  function wireResize() {
+    resizable($('#bw-rz-l'), {
+      get: () => lay.wL, set: (v) => { lay.wL = v; $('#bw-folders').style.width = v + 'px'; },
+      min: () => LIM.wL[0], max: () => Math.max(LIM.wL[0], Math.min(LIM.wL[1], spare(panelShown() ? lay.wP : 0))), dir: 1, reset: () => DEF.wL, done: saveLay,
+    });
+    resizable($('#bw-rz-p'), {
+      get: () => lay.wP, set: (v) => { lay.wP = v; $('#bw-panel').style.width = v + 'px'; if (upload && panelShown()) upload.setRight(v + 64); },
+      min: () => LIM.wP[0], max: () => Math.max(LIM.wP[0], Math.min(LIM.wP[1], spare(foldersShown() ? lay.wL : 0))), dir: -1, reset: () => DEF.wP, done: saveLay,
+    });
+    /* Table columns: the header cells are repainted often, so the handles are found again each time */
+    const colOf = (h) => ({ get: () => lay.cols[h.dataset.colrz], set: (v) => { lay.cols[h.dataset.colrz] = v; const c = root.querySelector(`col[data-col="${h.dataset.colrz}"]`), t = $('#bw-table'); if (c) c.style.width = v + 'px'; if (t) t.style.width = `max(100%,${COLS.reduce((n, [k]) => n + lay.cols[k], 0) + LIM.actions}px)`; } });
+    const stop = (e) => { if (e.target.closest('[data-colrz]')) e.stopPropagation(); };
+    root.addEventListener('click', stop, true);
+    const bind = (h) => {
+      if (h._rz) return; h._rz = true; const c = colOf(h);
+      resizable(h, { ...c, min: () => LIM.col, max: () => LIM.colMax, dir: 1, reset: () => DEF.cols[h.dataset.colrz], done: saveLay });
+    };
+    const scan = () => root.querySelectorAll('[data-colrz]').forEach(bind);
+    new MutationObserver(scan).observe($('#bw-results'), { childList: true }); scan();
+  }
 
   /* ---------- Mount ---------- */
   function mount(el) {
@@ -401,7 +496,8 @@
       </div>
       <div class="p-lg">
         <div class="bg-light-surface border border-light-outline-subtle rounded-md flex min-h-[620px]">
-          <aside id="bw-folders" aria-label="Folders" class="w-72 shrink-0 border-r border-light-outline-subtle p-lg flex flex-col gap-md">
+          <aside id="bw-folders" aria-label="Folders" style="width:${lay.wL}px" class="relative shrink-0 border-r border-light-outline-subtle p-lg flex flex-col gap-md">
+            <div role="separator" tabindex="0" id="bw-rz-l" aria-orientation="vertical" aria-label="Resize the folders panel. Drag, or use the left and right arrow keys. Double-click to reset." title="Drag to resize" class="absolute top-0 -right-[3px] h-full w-[6px] z-10 cursor-col-resize hover:bg-light-primary/40 focus-visible:bg-light-primary/60 focus-visible:outline-none"></div>
             <div class="flex items-center justify-between"><h2 class="text-title-md">Folders</h2>
               <button type="button" id="bw-close" aria-label="Close the folders panel" title="Close panel" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close', 18)}</button></div>
             <div class="flex flex-col gap-sm">
@@ -418,12 +514,15 @@
               <button type="button" id="bw-show" class="hidden inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${solidIcon('folder', 16)}Folders</button>
               <div class="relative flex-1">
                 <label class="sr-only" for="bw-q">Search across documents, content, forms, and templates</label>
-                <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
+                <span id="bw-q-icon" class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
                 <input id="bw-q" type="search" autocomplete="off" placeholder="Search across documents, content, forms, and templates…" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle pl-xl pr-xl py-sm text-body-md placeholder:text-light-on-surface-muted focus:border-light-primary focus:bg-light-surface focus:ring-0">
                 <button type="button" id="bw-search-clear" aria-label="Clear the search" class="hidden absolute right-sm top-1/2 -translate-y-1/2 w-6 h-6 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-hover">${icon('close', 16)}</button></div>
+              <button type="button" id="bw-ai-go" class="hidden shrink-0 inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('send', 16)}Ask</button>
+              <button type="button" id="bw-ai-toggle" aria-pressed="false" title="Ask in plain English instead of searching for words" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('auto_awesome', 16)}AI search</button>
               <button type="button" id="bw-cmdk" title="Focus the search box (Cmd or Ctrl + K)" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-body-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('keyboard_command_key', 16)}K</button>
               <button type="button" data-upload title="Upload files" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('upload', 16)}Upload</button>
             </div>
+            <div id="bw-ai" class="hidden"></div>
             <div id="bw-tabs" role="tablist" aria-label="What to show" class="flex flex-wrap items-center gap-sm"></div>
             <div class="flex flex-wrap items-center gap-xs">
               ${filterBtn('cls', 'Classification')}${filterBtn('owner', 'Owner')}${filterBtn('cat', 'Category')}${filterBtn('view', 'View')}
@@ -432,11 +531,14 @@
             <div id="bw-crumb" class="flex flex-wrap items-center gap-sm min-h-[24px]"></div>
             <div id="bw-results" class="flex flex-col"></div>
           </section>
-          <aside id="bw-panel" class="hidden w-[360px] shrink-0 border-l border-light-outline-subtle bg-light-surface flex flex-col sticky top-0 self-start h-[calc(100vh-48px)]"></aside>
+          <aside id="bw-panel" style="width:${lay.wP}px" class="hidden shrink-0 border-l border-light-outline-subtle bg-light-surface flex flex-col sticky top-0 self-start h-[calc(100vh-48px)]"></aside>
           <div class="w-11 shrink-0 border-l border-light-outline-subtle"><div id="bw-rail" role="tablist" aria-orientation="vertical" aria-label="Item details" class="sticky top-0 py-sm flex flex-col items-center gap-xs"></div></div>
         </div>
       </div>`;
+    AIS = window.KSBrowseAI.create({ me: window.KSO ? window.KSO.ME : 'Jennifer Park', today: KS.TODAY, owners: () => OWNERS, folders: () => NODES });
     props = makeProps(); upload = makeUpload(); paintUploadLabel();
+    $('#bw-panel').insertAdjacentHTML('afterbegin', `<div role="separator" tabindex="0" id="bw-rz-p" aria-orientation="vertical" aria-label="Resize the details panel. Drag, or use the left and right arrow keys. Double-click to reset." title="Drag to resize" class="absolute top-0 -left-[3px] h-full w-[6px] z-10 cursor-col-resize hover:bg-light-primary/40 focus-visible:bg-light-primary/60 focus-visible:outline-none"></div>`);
+    wireResize();
 
     /* ----- events ----- */
     root.addEventListener('click', (e) => {
@@ -448,15 +550,21 @@
         const again = [...root.querySelectorAll('[data-expand]')].find((x) => x.dataset.expand === p); if (again) again.focus(); return;
       }
       if ((b = t('[data-tab]'))) { st.tab = b.dataset.tab; paintResults(); const a = [...root.querySelectorAll('[data-tab]')].find((x) => x.dataset.tab === st.tab); if (a) a.focus(); return; }
-      if ((b = t('[data-sort]'))) { const k = b.dataset.sort; st.sort = { k, dir: st.sort.k === k ? -st.sort.dir : (k === 'modified' ? -1 : 1) }; paintResults(); const a = [...root.querySelectorAll('[data-sort]')].find((x) => x.dataset.sort === k); if (a) a.focus(); return; }
+      if ((b = t('[data-sort]'))) { st.aiOrder = false; const k = b.dataset.sort; st.sort = { k, dir: st.sort.k === k ? -st.sort.dir : (k === 'modified' ? -1 : 1) }; paintResults(); const a = [...root.querySelectorAll('[data-sort]')].find((x) => x.dataset.sort === k); if (a) a.focus(); return; }
       if ((b = t('[data-open]'))) return openItem(ITEMS.find((i) => i.id === b.dataset.open));
       if ((b = t('[data-fav]'))) return toggleFav(ITEMS.find((i) => i.id === b.dataset.fav));
       if ((b = t('[data-more]'))) return openRowMenu(b, ITEMS.find((i) => i.id === b.dataset.more));
       if (t('[data-upload]')) return upload.pick(uploadDest());
       if ((b = t('[data-stub]'))) return KS.toast(`${b.dataset.stub} isn't part of this prototype`);
       if (t('#bw-clear') || t('[data-clear]')) { if (t('[data-clear]')) clearAll(); else { st.cls.clear(); st.owner.clear(); st.cat.clear(); paintResults(); } if (st.menu) openMenu(st.menu); return; }
-      if (t('#bw-search-clear')) { st.q = ''; $('#bw-q').value = ''; paintResults(); $('#bw-q').focus(); return; }
+      if (t('#bw-search-clear')) { st.q = ''; st.ai = null; $('#bw-q').value = ''; paintResults(); $('#bw-q').focus(); return; }
       if (t('#bw-cmdk')) return $('#bw-q').focus();
+      if (t('#bw-ai-toggle')) return setAiMode(!st.aiOn);
+      if (t('#bw-ai-go')) return runAi();
+      if ((b = t('[data-ai-ex]'))) return runAi(b.dataset.aiEx);
+      if ((b = t('[data-ai-off]'))) { st.ai.off.add(b.dataset.aiOff); return paintResults(); }
+      if ((b = t('[data-ai-on]'))) { st.ai.off.delete(b.dataset.aiOn); return paintResults(); }
+      if ((b = t('[data-ai-narrow]'))) return runAi(`${st.ai.parsed.raw} ${b.dataset.aiNarrow}`);
       if (t('#bw-close')) { foldedByPanel = false; showFolders(false); $('#bw-show').focus(); return; }
       if (t('#bw-show')) { foldedByPanel = false; showFolders(true); return $('#bw-all').focus(); }
       if (t('#bw-treefilter')) {
@@ -474,7 +582,7 @@
       else if (o.hasAttribute('data-include')) { st.include = o.checked; paintTree(); paintResults(); $('[data-include]').focus(); }
     });
     root.addEventListener('input', (e) => {
-      if (e.target.id === 'bw-q') { st.q = e.target.value.trim(); paintResults(); }
+      if (e.target.id === 'bw-q' && !st.aiOn) { st.q = e.target.value.trim(); paintResults(); }
       if (e.target.id === 'bw-treeinput') { st.treeQ = e.target.value; paintTree(); }
     });
     /* Dragging files in */
@@ -494,7 +602,10 @@
       st.tab = TABS[j][0]; paintResults(); const a = root.querySelector(`[data-tab="${st.tab}"]`); if (a) a.focus(); e.preventDefault();
     });
     document.addEventListener('mousedown', (e) => { if (st.menu && !e.target.closest('[data-pop], [data-menu]')) closeMenu(false); });
-    root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && st.menu) { e.stopPropagation(); closeMenu(true); } });
+    root.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && st.menu) { e.stopPropagation(); closeMenu(true); }
+      else if (e.key === 'Enter' && st.aiOn && e.target.id === 'bw-q') { e.preventDefault(); runAi(); }
+    });
     document.addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#bw-q').focus(); } });
 
     paintTree(); paintResults();

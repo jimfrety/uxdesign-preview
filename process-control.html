@@ -17,6 +17,8 @@
   <script src="shared/ks.js"></script>
   <script src="shared/widgets.js"></script>
   <script src="shared/packages.js"></script>
+  <script src="shared/package-ai.js"></script>
+  <script src="shared/package-reports.js"></script>
   <script>
   (function () {
     'use strict';
@@ -28,14 +30,24 @@
     let cur = pkgs.find((p) => p.id === new URLSearchParams(location.search).get('package')) || pkgs[0];
 
     /* ---------- State ---------- */
-    const S = { selected: new Set(), f: { issuer: '', owner: '', verif: '', state: '', tag: '' }, hideEmpty: false, view: 'board', onlyAttn: new URLSearchParams(location.search).get('alerts') === '1' };
+    function blankF() { return { issuer: '', owner: '', verif: '', state: '', tag: '', kind: '', wf: '' }; }
+    const S = { selected: new Set(), f: blankF(), hideEmpty: false, view: 'board', onlyAttn: new URLSearchParams(location.search).get('alerts') === '1' };
     KS.mountShell('Process control');
     const order = () => KS.orderStates(cur.states);
     /* Map a desired state onto one this package actually uses */
     const stageFor = (id) => (cur.states.find((c) => c.id === id && c.on) ? id : order()[0].id);
 
     const visible = () => cur.docs.filter((d) => (!S.f.issuer || d.issuer === S.f.issuer) && (!S.f.owner || d.owner === S.f.owner) &&
-      (!S.f.verif || d.verif === S.f.verif) && (!S.f.state || d.state === S.f.state) && (!S.f.tag || d.tags.includes(S.f.tag)) && (!S.onlyAttn || ATT.byDoc.has(d.id)));
+      (!S.f.verif || d.verif === S.f.verif) && (!S.f.state || d.state === S.f.state) && (!S.f.tag || d.tags.includes(S.f.tag)) && (!S.f.kind || kindOf(d) === S.f.kind) && (!S.f.wf || wfSet(S.f.wf).has(d.id)) && (!S.onlyAttn || ATT.byDoc.has(d.id)));
+    /* Breakdown groups an item as Reusable content or Docs; the other breakdown rows (Content, Files, Data views) are things inside items, so the grid has nothing to filter by them. */
+    const kindOf = (d) => (d.type === 'Reusable content' ? 'Reusable content' : 'Docs');
+    /* The items each workflow is running on. The Disclosure roll starts from its sample runs; any package grows as workflows start. */
+    const SEED_WF = { 'PDS annual review': (d) => d.type === 'PDS', 'TMD refresh': (d) => d.type === 'TMD', 'Regulatory change response': (d) => d.type === 'Report' || d.tags.includes('Regulatory change') };
+    function wfSet(name) {
+      cur.wf = cur.wf || {};
+      if (!cur.wf[name]) cur.wf[name] = new Set(cur.id === 'roll' && SEED_WF[name] ? cur.docs.filter(SEED_WF[name]).map((d) => d.id) : []);
+      return cur.wf[name];
+    }
     const selDocs = () => cur.docs.filter((d) => S.selected.has(d.id));
     const uniq = (k) => [...new Set(cur.docs.map((d) => d[k]))].sort();
     const allTags = () => [...new Set(cur.tagCatalog.concat(cur.docs.flatMap((d) => d.tags)))].sort((a, b) => a.localeCompare(b));
@@ -71,20 +83,25 @@
       const counts = VERIF_STATUS.map((v) => ({ v, n: cur.docs.filter((d) => d.verif === v).length, color: KS.VERIF_COLORS[v] }));
       const card = (ic, title, meta, body) => `<article class="bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col justify-start gap-md min-w-0">
         <div class="flex items-center justify-between"><div class="flex items-center gap-sm">${icon(ic, 18, 'text-light-on-surface-variant')}<h2 class="text-title-sm">${title}</h2></div>${meta}</div>${body}</article>`;
-      const legend = (rows) => `<dl class="flex-1 flex flex-col gap-xs min-w-0">${rows.map(([l, n, c]) => `<div class="flex items-center justify-between gap-sm text-body-sm"><dt class="flex items-center gap-xs text-light-on-surface-variant min-w-0"><span class="w-2 h-2 rounded-full shrink-0" style="background:${c}"></span><span class="truncate" title="${l}">${l}</span></dt><dd class="font-mono text-mono-sm tabular-nums">${n}</dd></div>`).join('')}</dl>`;
+      /* Overview rows are filters on the package grid below. Click one to filter, click it again to clear. */
+      const fbtn = (key, val, label, inner, cls = '') => { const on = S.f[key] === val; return `<button type="button" data-ovf="${key}" data-val="${esc(val)}" aria-pressed="${on}" title="${on ? 'Clear this filter' : `Filter the package grid: ${esc(label)}`}" class="w-full text-left rounded-sm px-xs py-0.5 -mx-xs transition-colors ${on ? 'bg-light-primary-container ring-1 ring-light-primary' : 'hover:bg-light-surface-subtle'} ${cls}">${inner}</button>`; };
+      const legend = (rows) => `<dl class="flex-1 basis-40 flex flex-col gap-xs min-w-0">${rows.map(([l, n, c, key, val]) => { const inner = `<span class="flex items-center justify-between gap-sm text-body-sm"><span class="flex items-center gap-xs text-light-on-surface-variant min-w-0"><span class="w-2 h-2 rounded-full shrink-0" style="background:${c}"></span><span class="truncate" title="${l}">${l}</span></span><span class="font-mono text-mono-sm tabular-nums">${n}</span></span>`;
+        return `<div>${key ? fbtn(key, val, l, inner) : `<div class="px-xs py-0.5 -mx-xs opacity-60 cursor-default" title="${l} is content inside items, so there is nothing to filter the grid by">${inner}</div>`}</div>`; }).join('')}</dl>`;
+      /* Large ring with the total in the middle, so the chart reads at a glance next to its legend */
+      const ring = (parts, label, total, unit) => `<div class="relative w-36 h-36 shrink-0">${donut(parts, label, 'w-full h-full')}<span class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none"><span class="text-title-lg tabular-nums leading-none">${total}</span><span class="text-label-sm text-light-on-surface-muted mt-xs">${unit}</span></span></div>`;
       const mono = (t) => `<span class="font-mono text-mono-sm text-light-on-surface-muted tabular-nums">${t}</span>`;
       const owners = KS.owners.map((o) => ({ ...o, n: cur.docs.filter((d) => d.owner === o.name).length })).filter((o) => o.n);
       const bTotal = cur.breakdown.reduce((a, b) => a + b[1], 0);
       const shownRuns = cur.runs.slice(0, 3), more = cur.moreRuns + Math.max(0, cur.runs.length - 3);
       const runs = shownRuns.length ? shownRuns.map((r) => { const pct = Math.round(((r.items - r.running - r.left) / r.items) * 100);
-        return `<div><div class="flex items-center justify-between gap-sm text-body-sm"><span class="text-title-sm">${esc(r.name)}</span><span class="text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">${r.items} items</span></div>
-          <div class="w-full h-1.5 bg-light-surface-subtle rounded-full overflow-hidden my-xs" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><div class="h-full bg-light-primary rounded-full" style="width:${pct}%"></div></div>
-          <div class="text-label-sm text-light-on-surface-muted tabular-nums">${r.running} running · ${r.left} left · ${r.min} min</div></div>`; }).join('')
+        return `<div>${fbtn('wf', r.name, r.name, `<span class="flex items-center justify-between gap-sm text-body-sm"><span class="text-title-sm">${esc(r.name)}</span><span class="text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">${r.items} items</span></span>
+          <span class="block w-full h-1.5 bg-light-surface-subtle rounded-full overflow-hidden my-xs" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span class="block h-full bg-light-primary rounded-full" style="width:${pct}%"></span></span>
+          <span class="block text-label-sm text-light-on-surface-muted tabular-nums">${r.running} running · ${r.left} left · ${r.min} min</span>`)}</div>`; }).join('')
         : `<p class="text-body-sm text-light-on-surface-variant">No workflows running. Select items and choose “Run workflow”.</p>`;
       return `<section aria-label="Overview cards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-md items-stretch">
-        ${card('verified_user', 'Verification', mono(`${cur.docs.length} total`), `<div class="flex items-center gap-md">${donut(counts, 'Verification breakdown')}${legend(counts.map((c) => [c.v, c.n, c.color]))}</div>`)}
-        ${card('group', 'Owners', mono(`${owners.length} users`), `<ul class="flex flex-col gap-sm">${owners.map((o) => `<li class="flex items-center justify-between"><div class="flex items-center gap-sm min-w-0">${avatar(o.name)}<span class="text-body-sm truncate">${o.name}</span></div><span class="text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">${o.n} docs</span></li>`).join('')}</ul>`)}
-        ${card('description', 'Breakdown', mono(`${bTotal} items`), `<div class="flex items-center gap-md">${donut(cur.breakdown.map(([, n, color]) => ({ n, color })), 'Content breakdown')}${legend(cur.breakdown)}</div>`)}
+        ${card('verified_user', 'Verification', mono(`${cur.docs.length} total`), `<div class="flex flex-wrap items-center gap-lg">${ring(counts, 'Verification breakdown', cur.docs.length, 'total')}${legend(counts.map((c) => [c.v, c.n, c.color, 'verif', c.v]))}</div>`)}
+        ${card('group', 'Owners', mono(`${owners.length} users`), `<ul class="flex flex-col gap-sm">${owners.map((o) => `<li>${fbtn('owner', o.name, o.name, `<span class="flex items-center justify-between"><span class="flex items-center gap-sm min-w-0">${avatar(o.name)}<span class="text-body-sm truncate">${o.name}</span></span><span class="text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">${o.n} docs</span></span>`)}</li>`).join('')}</ul>`)}
+        ${card('description', 'Breakdown', mono(`${bTotal} items`), `<div class="flex flex-wrap items-center gap-lg">${ring(cur.breakdown.map(([, n, color]) => ({ n, color })), 'Content breakdown', bTotal, 'items')}${legend(cur.breakdown.map(([l, n, c]) => [l, n, c, ['Reusable content', 'Docs'].includes(l) ? 'kind' : '', l]))}</div>`)}
         ${card('alt_route', 'Workflow', more ? `<span class="text-body-sm text-light-primary">+${more} more</span>` : '', `<div class="flex flex-col gap-sm">${runs}</div>`)}
       </section>`;
     }
@@ -99,7 +116,7 @@
         <div class="flex flex-wrap items-center gap-xs">
           ${attnBtn}<span class="w-px h-5 bg-light-outline-subtle mx-xs"></span>
           ${sel('issuer', 'All issuers', uniq('issuer'))}${sel('owner', 'All owners', uniq('owner'))}${stub('All owner groups')}${stub('Any due date')}
-          ${sel('verif', 'Verification', VERIF_STATUS)}${sel('state', 'State', ITEM_STATE)}${stub('Workflow')}${sel('tag', 'All tags', allTags())}
+          ${sel('verif', 'Verification', VERIF_STATUS)}${sel('state', 'Verification State', ITEM_STATE)}${sel('wf', 'Workflow', cur.runs.map((r) => r.name))}${sel('kind', 'All content types', ['Docs', 'Reusable content'])}${sel('tag', 'All tags', allTags())}
           ${active ? '<button type="button" data-clearfilters class="px-sm py-xs text-body-sm text-light-primary hover:underline">Clear filters</button>' : ''}</div>
         <div class="flex items-center gap-sm"><button type="button" role="switch" aria-checked="${S.hideEmpty}" id="hideEmpty" aria-label="Hide empty states" class="w-8 h-4 rounded-full p-0.5 flex items-center ${S.hideEmpty ? 'bg-light-primary justify-end' : 'bg-light-on-surface-variant justify-start'}"><span class="w-3 h-3 rounded-full bg-light-surface"></span></button>
           <span class="text-body-sm text-light-on-surface-variant">Hide empty states</span></div></div>`;
@@ -168,23 +185,51 @@
     }
     function renderInspector() {
       const n = S.selected.size, has = n > 0, wfs = ['PDS annual review', 'Regulatory change response', 'TMD refresh'];
-      const enabled = { add: true, remove: has, owners: has, workflow: has, verify: has, batch: has, report: true, rules: true, tags: true, 'tpl:analyse': true, 'tpl:verifyAll': true, 'tpl:compliance': true };
+      const enabled = { add: true, remove: has, owners: has, workflow: has, verify: has, batch: has, report: true, rules: true, tags: true, 'tpl:apply': true, 'tpl:analyse': true, 'tpl:compliance': true };
       wfs.forEach((w) => (enabled['wf:' + w] = has));
       const hints = { remove: 'Select cards first', owners: 'Select cards first', workflow: 'Select cards first', verify: 'Select cards first', batch: 'Select cards first' };
       wfs.forEach((w) => (hints['wf:' + w] = 'Select cards first'));
       const acting = has
         ? `Acting on: <strong class="font-semibold text-light-on-surface">${n} selected ${n === 1 ? 'item' : 'items'}</strong> in ${esc(cur.name)} <button type="button" data-clearsel class="text-light-primary underline ml-xs">Clear</button>`
         : `Acting on: <strong class="font-semibold text-light-on-surface">${esc(cur.name)}</strong> — select cards to target them`;
-      KS.renderInspector({ acting, enabled, hints, workflows: wfs, onAction });
+      /* How many items each workflow is running on in this package */
+      const workflowItems = {}; wfs.forEach((w) => { const r = cur.runs.find((x) => x.name === w); workflowItems[w] = { items: r ? r.items : 0, detail: r ? `${w}: running on ${r.items} ${r.items === 1 ? 'item' : 'items'} (${r.running} running, ${r.left} left)` : '' }; });
+      KS.renderInspector({ acting, enabled, hints, workflows: wfs, workflowItems, onAction, ai: aiApi(), props: () => ({ id: cur.id, name: cur.name, status: cur.status, created: cur.created, createdBy: 'Jennifer Park', items: cur.docs, runs: cur.runs, states: cur.states, tagCatalog: cur.tagCatalog }) });
     }
     function render() { renderToolbar(); renderContent(); renderInspector(); }
+
+    /* What the AI assistant panel can do to this package (see package-ai.js) */
+    const aiApi = () => ({
+      key: cur.id, name: cur.name, items: () => cur.docs, selectedIds: () => [...S.selected],
+      add(lib) {
+        const first = order()[0].id;
+        lib.forEach((l) => {
+          cur.docs.push({ id: l.id, title: l.title, type: l.type, issuer: l.issuer, owner: l.owner, date: l.modified, verif: l.verif, state: 'Not set', stage: first, risk: null, tags: (l.tags || []).slice() });
+          const row = cur.breakdown.find((r) => r[0] === (l.type === 'Reusable content' ? 'Reusable content' : 'Docs')); if (row) row[1]++;
+        });
+        if (cur.id !== 'roll') {
+          const all = JSON.parse(localStorage.getItem('ks.packages') || '[]'), rec = all.find((p) => p.id === cur.id);
+          if (rec) { lib.forEach((l) => rec.items.push({ id: l.id, title: l.title, type: l.type, issuer: l.issuer, owner: l.owner, modified: l.modified, verif: l.verif, tags: (l.tags || []).slice() })); localStorage.setItem('ks.packages', JSON.stringify(all)); }
+        }
+        render();
+      },
+      /* Replacing a passage with a link makes verified items Unverified; the returned function puts everything back */
+      createReusable({ ids, replace, existing }) {
+        const was = new Set(), prev = cur.breakdown.map((r) => r.slice());
+        if (replace) cur.docs.forEach((d) => { if (ids.includes(d.id) && d.verif === 'Verified') { was.add(d.id); d.verif = 'Unverified'; } });
+        if (!existing) { const r = cur.breakdown.find((x) => x[0] === 'Reusable content'); if (r) r[1]++; }
+        render();
+        return () => { cur.docs.forEach((d) => { if (was.has(d.id)) d.verif = 'Verified'; }); cur.breakdown = prev; render(); };
+      },
+    });
 
     /* ---------- Actions ---------- */
     function startWorkflow(name, docs) {
       docs.forEach((d) => (d.stage = stageFor('in-process')));
       let r = cur.runs.find((x) => x.name === name);
       if (!r) { r = { name, items: 0, running: 0, left: 0, min: 0 }; cur.runs.push(r); }
-      r.items += docs.length; r.running += docs.length; r.min += docs.length * 7;
+      const set = wfSet(name), fresh = docs.filter((d) => !set.has(d.id)); fresh.forEach((d) => set.add(d.id));
+      r.items += fresh.length; r.running += fresh.length; r.min += fresh.length * 7;
       render(); KS.toast(`Started “${name}” on ${docs.length} ${docs.length === 1 ? 'item' : 'items'}`);
     }
     function runVerification(docs) {
@@ -236,14 +281,9 @@
           KS.toast(`Tags saved — ${catalog.length} ${catalog.length === 1 ? 'tag' : 'tags'}`);
         } });
       } else if (id.startsWith('wf:')) startWorkflow(id.slice(3), sel);
-      else if (id === 'tpl:analyse') {
-        const c = (k, v) => cur.docs.filter((d) => d[k] === v).length, risk = cur.docs.filter((d) => d.risk).length;
-        KS.dialog({ title: 'Package analysis', confirm: null, body: `<dl class="grid grid-cols-2 gap-y-sm text-body-md tabular-nums"><dt class="text-light-on-surface-variant">Items</dt><dd>${cur.docs.length}</dd><dt class="text-light-on-surface-variant">Verified</dt><dd>${c('verif', 'Verified')}</dd><dt class="text-light-on-surface-variant">Unverified</dt><dd>${c('verif', 'Unverified')}</dd><dt class="text-light-on-surface-variant">At risk, blocked or overdue</dt><dd>${risk}</dd></dl>` });
-      } else if (id === 'tpl:verifyAll') runVerification(cur.docs.filter((d) => d.verif === 'Unverified'));
-      else if (id === 'tpl:compliance') {
-        const r = cur.docs.filter((d) => d.risk);
-        KS.toast(r.length ? `${r.length} ${r.length === 1 ? 'item is' : 'items are'} at risk, blocked or overdue` : 'Compliance check passed — no issues found');
-      }
+      else if (id === 'tpl:apply') KSPackageReports.applyTemplate({ name: cur.name, items: cur.docs, selected: cur.docs.filter((d) => S.selected.has(d.id)), onApply: () => { S.selected.clear(); renderContent(); renderInspector(); } });
+      else if (id === 'tpl:analyse') KSPackageReports.analyse({ name: cur.name, items: cur.docs });
+      else if (id === 'tpl:compliance') KSPackageReports.certificate({ id: cur.id, name: cur.name, items: cur.docs });
     }
 
     /* ---------- Events ---------- */
@@ -255,11 +295,16 @@
       if ((el = t('[data-open]'))) { e.stopPropagation(); KS.toast(`Opening the package for “${cur.docs.find((d) => d.id === el.dataset.open).title}”`); }
       else if ((el = t('[data-doc]'))) toggleDoc(el.dataset.doc);
       else if (t('#pkgBtn')) { const m = $('pkgMenu'); const hide = m.classList.toggle('hidden'); $('pkgBtn').setAttribute('aria-expanded', String(!hide)); return; }
-      else if ((el = t('[data-pkg]'))) { cur = pkgs.find((p) => p.id === el.dataset.pkg); S.selected.clear(); S.f = { issuer: '', owner: '', verif: '', state: '', tag: '' }; render(); }
+      else if ((el = t('[data-pkg]'))) { cur = pkgs.find((p) => p.id === el.dataset.pkg); S.selected.clear(); S.f = blankF(); render(); }
       else if ((el = t('[data-view]'))) { S.view = el.dataset.view; render(); }
       else if (t('#hideEmpty')) { S.hideEmpty = !S.hideEmpty; renderContent(); }
       else if (t('[data-rules]')) onAction('rules');
-      else if (t('[data-clearfilters]')) { S.f = { issuer: '', owner: '', verif: '', state: '', tag: '' }; S.onlyAttn = false; renderContent(); }
+      else if (t('[data-clearfilters]')) { S.f = blankF(); S.onlyAttn = false; renderContent(); }
+      else if ((el = t('[data-ovf]'))) {
+        const k = el.dataset.ovf, v = el.dataset.val; S.f[k] = S.f[k] === v ? '' : v; renderContent();
+        const head = document.querySelector('[aria-label="Package status"]'); if (S.f[k] && head && head.getBoundingClientRect().top > innerHeight * 0.6) head.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const b = document.querySelector(`[data-ovf="${k}"][data-val="${CSS.escape(v)}"]`); if (b) b.focus({ preventScroll: true });
+      }
       else if (t('[data-onlyattn]')) { S.onlyAttn = !S.onlyAttn; renderContent(); }
       else if (t('[data-pcrestore]')) KS.widgetRestore('pkgoverview-pc');
       else if (t('[data-clearsel]')) { S.selected.clear(); renderContent(); renderInspector(); }

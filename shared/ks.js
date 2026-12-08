@@ -311,16 +311,30 @@
     ['Package', ['rules', 'tags']],
   ];
   const open = { wf: false, tpl: false };
-  KS.renderInspector = (cfg) => {
+  /* The inspector shows one panel at a time: Package actions, AI assistant or Properties. The last two are in package-ai.js. */
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  KS._panel = 'actions';
+  const PANELS = { actions: ['w-72', 'Package actions'], ai: ['w-[420px]', 'AI assistant'], props: ['w-80', 'Properties'] };
+  KS.renderInspector = (cfg, focusSel) => {
     KS._cfg = cfg = cfg || KS._cfg;
     const el = document.getElementById('inspector');
+    if (!el) return;
+    const p = KS._panel, scroller = el.querySelector('[data-iscroll]'), top = scroller ? scroller.scrollTop : 0, same = el.dataset.panel === p;
+    el.className = `${el.classList.contains('hidden') ? 'hidden ' : ''}${PANELS[p][0]} bg-light-surface border-l border-light-outline-subtle flex flex-col shrink-0 sticky top-0 self-start h-[calc(100vh-56px)]`;
+    el.dataset.panel = p; el.setAttribute('aria-label', PANELS[p][1]);
+    const done = () => {
+      const sc = el.querySelector('[data-iscroll]'); if (sc && same) sc.scrollTop = top;
+      if (focusSel) { const f = el.querySelector(focusSel); if (f) f.focus({ preventScroll: true }); }
+      KS.paintRail();
+    };
+    if (p !== 'actions' && window.KSPackageAI) { el.innerHTML = p === 'ai' ? window.KSPackageAI.aiPanel(cfg.ai) : window.KSPackageAI.propsPanel(cfg.props); return done(); }
     const on = (id) => cfg.enabled[id] !== false;
-    const btn = (id, label, icon) => {
+    const btn = (id, label, icon, note = '', tip = '') => {
       const ok = on(id);
-      const hint = !ok && cfg.hints && cfg.hints[id] ? cfg.hints[id] : '';
+      const hint = !ok && cfg.hints && cfg.hints[id] ? cfg.hints[id] : tip;
       return `<button type="button" data-action="${esc(id)}" ${ok ? '' : 'disabled aria-disabled="true"'} ${hint ? `title="${esc(hint)}"` : ''}
         class="w-full px-sm py-sm rounded-sm flex items-center gap-md text-left transition-colors duration-state-change ${ok ? 'text-light-on-surface hover:bg-light-surface-subtle' : 'text-light-on-surface-disabled cursor-not-allowed'}">
-        ${KS.icon(icon, 18, ok ? 'text-light-on-surface-variant' : '')}<span class="text-body-md">${esc(label)}</span></button>`;
+        ${KS.icon(icon, 18, ok ? 'text-light-on-surface-variant' : '')}<span class="text-body-md flex-1 min-w-0">${esc(label)}</span>${note ? `<span class="shrink-0 text-body-sm text-light-on-surface-variant tabular-nums">${esc(note)}</span>` : ''}</button>`;
     };
     const groups = KS.GROUPS.map(
       ([name, ids]) => `<div class="px-sm py-xs border-b border-light-outline-subtle last:border-b-0">
@@ -331,29 +345,42 @@
         <button type="button" data-toggle="${key}" aria-expanded="${open[key]}" class="w-full px-lg py-md flex items-center justify-between hover:bg-light-surface-subtle">
           <span class="text-title-sm text-light-on-surface">${title}</span>${KS.icon(open[key] ? 'expand_less' : 'expand_more', 16, 'text-light-on-surface-variant')}</button>
         ${open[key] ? `<div class="px-sm pb-sm">${inner}</div>` : ''}</div>`;
-    const wf = (cfg.workflows || []).map((n) => btn('wf:' + n, n, 'account_tree')).join('');
-    const tpl = [['tpl:analyse', 'Analyse package', 'analytics'], ['tpl:verifyAll', 'Verify all pending items', 'fact_check'], ['tpl:compliance', 'Check compliance', 'policy']]
+    /* Each workflow says how many items it is running on in this package */
+    const wf = (cfg.workflows || []).map((n) => { const c = (cfg.workflowItems || {})[n] || { items: 0 }; return btn('wf:' + n, n, 'account_tree', plural(c.items, 'item', 'items'), c.detail || `${n} is running on ${plural(c.items, 'item', 'items')}`); }).join('');
+    const tpl = [['tpl:apply', 'Apply verification template…', 'fact_check'], ['tpl:analyse', 'Analyse package', 'analytics'], ['tpl:compliance', 'Generate Compliance Certificate', 'workspace_premium']]
       .map(([id, l, i]) => btn(id, l, i)).join('');
     el.innerHTML = `
-      <div class="px-lg py-md border-b border-light-outline-subtle flex items-center justify-between">
+      <div class="px-lg py-md border-b border-light-outline-subtle flex items-center justify-between shrink-0">
         <div class="flex items-center gap-sm">
           <h2 class="text-title-sm text-light-on-surface">Package actions</h2>
           <span class="px-xs py-0.5 rounded-xs bg-light-surface-subtle border border-light-outline-subtle text-label-sm text-light-on-surface-variant">BASIC</span>
         </div>
         <button type="button" data-action="close" aria-label="Close package actions" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('close')}</button>
       </div>
-      <div class="px-lg py-sm bg-light-surface-subtle border-b border-light-outline-subtle text-body-sm text-light-on-surface-variant" aria-live="polite">${cfg.acting}</div>
+      <div class="px-lg py-sm bg-light-surface-subtle border-b border-light-outline-subtle text-body-sm text-light-on-surface-variant shrink-0" aria-live="polite">${cfg.acting}</div>
+      <div data-iscroll class="flex-1 min-h-0 overflow-y-auto">
       <nav aria-label="Package actions" class="border-b border-light-outline-subtle">${groups}</nav>
-      ${section('wf', 'Workflow', wf)}${section('tpl', 'Verification templates', tpl)}`;
+      ${section('wf', 'Workflow', wf)}${section('tpl', 'Verification templates', tpl)}</div>`;
+    done();
+  };
+  /* The rail icons. The icon of the panel on show folds the inspector away; another icon swaps the panel. */
+  KS.paintRail = () => {
+    const el = document.getElementById('inspector'), open = !!el && !el.classList.contains('hidden');
+    document.querySelectorAll('[data-ipanel]').forEach((b) => {
+      const on = open && b.dataset.ipanel === KS._panel;
+      b.setAttribute('aria-pressed', String(on));
+      b.className = `w-8 h-8 rounded-sm flex items-center justify-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}`;
+    });
+  };
+  KS.setPanel = (name) => {
+    const el = document.getElementById('inspector'); if (!el) return;
+    if (!el.classList.contains('hidden') && KS._panel === name) el.classList.add('hidden');
+    else { KS._panel = name; el.classList.remove('hidden'); KS.renderInspector(); }
+    KS.paintRail();
   };
   KS.toggleInspector = () => {
-    const el = document.getElementById('inspector');
-    const hidden = el.classList.toggle('hidden');
-    const b = document.querySelector('[data-toggle-inspector]');
-    if (b) {
-      b.setAttribute('aria-pressed', String(!hidden));
-      b.className = `w-8 h-8 rounded-sm flex items-center justify-center ${hidden ? 'text-light-on-surface-variant hover:bg-light-surface-subtle' : 'bg-light-primary-container text-light-primary'}`;
-    }
+    const el = document.getElementById('inspector'); if (!el) return;
+    el.classList.toggle('hidden'); KS.paintRail();
   };
 
   /* ---------- Shared package header bar ---------- */
@@ -459,8 +486,8 @@
     document.body.className = 'bg-light-surface text-light-on-surface font-body antialiased';
     const nav = [['dashboard', 'Dashboard'], ['folder_open', 'Browse & find'], ['verified_user', 'Verifications'], ['library_books', 'Clause banks'],
       ['task_alt', 'My tasks'], ['work_outline', 'Portfolio management'], ['edit_document', 'Editor'], ['edit_note', 'DTP editor'], ['publish', 'Publishing'], ['group', 'Users & teams'], ['tune', 'Settings']];
-    const hrefs = { Dashboard: 'dashboard.html', 'Browse & find': 'browse.html', 'Portfolio management': 'process-control.html', Editor: 'editor.html', 'DTP editor': 'editor-dtp.html' };
-    const activeNav = ['Editor', 'DTP editor', 'Dashboard', 'Browse & find'].includes(active) ? active : 'Portfolio management';
+    const hrefs = { Dashboard: 'dashboard.html', 'Browse & find': 'browse.html', Verifications: 'verifications.html', 'Portfolio management': 'process-control.html', Editor: 'editor.html', 'DTP editor': 'editor-dtp.html' };
+    const activeNav = ['Editor', 'DTP editor', 'Dashboard', 'Browse & find', 'Verifications'].includes(active) ? active : 'Portfolio management';
     const navHtml = nav.map(([ic, t]) => {
       if (hrefs[t]) {
         const on = t === activeNav;
@@ -472,7 +499,7 @@
     const tab = (label, href, stub) => {
       const sel = active === label;
       return `<button role="tab" aria-selected="${sel}" tabindex="${sel ? 0 : -1}" ${href ? `data-href="${href}"` : `data-stub="${label}"`}
-        class="pb-md border-b-2 ${sel ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'} transition-colors duration-state-change">
+        class="pb-xs border-b-2 ${sel ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'} transition-colors duration-state-change">
         <span class="text-label-lg">${label}</span></button>`;
     };
     document.getElementById('app').innerHTML = `
@@ -495,10 +522,10 @@
             <button type="button" data-stub="Expanded menu" aria-label="Expand menu" class="w-10 h-10 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('chevron_right', 20)}</button>
           </aside>
           ${opts.bare ? '<main id="bareMain" class="flex-1 min-w-0 flex flex-col bg-light-surface"></main>' : `          <main class="flex-1 min-w-0 flex flex-col bg-light-surface">
-            <div class="px-xl pt-lg bg-light-surface border-b border-light-outline-subtle">
-              <div class="mb-md"><h1 class="font-headline text-headline-lg">Portfolio management</h1>
-                <p class="text-body-sm text-light-on-surface-variant mt-xs">Assemble, track and publish disclosure packages.</p></div>
-              <div role="tablist" aria-label="Portfolio sections" class="flex items-center gap-xl">
+            <div class="px-xl pt-sm bg-light-surface border-b border-light-outline-subtle">
+              <div class="flex items-baseline gap-md min-w-0"><h1 class="font-headline text-title-lg whitespace-nowrap">Portfolio management</h1>
+                <p class="text-body-sm text-light-on-surface-variant truncate" title="Assemble, track and publish disclosure packages.">Assemble, track and publish disclosure packages.</p></div>
+              <div role="tablist" aria-label="Portfolio sections" class="flex items-end gap-xl mt-xs">
                 ${tab('Process control', 'process-control.html')}${tab('Package builder', 'package-builder.html')}
               </div>
             </div>
@@ -507,10 +534,9 @@
           </main>
           <aside id="inspector" aria-label="Package actions" class="w-72 bg-light-surface border-l border-light-outline-subtle flex flex-col shrink-0"></aside>
           <aside aria-label="Inspector tools" class="w-11 bg-light-surface border-l border-light-outline-subtle flex flex-col items-center py-sm gap-xs shrink-0">
-            <button type="button" data-toggle-inspector title="Package actions" aria-pressed="true" class="w-8 h-8 rounded-sm bg-light-primary-container text-light-primary flex items-center justify-center">${KS.icon('bolt')}</button>
-            <button type="button" data-stub="AI assist" title="AI assist" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center text-label-sm">AI</button>
-            <button type="button" data-stub="Package contents" title="Package contents" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('list_alt')}</button>
-            <button type="button" data-stub="Package information" title="Package information" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('info')}</button>
+            <button type="button" data-ipanel="actions" title="Package actions" aria-label="Package actions" aria-pressed="true" class="w-8 h-8 rounded-sm bg-light-primary-container text-light-primary flex items-center justify-center">${KS.icon('bolt')}</button>
+            <button type="button" data-ipanel="ai" title="AI assistant" aria-label="AI assistant" aria-pressed="false" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('auto_awesome')}</button>
+            <button type="button" data-ipanel="props" title="Properties" aria-label="Properties" aria-pressed="false" class="w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('info')}</button>
             <button type="button" data-stub="Help" title="Help &amp; support" class="mt-auto w-8 h-8 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle flex items-center justify-center">${KS.icon('help_outline')}</button>
           </aside>`}
         </div>
@@ -529,12 +555,15 @@
       const br = e.target.closest('[data-bell-restore]'); if (br) return KS.widgetRestore(br.dataset.bellRestore);
       if (e.target.closest('[data-bell-restore-all]')) return KS.widgetsMinimised().forEach((w) => KS.widgetRestore(w.key));
       if (KS._bell && !e.target.closest('#bellMenu')) KS.bellClose();
-      if (e.target.closest('[data-toggle-inspector]')) return KS.toggleInspector();
+      { const ip = e.target.closest('[data-ipanel]'); if (ip) return KS.setPanel(ip.dataset.ipanel); }
       if (stub) return KS.toast(`${stub.dataset.stub} isn't part of this prototype`);
       if (href) location.href = href.dataset.href;
     });
     const insp = document.getElementById('inspector');
+    if (insp) insp.addEventListener('change', (e) => { if (window.KSPackageAI) window.KSPackageAI.onChange(e, KS._cfg); });
+    if (insp) insp.addEventListener('toggle', (e) => { if (window.KSPackageAI) window.KSPackageAI.onToggle(e, KS._cfg); }, true);
     if (insp) insp.addEventListener('click', (e) => {
+      if (window.KSPackageAI && window.KSPackageAI.onClick(e, KS._cfg)) return;
       const t = e.target.closest('[data-toggle]');
       if (t) { open[t.dataset.toggle] = !open[t.dataset.toggle]; return KS.renderInspector(); }
       const a = e.target.closest('[data-action]');

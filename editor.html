@@ -158,6 +158,8 @@
   <script src="shared/editor-word.js"></script>
   <script src="shared/editor-extras.js"></script>
   <script src="shared/editor-glock.js"></script>
+  <script src="shared/editor-ai-data.js"></script>
+  <script src="shared/editor-ai.js"></script>
   <script src="shared/editor-panels.js"></script>
   <script src="shared/editor-preview.js"></script>
   <script src="shared/folder-nav.js"></script>
@@ -498,6 +500,13 @@
       seed: { feetbl: { group: 'g-legal', by: 'Sarah Chen', when: '2 Dec 2026, 4:10 pm' }, perf: { group: 'g-funds', by: 'Michael Torres', when: '1 Dec 2026, 9:30 am' } },
       histOf: (id) => histOf(id), paintStrip: (s) => paintStrip(s), refresh: () => refresh(), updateRibbon: () => updateRibbon(),
     });
+    /* AI assistant: readability, consistency, similar content, content creator chat and AI translation drafts (shared/editor-ai.js, simulated) */
+    const AI = KSEditorAI.create({
+      page, S, $, esc, icon, chip, ME, DOC, edition: '',
+      head: (...a) => head(...a), secEl, bodyOf, isEditing, lockItem: (id) => lockItem(id), touch: (sec) => { S.dirty.add(sec.dataset.sec); renderTree(); renderRail(); updateSave(); },
+      flashEl: (e) => flashEl(e), setSel: (x) => setSel(x), renderPanel: () => renderPanel(), renderRail: () => renderRail(), updateReading: () => updateReading(),
+      goItem: (id) => { const el = secEl(id); if (!el) return; setSel({ kind: 'section', id, secId: id }); refresh(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); flashEl(el); },
+    });
     /* Every content item is its own file with its own lock, version and author trail */
     const ownBtn = (id, label) => {
       const n = ownersOf(id).length, roles = myRoleNames(id);
@@ -655,7 +664,7 @@
     let navRaf = 0; $('canvas').addEventListener('scroll', () => { if (navRaf) return; navRaf = requestAnimationFrame(() => { navRaf = 0; trackNav(); }); }, { passive: true });
 
     /* ---------- Right panel ---------- */
-    const TABS = [['tasks', 'task_alt', 'My tasks'], ['workflow', 'account_tree', 'Workflow'], ['props', 'tune', 'Properties'], ['owners', 'manage_accounts', 'Owners'], ['changes', 'rate_review', 'Changes'], ['comments', 'chat_bubble_outline', 'Comments'], ['versions', 'history', 'Versions'], ['dynamic', 'data_object', 'Dynamic content'], ['translations', 'translate', 'Translations'], ['forms', 'dynamic_form', 'Forms'], ['impact', 'hub', 'Impact'], ['publish', 'publish', 'Publish']];
+    const TABS = [['tasks', 'task_alt', 'My tasks'], ['workflow', 'account_tree', 'Workflow'], ['props', 'tune', 'Properties'], ['ai', 'auto_awesome', 'AI assistant'], ['owners', 'manage_accounts', 'Owners'], ['changes', 'rate_review', 'Changes'], ['comments', 'chat_bubble_outline', 'Comments'], ['versions', 'history', 'Versions'], ['translations', 'translate', 'Translations'], ['forms', 'dynamic_form', 'Forms'], ['impact', 'hub', 'Impact'], ['publish', 'publish', 'Publish']];
     const changeEls = () => [...page.querySelectorAll('ins, del')];
     const openComments = () => S.comments.filter((c) => c.open);
     function renderRail() {
@@ -695,8 +704,8 @@
       if (p === 'tasks') return '<div id="tasksHost" class="flex flex-col gap-md"><div id="tkAttn"></div><div id="tkVerifs"></div></div>';
       if (p === 'props') return propsBody();
       if (p === 'workflow') return WF.panelBody();
-      if (p === 'dynamic') return DYN.panelBody();
-      if (p === 'translations') return EXT.translationsBody();
+      if (p === 'ai') return AI.panelBody();
+      if (p === 'translations') return EXT.translationsBody() + AI.translationAssistant();
       if (p === 'forms') return EXT.formsBody();
       if (p === 'owners') return ownersBody();
       if (p === 'changes') {
@@ -997,7 +1006,7 @@
       if (sel.kind === 'document') S.ownDoc = true; else if (S.sel.kind === 'document') S.ownDoc = false;
       S.sel = sel;
       if (!same && !editingSecs().length) $('ribbonCtx').innerHTML = ctxIdle();
-      if (!same) { renderTree(); if (S.panel === 'props' || S.panel === 'owners' || S.panel === 'versions' || S.panel === 'workflow' || (S.panel === 'impact' && secChanged)) renderPanel(); }
+      if (!same) { renderTree(); if (S.panel === 'props' || S.panel === 'ai' || S.panel === 'translations' || S.panel === 'owners' || S.panel === 'versions' || S.panel === 'workflow' || (S.panel === 'impact' && secChanged)) renderPanel(); }
     }
     document.addEventListener('selectionchange', () => {
       const sel = window.getSelection();

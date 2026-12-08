@@ -131,6 +131,12 @@
       const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; S.rtab = n.dataset.wtab; render(); $('ribbonTabs').querySelector(`[data-wtab="${S.rtab}"]`).focus();
     });
     hoverPreview($('ribbonPane'));
+    /* The right-hand Table and Image panels point to the ribbon tab that holds the everyday commands */
+    $('panel').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-goto]'); if (!b) return;
+      I.closePop(); endPreview(); S.rtab = b.dataset.goto; render();
+      const tab = $('ribbonTabs').querySelector(`[data-wtab="${S.rtab}"]`); if (tab) tab.focus();
+    });
 
     /* ---------- Menus and popovers ---------- */
     const mi = I.mi, mh = I.mh;
@@ -147,14 +153,23 @@
     }
     function openCaption(btn) {
       const el = S.sel.el, isT = S.sel.kind === 'table';
-      const pop = I.openPop(btn, `<div class="p-md space-y-sm"><div><label for="cpTxt" class="block text-label-md text-light-on-surface-variant mb-xs">Caption</label><input id="cpTxt" type="text" value="${esc(el.dataset.caption || '')}" placeholder="Add caption" class="w-full rounded-sm border border-light-outline px-sm py-xs text-body-md focus:border-light-primary focus:ring-0"></div>
-        <div><label for="cpNum" class="block text-label-md text-light-on-surface-variant mb-xs">Numbering</label><select id="cpNum" class="w-full rounded-sm border border-light-outline px-sm py-xs text-body-md focus:ring-0">${[['none', 'None'], ['auto', `Automatic (${isT ? 'Table' : 'Figure'} 1, 2, 3)`], ['manual', 'Manual']].map(([v, l]) => `<option value="${v}" ${(el.dataset.numbering || 'none') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div class="flex justify-end"><button type="button" data-pick="save" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:opacity-90">Apply</button></div></div>`, (v, p) => {
-        const txt = p.querySelector('#cpTxt').value.trim(), nm = p.querySelector('#cpNum').value;
-        I.mut(el, () => { if (txt) el.dataset.caption = txt; else delete el.dataset.caption; if (nm === 'none') delete el.dataset.numbering; else el.dataset.numbering = nm; });
+      const fld = 'w-full rounded-sm border border-light-outline px-sm py-sm text-body-md focus:border-light-primary focus:ring-0 disabled:opacity-50';
+      const pop = I.openPop(btn, `<div class="p-md space-y-md"><div><label for="cpTxt" class="block text-label-lg mb-xs">Caption</label><input id="cpTxt" type="text" value="${esc(el.dataset.caption || '')}" placeholder="Add caption" class="${fld}"></div>
+        <div><label for="cpNum" class="block text-label-lg mb-xs">Numbering</label><select id="cpNum" class="${fld}">${[['none', 'None'], ['auto', `Automatic (${isT ? 'Table' : 'Figure'} 1, 2, 3)`], ['manual', 'Manual']].map(([v, l]) => `<option value="${v}" ${(el.dataset.numbering || 'none') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        ${isT ? '' : `<div><label for="cpType" class="block text-label-lg mb-xs">Label</label><select id="cpType" class="${fld}">${[['picture', 'Picture'], ['map', 'Map'], ['figure', 'Figure']].map(([v, l]) => `<option value="${v}" ${(el.dataset.numtype || 'figure') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`}
+        <div id="cpManualWrap" class="${(el.dataset.numbering || 'none') === 'manual' ? '' : 'hidden'}"><label for="cpManual" class="block text-label-lg mb-xs">Manual number</label><input id="cpManual" type="text" value="${esc(el.dataset.numtext || '')}" placeholder="${isT ? 'Table 4' : 'Figure 4'}" class="${fld}"></div>
+        <div class="flex justify-end"><button type="button" data-pick="save" class="px-md py-sm rounded-sm bg-light-primary text-light-on-primary text-label-lg hover:opacity-90">Apply</button></div></div>`, (v, p) => {
+        const txt = p.querySelector('#cpTxt').value.trim(), nm = p.querySelector('#cpNum').value, ty = p.querySelector('#cpType'), man = p.querySelector('#cpManual').value.trim();
+        I.mut(el, () => {
+          if (txt) el.dataset.caption = txt; else delete el.dataset.caption;
+          if (nm === 'none') delete el.dataset.numbering; else el.dataset.numbering = nm;
+          if (ty) el.dataset.numtype = ty.value;
+          if (nm === 'manual' && man) el.dataset.numtext = man; else delete el.dataset.numtext;
+        });
         ctx.refresh();
-      }, 'w-72');
-      pop.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'cpTxt') pop.querySelector('[data-pick="save"]').click(); });
+      }, 'w-80');
+      pop.querySelector('#cpNum').addEventListener('change', (e) => { pop.querySelector('#cpManualWrap').classList.toggle('hidden', e.target.value !== 'manual'); });
+      pop.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('#cpTxt, #cpManual')) pop.querySelector('[data-pick="save"]').click(); });
     }
     function openAlt(btn) {
       const fig = S.sel.el, img = fig.querySelector('img'), dec = fig.dataset.decorative === '1', ed = I.editable(fig);

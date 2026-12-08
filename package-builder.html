@@ -16,6 +16,8 @@
 <body>
   <div id="app"></div>
   <script src="shared/ks.js"></script>
+  <script src="shared/package-ai.js"></script>
+  <script src="shared/package-reports.js"></script>
   <script>
   (function () {
     'use strict';
@@ -140,12 +142,25 @@
       const wfs = ['PDS annual review', 'Regulatory change response', 'TMD refresh'];
       const lock = 'Run this from Process control once the package is created';
       const enabled = { add: true, remove: n > 0, owners: n > 0, workflow: false, verify: false, batch: false, report: has, rules: true, tags: true,
-        'tpl:analyse': has, 'tpl:verifyAll': has, 'tpl:compliance': has };
+        'tpl:apply': has, 'tpl:analyse': has, 'tpl:compliance': has };
       wfs.forEach((w) => (enabled['wf:' + w] = false));
       const hints = { remove: 'Select items first', owners: 'Select items first', report: 'Add items first', workflow: lock, verify: lock, batch: lock };
       wfs.forEach((w) => (hints['wf:' + w] = lock));
-      KS.renderInspector({ acting: `Acting on: <strong class="font-semibold text-light-on-surface">${esc(S.name || 'Untitled package')}</strong>${n ? ` · ${n} selected` : ''}`, enabled, hints, workflows: wfs, onAction });
+      KS.renderInspector({ acting: `Acting on: <strong class="font-semibold text-light-on-surface">${esc(S.name || 'Untitled package')}</strong>${n ? ` · ${n} selected` : ''}`, enabled, hints, workflows: wfs, onAction, ai: aiApi(),
+        props: () => ({ id: S.pkgId || 'draft', name: S.name, status: S.status, created: TODAY, createdBy: 'Jennifer Park', items: S.items, runs: [], states: S.states, tagCatalog: S.tagCatalog }) });
     }
+
+    /* What the AI assistant panel can do to this package (see package-ai.js) */
+    const aiApi = () => ({
+      key: S.pkgId || 'draft', name: S.name || 'Untitled package', items: () => S.items, selectedIds: () => [...S.selected],
+      add(lib) { lib.forEach((l) => S.items.push({ id: l.id, title: l.title, type: l.type, issuer: l.issuer, owner: l.owner, verif: l.verif, modified: l.modified, path: l.path, tags: (l.tags || []).slice() })); render(); },
+      createReusable({ ids, replace }) {
+        const was = new Set();
+        if (replace) S.items.forEach((i) => { if (ids.includes(i.id) && i.verif === 'Verified') { was.add(i.id); i.verif = 'Unverified'; } });
+        render();
+        return () => { S.items.forEach((i) => { if (was.has(i.id)) i.verif = 'Verified'; }); render(); };
+      },
+    });
 
     function render() { renderToolbar(); renderContent(); renderInspector(); }
     function touch() { if (S.status === 'Ready') { S.status = 'Draft'; } }
@@ -186,16 +201,9 @@
           KS.toast(`State rules saved — ${n} ${n === 1 ? 'state' : 'states'}, ${rem} ${rem === 1 ? 'reminder' : 'reminders'} scheduled`);
         } });
       }
-      else if (id === 'tpl:analyse') {
-        const v = S.items.filter((i) => i.verif === 'Verified').length, o = new Set(S.items.map((i) => i.owner)).size;
-        KS.dialog({ title: 'Package analysis', confirm: null, body: `<dl class="grid grid-cols-2 gap-y-sm text-body-md tabular-nums"><dt class="text-light-on-surface-variant">Items</dt><dd>${S.items.length}</dd><dt class="text-light-on-surface-variant">Verified</dt><dd>${v}</dd><dt class="text-light-on-surface-variant">Need verification</dt><dd>${S.items.length - v}</dd><dt class="text-light-on-surface-variant">Owners</dt><dd>${o}</dd></dl>` });
-      } else if (id === 'tpl:verifyAll') {
-        const pend = S.items.filter((i) => i.verif !== 'Verified'); pend.forEach((i) => (i.verif = 'Verified')); touch(); render();
-        KS.toast(pend.length ? `Verified ${pend.length} pending ${pend.length === 1 ? 'item' : 'items'}` : 'Nothing pending — all items are verified');
-      } else if (id === 'tpl:compliance') {
-        const bad = S.items.filter((i) => i.verif !== 'Verified').length;
-        KS.toast(bad ? `${bad} ${bad === 1 ? 'item needs' : 'items need'} verification before this package is compliant` : 'Compliance check passed — no issues found');
-      }
+      else if (id === 'tpl:apply') KSPackageReports.applyTemplate({ name: S.name || 'Untitled package', items: S.items, selected: S.items.filter((d) => S.selected.has(d.id)), onApply: () => { S.selected.clear(); renderContent(); renderInspector(); } });
+      else if (id === 'tpl:analyse') KSPackageReports.analyse({ name: S.name || 'Untitled package', items: S.items });
+      else if (id === 'tpl:compliance') KSPackageReports.certificate({ id: S.pkgId || 'draft', name: S.name || 'Untitled package', items: S.items });
     }
 
     /* ---------- Events ---------- */

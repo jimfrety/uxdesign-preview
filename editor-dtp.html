@@ -136,6 +136,8 @@
   <script src="shared/owners.js"></script>
   <script src="shared/editor-extras.js"></script>
   <script src="shared/editor-glock.js"></script>
+  <script src="shared/editor-ai-data.js"></script>
+  <script src="shared/editor-ai.js"></script>
   <script src="shared/editor-panels.js"></script>
   <script src="shared/editor-preview.js"></script>
   <script src="shared/folder-nav.js"></script>
@@ -388,6 +390,13 @@
       seed: { s1_5: { group: 'g-legal', by: 'Sarah Chen', when: '2 Dec 2026, 4:10 pm' }, s1_3: { group: 'g-compliance', by: 'Priya Nair', when: '1 Dec 2026, 9:30 am' } },
       histOf: (id) => histOf(id), paintStrip: (s) => paintStrip(s), refresh: () => refresh(), updateRibbon: () => updateRibbon(),
     });
+    /* AI assistant: readability, consistency, similar content, content creator chat and AI translation drafts (shared/editor-ai.js, simulated) */
+    const AI = KSEditorAI.create({
+      page, S, $, esc, icon, chip, ME, DOC, edition: 'dtp',
+      head: (...a) => head(...a), secEl, bodyOf, isEditing, lockItem: (id) => lockItem(id), touch: (sec) => { S.dirty.add(sec.dataset.sec); renderTree(); renderRail(); updateSave(); },
+      flashEl: (e) => flashEl(e), setSel: (x) => setSel(x), renderPanel: () => renderPanel(), renderRail: () => renderRail(), updateReading: () => updateReading(),
+      goItem: (id) => { const el = secEl(id); if (!el) return; setSel({ kind: 'section', id, secId: id }); refresh(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); flashEl(el); },
+    });
     /* Every content item is its own file with its own lock, version and author trail */
     function paintStrip(sec) {
       const strip = sec.querySelector('.ks-strip');
@@ -519,7 +528,7 @@
     let navRaf = 0; $('canvas').addEventListener('scroll', () => { if (navRaf) return; navRaf = requestAnimationFrame(() => { navRaf = 0; trackNav(); }); }, { passive: true });
 
     /* ---------- Right panel ---------- */
-    const TABS = [['props', 'tune', 'Properties'], ['changes', 'rate_review', 'Changes'], ['comments', 'chat_bubble_outline', 'Comments'], ['versions', 'history', 'Versions'], ['impact', 'hub', 'Impact'], ['publish', 'publish', 'Publish']];
+    const TABS = [['props', 'tune', 'Properties'], ['ai', 'auto_awesome', 'AI assistant'], ['changes', 'rate_review', 'Changes'], ['comments', 'chat_bubble_outline', 'Comments'], ['versions', 'history', 'Versions'], ['impact', 'hub', 'Impact'], ['publish', 'publish', 'Publish']];
     const changeEls = () => [...page.querySelectorAll('ins, del')];
     const openComments = () => S.comments.filter((c) => c.open);
     function renderRail() {
@@ -557,6 +566,7 @@
     function panelBody() {
       const p = S.panel;
       if (p === 'props') return propsBody();
+      if (p === 'ai') return AI.panelBody();
       if (p === 'changes') {
         const els = changeEls();
         if (!els.length) return `${head('rate_review', 'Changes', 'Tracked changes in this document')}<p class="text-body-sm text-light-on-surface-muted">No tracked changes. Turn on Track changes in the toolbar and your edits will be listed here.</p>`;
@@ -715,7 +725,7 @@
       const secChanged = S.sel.secId !== sel.secId;
       S.sel = sel;
       if (!same && !editingSecs().length) $('ribbonCtx').innerHTML = ctxIdle();
-      if (!same) { renderTree(); if (S.panel === 'props' || S.panel === 'versions' || (S.panel === 'impact' && secChanged)) renderPanel(); }
+      if (!same) { renderTree(); if (S.panel === 'props' || S.panel === 'ai' || S.panel === 'versions' || (S.panel === 'impact' && secChanged)) renderPanel(); }
     }
     document.addEventListener('selectionchange', () => {
       const sel = window.getSelection();

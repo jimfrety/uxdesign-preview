@@ -205,13 +205,16 @@
     };
 
     /* ----- Properties ----- */
+    /* Classification and State are edited here. The coloured chip shows the current value, the list changes it */
+    const pick = (key, label, value, opts, it) => `<span class="inline-flex flex-col items-end gap-xs">${key === 'cls' ? clsChip(value) : statusChip(value)}
+      <select data-prop="${key}" aria-label="${label} of ${esc(it.name)}" class="min-h-[32px] rounded-sm border border-light-outline bg-light-surface pl-sm pr-xl py-0.5 text-body-sm text-light-on-surface focus:border-light-primary focus:ring-0">${opts.map((o) => `<option value="${esc(o)}" ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></span>`;
     function propsBody(it) {
       const o = ownersOf(it), u = usedBy(it), c = certOf(it);
       return `${head('info', 'Properties', esc(it.name))}
         ${it.issue ? `<div class="rounded-md bg-light-error-container text-light-on-error-container p-sm text-body-sm mb-md flex gap-xs">${icon('error', 16, 'mt-0.5')}<span><b>Issue:</b> ${esc(it.issue)}</span></div>` : ''}
         <dl class="mb-md">${kv('Name', esc(it.name))}${kv('Location', `<span class="font-mono text-mono-sm break-all">${esc(it.folder)}</span>`)}${kv('File type', esc(it.type))}${kv('Category', esc(it.cat))}
           ${kv('ID', `<span class="font-mono text-mono-sm">${esc(it.id.length > 4 ? it.id : 'KS-' + it.id.toUpperCase())}</span>`)}${kv('Version', isImage(it) ? linkBtn('versions', version(it)) : version(it))}
-          ${kv('Classification', clsChip(it.cls))}${kv('Status', statusChip(it.status))}${kv('Date modified', esc(fmt(it.modified)))}
+          ${kv('Classification', pick('cls', 'Classification', it.cls, cfg.classes, it))}${kv('State', pick('state', 'State', it.status, cfg.states, it))}${kv('Date modified', esc(fmt(it.modified)))}
           ${kv('Used by', linkBtn('usedby', u.rows.length ? `${u.rows.length} ${u.kind === 'packages' ? (u.rows.length === 1 ? 'package' : 'packages') : (u.rows.length === 1 ? 'document' : 'documents')}` : 'Nothing'))}
           ${kv('Certificates', linkBtn('cert', certChip(c)))}
           ${kv('Owners', linkBtn('owners', `<span class="inline-flex items-center gap-xs">${ownerStack(it, 'w-4 h-4')}${esc(primaryOwner(it))}${o.length > 1 ? ` +${o.length - 1}` : ''}</span>`))}</dl>
@@ -481,7 +484,12 @@
       });
       el.addEventListener('change', (e) => {
         const t = e.target, it = cur; if (!it) return;
-        if (t.dataset.ownType !== undefined) {
+        if (t.dataset.prop) {
+          const key = t.dataset.prop === 'cls' ? 'cls' : 'status', name = t.dataset.prop === 'cls' ? 'Classification' : 'State', was = it[key];
+          if (t.value === was) return;
+          it[key] = t.value; cfg.onChange(); paint(`[data-prop="${t.dataset.prop}"]`);
+          KS.toast(`${name} of ${it.name} is now ${t.value}`, { action: { label: 'Undo', onClick: () => { it[key] = was; cfg.onChange(); if (cur === it) paint(); } } });
+        } else if (t.dataset.ownType !== undefined) {
           const i = +t.dataset.ownType, a = ownersOf(it)[i], from = KSO.typeName(a.type); a.type = t.value || null;
           logOwner(it, `${ME} changed ${KSO.label(a)} from ${from} to ${KSO.typeName(a.type)}`); cfg.onChange(); paint(`[data-own-type="${i}"]`); KS.toast(`${KSO.label(a)} is now ${KSO.typeName(a.type)}`);
         } else if (t.dataset.ownMin !== undefined) {
