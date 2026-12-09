@@ -87,7 +87,44 @@
     .pv-myorg .pv-box { background:#C5E5F6; border:0; padding:9pt 10pt 4pt; font-size:8pt; line-height:12pt; }
     .pv-myorg .pv-box p { margin:0 0 4pt; } .pv-myorg .pv-box .pv-sub { margin:0 0 4pt; }
     .pv-myorg .pv-toc { background:none; border:.75pt solid #D9D9D9; font-size:9pt; line-height:11.7pt; }
-    .pv-doc b, .pv-doc strong { font-weight:700; } .pv-doc i, .pv-doc em { font-style:italic; }`;
+    .pv-doc b, .pv-doc strong { font-weight:700; }
+    /* PSO (Victorian Planning Schemes Online) preview style */
+    .pv-pso-wrap { max-width:1180px; margin:0 auto; background:#fff; box-shadow:0 1px 6px rgba(0,0,0,.15); font:400 15px/1.55 Arial, Helvetica, system-ui, sans-serif; color:#1A1A1A; }
+    .pv-pso-tabs { display:flex; justify-content:center; align-items:center; gap:24px; padding:10px 16px; background:#EBF1F6; border-bottom:1px solid #D5E0EA; font:700 14px/20px Arial, Helvetica, sans-serif; color:#1A1A1A; }
+    .pv-pso-tabs span { padding:6px 14px; border-radius:4px; }
+    .pv-pso-tabs span.on { background:#fff; border:2px solid #0052A3; color:#0052A3; }
+    .pv-pso-grid { display:grid; grid-template-columns:280px 1fr; min-height:640px; }
+    #pvOverlay.pv-split .pv-pso-grid { grid-template-columns:1fr; }
+    #pvOverlay.pv-split .pv-pso-side { display:none; }
+    .pv-pso-side { background:#EBF1F6; border-right:1px solid #D5E0EA; padding:14px 12px; display:flex; flex-direction:column; gap:12px; }
+    .pv-pso-search { background:#fff; border:1px solid #C5D0DA; border-radius:4px; padding:8px 10px; font-size:13px; color:#555; }
+    .pv-pso-links { font:700 12px/1.6 Arial, Helvetica, sans-serif; color:#017D7D; }
+    .pv-pso-tree { background:#95CFD0; border-left:4px solid #017D7D; border-radius:4px; overflow:hidden; }
+    .pv-pso-tree button { display:block; width:100%; text-align:left; padding:10px 12px; border:0; border-bottom:1px solid rgba(0,0,0,.18); background:transparent; color:#111; font:600 12px/1.35 Arial, Helvetica, sans-serif; cursor:pointer; }
+    .pv-pso-tree button:hover { background:rgba(1,125,125,.15); }
+    .pv-pso-tree button.on { background:linear-gradient(90deg, #95CFD0 0%, #017D7D 100%); color:#0B2E2E; }
+    .pv-pso-tree button.l2 { padding-left:22px; font-weight:500; }
+    .pv-pso-tree button small { display:block; font-size:10px; font-weight:400; opacity:.75; margin-top:2px; }
+    .pv-pso-main { padding:28px 36px 48px; }
+    .pv-pso-sec { display:grid; grid-template-columns:108px 1fr; gap:24px; margin-bottom:28px; align-items:start; }
+    .pv-pso-gut { text-align:right; font-size:13px; line-height:1.45; color:#333; }
+    .pv-pso-num { display:block; text-align:center; background:#ECEEF0; color:#1A1A1A; font-weight:700; font-size:14px; padding:4px 8px; border-radius:2px; margin-bottom:6px; }
+    .pv-pso-body h1, .pv-pso-body .pv-h1 { margin:0 0 12px; font:700 22px/1.25 Arial, Helvetica, sans-serif; color:#1A1A1A; text-transform:uppercase; }
+    .pv-pso-body h2, .pv-pso-body .pv-h2 { margin:0 0 10px; font:700 18px/1.3 Arial, Helvetica, sans-serif; color:#1A1A1A; }
+    .pv-pso-body .pv-sub { margin:14px 0 8px; font:700 15px/1.4 Arial, Helvetica, sans-serif; color:#1A1A1A; }
+    .pv-pso-body p { margin:0 0 12px; }
+    .pv-pso-body ul { margin:0 0 14px; padding:0; list-style:none; }
+    .pv-pso-body ul > li { position:relative; padding-left:20px; margin-bottom:8px; }
+    .pv-pso-body ul > li::before { content:""; position:absolute; left:2px; top:8px; width:6px; height:6px; background:#5D748B; }
+    .pv-pso-body ol { margin:0 0 14px; padding-left:22px; }
+    .pv-pso-body ol > li { margin-bottom:8px; }
+    .pv-pso-body table { border-collapse:collapse; width:100%; margin:12px 0 16px; font-size:14px; line-height:1.45; }
+    .pv-pso-body th { background:#017D7D; color:#fff; font-weight:700; padding:8px 10px; text-align:left; border:1px solid #017D7D; }
+    .pv-pso-body td { padding:8px 10px; border:1px solid #D5E0EA; vertical-align:top; }
+    .pv-pso-body .pv-cap { font:700 14px/1.4 Arial, Helvetica, sans-serif; color:#017D7D; margin:12px 0 6px; }
+    .pv-pso-body .pv-note { font-style:italic; color:#4A5568; background:#F4F7FA; border-left:3px solid #017D7D; padding:8px 12px; margin:10px 0; }
+    .pv-pso-body figure { margin:12px 0 16px; } .pv-pso-body figure img, .pv-pso-body figure svg { max-width:100%; height:auto; }
+ .pv-doc i, .pv-doc em { font-style:italic; }`;
   const style = document.createElement('style'); style.textContent = css; document.head.appendChild(style);
 
   const NUM = /^(\d+(?:\.\d+)*)\s+(.*)$/;
@@ -98,6 +135,8 @@
   function create(cfg) {
     const { page, S, $, esc } = cfg;
     const variants = cfg.variants && cfg.variants.length ? cfg.variants : null;
+    const formats = cfg.formats && cfg.formats.length ? cfg.formats : null;
+    let fmt = formats ? formats[0].id : (cfg.theme || 'baseline');
     const myorg = cfg.theme === 'myorg';
     if (myorg && !document.getElementById('pvFonts')) { // Noto Sans for the MyOrg style; the preview falls back to the system font offline
       const l = document.createElement('link'); l.id = 'pvFonts'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans:wght@300;500;600;800&display=swap'; document.head.appendChild(l);
@@ -193,6 +232,60 @@
       return out.join('');
     }
 
+
+    function psoHtml(vid) {
+      const name = cfg.docName(), ref = (name.match(/\bC\d+\w*$/i) || ['C49arat'])[0];
+      const dateStr = '03/12/2026';
+      const nav = [], secs = [];
+      let cur = null;
+      const flush = () => { if (cur) { secs.push(cur); cur = null; } };
+      [...page.children].forEach((ch) => {
+        if (ch.classList.contains('ks-snode')) {
+          flush();
+          const title = ch.dataset.title || '', num = ch.dataset.num || '', lvl = ch.dataset.level || '1';
+          const m = title.match(NUM);
+          const code = m ? m[1] : num || '42.03';
+          const heading = m ? m[2] : title;
+          const sid = 'pso-' + secs.length;
+          nav.push({ sid, code, heading, lvl });
+          cur = { sid, code, heading, lvl, html: [], secId: '' };
+          return;
+        }
+        const bodyEl = ch.classList.contains('ks-sec') && ch.querySelector('.ks-body'); if (!bodyEl) return;
+        if (!cur) {
+          const title = ch.dataset.title || 'Clause';
+          const m = title.match(NUM);
+          const sid = 'pso-' + secs.length;
+          nav.push({ sid, code: m ? m[1] : '', heading: m ? m[2] : title, lvl: '2' });
+          cur = { sid, code: m ? m[1] : '', heading: m ? m[2] : title, lvl: '2', html: [], secId: ch.dataset.sec || '' };
+        } else if (!cur.secId && ch.dataset.sec) {
+          cur.secId = ch.dataset.sec;
+        }
+        [...clean(bodyEl, vid).children].forEach((el) => {
+          if (/^H[1-6]$/.test(el.tagName)) return cur.html.push(`<p class="pv-sub">${el.innerHTML}</p>`);
+          if (el.tagName === 'P' && /^\s*System Note:/i.test(el.textContent)) return cur.html.push(`<p class="pv-note">${esc(el.textContent.trim())}</p>`);
+          cur.html.push(el.outerHTML);
+        });
+      });
+      flush();
+      const tree = nav.map((n, i) => `<button type="button" data-pso-go="${n.sid}" class="${n.lvl === '2' ? 'l2 ' : ''}${i === 0 ? 'on' : ''}">${esc(n.code ? n.code + '  ' : '')}${esc(n.heading)}<small>LPP</small></button>`).join('');
+      const body = secs.map((sc) => `<section id="${sc.sid}" ${sc.secId ? `data-sec="${esc(sc.secId)}"` : ''} class="pv-pso-sec">
+        <div class="pv-pso-gut">${sc.code ? `<span class="pv-pso-num">${esc(sc.code)}</span>` : ''}<div>${dateStr}</div><div>${esc(ref)}</div></div>
+        <div class="pv-pso-body"><div class="${sc.lvl === '1' ? 'pv-h1' : 'pv-h2'}" role="heading" aria-level="${sc.lvl}">${esc(sc.heading)}</div>${sc.html.join('')}</div>
+      </section>`).join('');
+      return `<div class="pv-pso-wrap">
+        <div class="pv-pso-tabs"><span class="on">Ordinance</span><span>Maps</span><span>Incorporated documents</span><span>Amendments</span><span>Histories</span></div>
+        <div class="pv-pso-grid">
+          <aside class="pv-pso-side">
+            <div class="pv-pso-search">keyword, clause number or amendment number</div>
+            <div class="pv-pso-links"><div>Advanced search options &rarr;</div><div>Download planning scheme and amendment list &#9662;</div></div>
+            <div class="pv-pso-tree">${tree}</div>
+          </aside>
+          <div class="pv-pso-main">${body}</div>
+        </div>
+      </div>`;
+    }
+
     /* ----- The Edit | Preview switch ----- */
     let split = false;
     const close = () => {
@@ -206,13 +299,29 @@
       o.id = 'pvOverlay'; o.setAttribute('role', 'region'); o.setAttribute('aria-label', side ? 'Live published preview' : 'Published preview');
       if (side) o.classList.add('pv-split');
       const picker = variants ? `<label>Publish as <select id="pvVariant" aria-label="Publish as">${variants.map((v) => `<option value="${esc(v.id)}" ${v.id === variant ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>` : '';
+      const fmtPicker = formats ? `<label>Format <select id="pvFormat" aria-label="Preview format">${formats.map((f) => `<option value="${esc(f.id)}" ${f.id === fmt ? 'selected' : ''}>${esc(f.name)}</option>`).join('')}</select></label>` : '';
       const note = side ? 'Updates as you type.' : `HTML rendition in the ${myorg ? 'MyOrg' : 'published'} style. Page layout is not shown.${S.dirty && S.dirty.size ? ' Includes unsaved changes.' : ''}`;
-      o.innerHTML = `<div class="pv-bar"><span>${side ? 'Live preview' : 'Published preview'}</span><small>${note}</small><span class="sp"></span>${picker}</div>
-        <div class="pv-scroll" tabindex="0" aria-label="Published output"><article class="pv-doc${myorg ? ' pv-myorg' : ''}"></article></div>`;
+      o.innerHTML = `<div class="pv-bar"><span>${side ? 'Live preview' : 'Published preview'}</span><small>${note}</small><span class="sp"></span>${fmtPicker}${picker}</div>
+        <div class="pv-scroll" tabindex="0" aria-label="Published output"><div id="pvHost"></div></div>`;
       const sc = o.querySelector('.pv-scroll');
-      const paint = () => { const top = sc.scrollTop; o.querySelector('.pv-doc').innerHTML = documentHtml(variant); sc.scrollTop = top; };
+      const paint = () => {
+        const top = sc.scrollTop, host = o.querySelector('#pvHost');
+        if (fmt === 'pso') {
+          host.innerHTML = psoHtml(variant);
+          host.querySelectorAll('[data-pso-go]').forEach((b) => b.addEventListener('click', () => {
+            host.querySelectorAll('[data-pso-go]').forEach((x) => x.classList.remove('on'));
+            b.classList.add('on');
+            const tgt = host.querySelector('#' + b.dataset.psoGo);
+            if (tgt) tgt.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }));
+        } else {
+          host.innerHTML = `<article class="pv-doc${myorg ? ' pv-myorg' : ''}">${documentHtml(variant)}</article>`;
+        }
+        sc.scrollTop = top;
+      };
       paint();
       if (variants) o.querySelector('#pvVariant').addEventListener('change', (e) => { variant = e.target.value; paint(); });
+      if (formats) o.querySelector('#pvFormat').addEventListener('change', (e) => { fmt = e.target.value; paint(); });
       if (side) {
         /* Beside the document: between the editing column and the right panel */
         const right = document.getElementById('panel'); const handle = $('bodyRow').querySelector('.ks-split-right');

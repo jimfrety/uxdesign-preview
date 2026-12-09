@@ -1458,7 +1458,7 @@
 
     /* ---------- Preview publish ----------
        The Edit / Preview switch and the HTML rendition of the published output live in shared/editor-preview.js (shared with the full editor). */
-    const PV = KSPreview.create({ page, S, $, esc, docName: () => DOC.name, hide: [] });
+    const PV = KSPreview.create({ page, S, $, esc, docName: () => DOC.name, hide: [], formats: [{ id: 'baseline', name: 'DTP PDF (Baseline)' }, { id: 'pso', name: 'PSO (Planning Schemes Online)' }] });
     const setView = PV.setView;
     window.__ksPreviewPublish = () => setView('preview');
 
