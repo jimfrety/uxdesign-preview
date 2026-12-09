@@ -44,7 +44,7 @@
     ];
 
     /* ---------- State ---------- */
-    const S = { name: 'Untitled package', status: 'Draft', items: [], selected: new Set(), tab: 'current', query: '', pkgId: null, states: KS.defaultStates(), tagCatalog: [] };
+    const S = { name: 'Untitled package', status: 'Draft', items: [], selected: new Set(), tab: 'current', query: '', pkgId: null, focus: null, states: KS.defaultStates(), tagCatalog: [] };
     const $ = (id) => document.getElementById(id);
     const inPkg = (id) => S.items.some((i) => i.id === id);
     const iconFor = (d) => (d.type === 'Clause bank' ? 'article' : 'description');
@@ -108,9 +108,9 @@
       const tabBtn = (id, label, n) => `<button role="tab" data-tab="${id}" aria-selected="${S.tab === id}" class="pb-sm border-b-2 ${S.tab === id ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}"><span class="text-label-md">${label} (${n})</span></button>`;
       $('content').innerHTML = `
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
-        <section aria-label="Content library" class="lg:col-span-7 bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-lg">
+        <section aria-label="Content library" class="${S.focus === 'pkg' ? 'hidden' : S.focus === 'lib' ? 'lg:col-span-12' : 'lg:col-span-7'} bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-lg">
           <div class="flex items-center justify-between"><h2 class="text-title-md">Content library</h2>
-            <button type="button" data-stub="Expanded library" aria-label="Expand content library" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('open_in_full')}</button></div>
+            <button type="button" data-pfocus="lib" aria-label="Expand content library" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(S.focus === 'lib' ? 'close_fullscreen' : 'open_in_full')}</button></div>
           <div class="flex items-center gap-sm"><div class="flex-1 relative">${icon('auto_awesome', 18, 'text-light-primary absolute left-md top-1/2 -translate-y-1/2')}
             <input id="q" type="search" value="${esc(S.query)}" placeholder="Ask in plain English — e.g. 'clause banks with pending changes'" aria-label="Search the content library" class="w-full pl-10 pr-md py-sm rounded-sm bg-light-surface-subtle border border-light-outline text-body-sm placeholder:text-light-on-surface-muted focus:border-light-primary focus:ring-0"></div>
             <button type="button" data-stub="Folder browser" aria-label="Browse folders" class="p-sm rounded-sm border border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('folder')}</button></div>
@@ -124,9 +124,9 @@
           <div class="flex flex-col gap-sm"><h3 class="text-title-sm">${q ? `Results for “${esc(S.query)}”` : 'Recently modified content'}</h3>
             ${lib.length ? `<ul class="divide-y divide-light-outline-subtle border-t border-light-outline-subtle">${lib.map(libraryRow).join('')}</ul>` : `<p class="py-lg text-body-md text-light-on-surface-variant border-t border-light-outline-subtle">No content matches your search. Try “verified” or “clause bank”.</p>`}</div>
         </section>
-        <section aria-label="Package items" class="lg:col-span-5 bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md">
+        <section aria-label="Package items" class="${S.focus === 'lib' ? 'hidden' : S.focus === 'pkg' ? 'lg:col-span-12' : 'lg:col-span-5'} bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md">
           <div class="flex items-center justify-between"><h2 class="text-title-md truncate">${esc(S.name || 'Untitled package')}</h2>
-            <button type="button" data-stub="Expanded package" aria-label="Expand package" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('open_in_full')}</button></div>
+            <button type="button" data-pfocus="pkg" aria-label="Expand package" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(S.focus === 'pkg' ? 'close_fullscreen' : 'open_in_full')}</button></div>
           <div class="flex items-center justify-between border-b border-light-outline-subtle">
             <div role="tablist" aria-label="Package views" class="flex items-center gap-lg">${tabBtn('current', 'Current', S.items.length)}${tabBtn('selected', 'Selected', S.selected.size)}</div>
             <div class="flex items-center gap-md pb-sm"><button type="button" data-selall class="text-label-sm ${empty ? 'text-light-on-surface-muted' : 'text-light-primary hover:underline'}" ${empty ? 'disabled' : ''}>Select all</button>
@@ -220,6 +220,7 @@
       }
       else if ((el = t('[data-sel]'))) { const id = el.dataset.sel; S.selected.has(id) ? S.selected.delete(id) : S.selected.add(id); renderContent(); renderInspector(); }
       else if ((el = t('[data-remove]'))) removeItems([el.dataset.remove]);
+      else if ((el = t('[data-pfocus]'))) { S.focus = S.focus === el.dataset.pfocus ? null : el.dataset.pfocus; renderContent(); }
       else if ((el = t('[data-tab]'))) { S.tab = el.dataset.tab; renderContent(); }
       else if (t('[data-selall]')) { S.items.forEach((i) => S.selected.add(i.id)); renderContent(); renderInspector(); }
       else if (t('[data-deselall]')) { S.selected.clear(); renderContent(); renderInspector(); }
@@ -252,7 +253,7 @@
     document.addEventListener('dragstart', (e) => { const li = e.target.closest && e.target.closest('[data-lib]'); if (li) { e.dataTransfer.setData('text/plain', li.dataset.lib); e.dataTransfer.effectAllowed = 'copy'; } });
     document.addEventListener('dragover', (e) => { const z = e.target.closest && e.target.closest('#drop'); if (z) { e.preventDefault(); z.classList.add('border-light-primary', 'bg-light-primary-container/30'); } });
     document.addEventListener('dragleave', (e) => { const z = e.target.closest && e.target.closest('#drop'); if (z) z.classList.remove('border-light-primary', 'bg-light-primary-container/30'); });
-    document.addEventListener('drop', (e) => { const z = e.target.closest && e.target.closest('#drop'); if (!z) return; e.preventDefault(); const id = e.dataTransfer.getData('text/plain'); if (id && !inPkg(id)) { addItem(id); render(); KS.toast('Added to package'); } });
+    document.addEventListener('drop', (e) => { const z = e.target.closest && e.target.closest('#drop'); if (!z) return; e.preventDefault(); const id = e.dataTransfer.getData('text/plain'); if (id && !inPkg(id)) { addItem(id); S.selected.add(id); render(); const row = document.querySelector(`#drop [data-sel="${id}"]`)?.closest('li'); if (row) { row.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); row.classList.add('ks-flash'); setTimeout(() => row.classList.remove('ks-flash'), 1400); } KS.toast('Added to package'); } });
 
     render();
   })();

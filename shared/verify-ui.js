@@ -26,7 +26,7 @@
   };
   const rChip = (r) => { const k = V.REASONS[r]; return chip(k.label, k.chip); };
   const statusOf = (it) => (it.state !== 'Not set' ? it.state : it.status === 'Verified' ? 'Verified' : it.failed.length ? 'Failed' : 'Unverified');
-  const sChip = (it) => { const s = statusOf(it); return chip(s, { Verified: 'success', Unverified: 'warning', Failed: 'error', Paused: 'paused', Deactivated: 'neutral' }[s]); };
+  const sChip = (it) => { const s = statusOf(it); return `<span role="button" tabindex="0" data-btok="${s}" title="Filter by ${s}" class="inline-flex cursor-pointer hover:opacity-80">${chip(s, { Verified: 'success', Unverified: 'warning', Failed: 'error', Paused: 'paused', Deactivated: 'neutral' }[s])}</span>`; };
   const tplName = (id) => (id ? V.T(id).name : 'No template');
   const opts = (list, val, first) => (first ? `<option value="">${esc(first)}</option>` : '') + list.map((o) => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(val) ? 'selected' : ''}>${esc(l)}</option>`; }).join('');
   const field = (label, body) => `<label class="block"><span class="block text-label-md text-light-on-surface-variant mb-xs">${esc(label)}</span>${body}</label>`;
@@ -301,7 +301,7 @@
       if (it._grp) return `<button type="button" data-grp="${esc(it.key)}" aria-expanded="${!it.closed}" style="height:${ROW}px" class="w-full text-left flex items-center gap-xs px-md border-b border-light-outline-subtle bg-light-surface-subtle hover:bg-light-surface-wave cursor-pointer ${FOCUS}">${icon(it.closed ? 'chevron_right' : 'expand_more', 18, 'text-light-on-surface-variant shrink-0')}<span class="text-label-md text-light-on-surface truncate flex-1">${esc(it.label)}</span><span class="text-label-sm text-light-on-surface-muted tabular-nums ml-sm">${n(it.count)}</span></button>`;
       const cur = M.cur === it.id, bad = it.failed.length, ne = V.needsEvidence(it);
       const od = it.due && V.days(it.due) < 0;
-      const pill = bad ? chip(`${bad} failed`, 'error') : od ? chip(`${-V.days(it.due)}d overdue`, 'error') : ne ? chip('Needs evidence', 'warning') : it.reason === 'reset' ? chip('Changed', 'info') : `<span class="text-label-sm text-light-on-surface-muted shrink-0">${it.due ? KS.fmtDate(it.due, true) : ''}</span>`;
+      const pill = bad ? chip(`${bad} failed`, 'error') : od ? `<span role="button" tabindex="0" data-mtok="overdue" title="Filter by overdue" class="inline-flex cursor-pointer hover:opacity-80">${chip(`${-V.days(it.due)}d overdue`, 'error')}</span>` : ne ? `<span role="button" tabindex="0" data-mtok="needev" title="Filter by Needs evidence" class="inline-flex cursor-pointer hover:opacity-80">${chip('Needs evidence', 'warning')}</span>` : it.reason === 'reset' ? chip('Changed', 'info') : `<span class="text-label-sm text-light-on-surface-muted shrink-0">${it.due ? KS.fmtDate(it.due, true) : ''}</span>`;
       return `<div role="option" id="o${it.id}" aria-selected="${cur}" data-id="${it.id}" data-i="${i}" style="height:${ROW}px" class="flex items-center gap-sm px-md border-b border-light-outline-subtle cursor-pointer ${cur ? 'bg-light-primary-container shadow-[inset_3px_0_0_#0A57D0]' : 'hover:bg-light-surface-subtle'} ${bad && !cur ? 'shadow-[inset_3px_0_0_#D0000A]' : ''}">
         <span class="flex-1 min-w-0">
           <span class="flex items-center justify-between gap-xs"><span class="text-body-md ${cur ? 'font-semibold' : ''} truncate">${esc(it.title)}</span><span class="shrink-0">${pill}</span></span>
@@ -477,6 +477,7 @@
       else if ((el = t('[data-rtab]'))) { M.tab = el.dataset.rtab; ls.set('ksv.tab', M.tab); paintRail(V.byId.get(M.cur)); }
       else if (t('#rvTabs [data-rail-toggle]')) { KS.toggleRightRail(); const curIt = M.cur && V.byId.get(M.cur); if (curIt) paintRail(curIt); }
       else if ((el = t('[data-vsub]'))) { M.vsub = el.dataset.vsub; paintRail(V.byId.get(M.cur)); }
+      else if ((el = t('[data-mtok]'))) { e.stopPropagation(); if (el.dataset.mtok === 'overdue') M.overdue = !M.overdue; else if (el.dataset.mtok === 'needev') M.needEv = !M.needEv; M.keep.clear(); refresh(true); }
       else if ((el = t('[data-grp]'))) { const k = el.dataset.grp; M.grpOpen.has(k) ? M.grpOpen.delete(k) : M.grpOpen.add(k); refresh(); }
       else if (t('#mFltBtn')) { M.fltOpen = !M.fltOpen; $('mFltBox').classList.toggle('hidden', !M.fltOpen); $('mFltBox').classList.toggle('flex', M.fltOpen); $('mFltBtn').setAttribute('aria-expanded', String(M.fltOpen)); }
       else if ((el = t('[data-pt-go]'))) jump($('rvContent').querySelector(`[data-pt-c="${el.dataset.ptGo}"]`));
@@ -598,6 +599,7 @@
     }
     const redo = (undo, msg) => { refresh(); KS.toast(msg, { action: { label: 'Undo', onClick: () => { undo(); refresh(); } } }); };
     host.addEventListener('click', (e) => {
+      const bt = e.target.closest('[data-btok]'); if (bt && $('bStatus')) { e.stopPropagation(); B.status = B.status === bt.dataset.btok ? '' : bt.dataset.btok; $('bStatus').value = B.status; return refresh(true); }
       const rowEl = e.target.closest('[data-id]'), b = e.target.closest('[data-b]'); const it = V.byId.get(B.cur);
       if (b && b.tagName !== 'SELECT') {
         const a = b.dataset.b;

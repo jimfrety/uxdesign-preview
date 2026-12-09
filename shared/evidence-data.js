@@ -14,10 +14,10 @@
   const TYPE_ICON = Object.fromEntries(TYPES.map((t) => [t.id, t.icon]));
 
   const LIBRARIES = [
-    { id: 'lib-pds', name: 'PDS verification — Q2 2026', owner: 'Priya Naidoo', classification: 'Internal', state: 'Live', scope: 'Workspace', template: 'FSI control verification', retention: '7 years — FSI statutory', legalHold: false, publicHosting: false, aiIndexing: true, tags: ['pds', 'q2-2026', 'fsi'], updated: '2026-05-01', archived: false, desc: 'Reusable evidence supporting Q2 2026 Product Disclosure Statement verifications.', audit: [{ when: '2026-05-01', who: 'Priya Naidoo', what: 'Set library state to Live' }, { when: '2026-04-20', who: 'Jennifer Park', what: 'Enabled permission-aware AI indexing' }] },
-    { id: 'lib-tmd', name: 'TMD breach register', owner: 'Marcus Chen', classification: 'Confidential', state: 'Live', scope: 'Department', template: 'TMD evidence pack', retention: '10 years — Regulatory / Audit', legalHold: true, publicHosting: false, aiIndexing: true, tags: ['tmd', 'ddo', 'breach'], updated: '2026-04-28', archived: false, desc: 'Target Market Determination breach notifications, remediation plans, and ASIC correspondence.', audit: [{ when: '2026-04-28', who: 'Marcus Chen', what: 'Placed library under Legal hold' }] },
-    { id: 'lib-climate', name: 'Climate disclosure source pack', owner: 'Aisha Patel', classification: 'Internal', state: 'Read-only', scope: 'Project', template: 'FSI control verification', retention: '7 years — FSI statutory', legalHold: false, publicHosting: true, aiIndexing: true, tags: ['climate', 'esg'], updated: '2026-04-30', archived: false, desc: 'Emissions calculations, fee schedules, and third-party assurance notes for climate reporting.', audit: [{ when: '2026-04-30', who: 'Aisha Patel', what: 'Set library state to Read-only for assurance freeze' }, { when: '2026-04-29', who: 'Aisha Patel', what: 'Enabled public URL hosting' }] },
-    { id: 'lib-audit', name: 'Internal audit FY25', owner: 'David Olsson', classification: 'Confidential', state: 'Archived', scope: 'Tenant', template: 'Custom', retention: '10 years — Regulatory / Audit', legalHold: false, publicHosting: false, aiIndexing: false, tags: ['audit', 'fy25'], updated: '2025-12-19', archived: true, desc: 'Archived FY25 internal audit working papers, attestations, and standard wording blocks.', audit: [{ when: '2025-12-19', who: 'David Olsson', what: 'Archived library after FY25 sign-off' }] },
+    { id: 'lib-pds', name: 'PDS verification — Q2 2026', owner: 'Priya Naidoo', classification: 'Internal', state: 'Live', scope: 'Workspace', template: 'FSI control verification', retention: '7 years — FSI statutory', publicHosting: false, aiIndexing: true, emailIntake: true, tags: ['pds', 'q2-2026', 'fsi'], updated: '2026-05-01', archived: false, desc: 'Reusable evidence supporting Q2 2026 Product Disclosure Statement verifications.', audit: [{ when: '2026-05-01', who: 'Priya Naidoo', what: 'Set library state to Live' }, { when: '2026-04-20', who: 'Jennifer Park', what: 'Enabled permission-aware AI indexing' }] },
+    { id: 'lib-tmd', name: 'TMD breach register', owner: 'Marcus Chen', classification: 'Confidential', state: 'Live', scope: 'Department', template: 'TMD evidence pack', retention: '10 years — Regulatory / Audit', publicHosting: false, aiIndexing: true, emailIntake: true, tags: ['tmd', 'ddo', 'breach'], updated: '2026-04-28', archived: false, desc: 'Target Market Determination breach notifications, remediation plans, and ASIC correspondence.', audit: [{ when: '2026-04-28', who: 'Marcus Chen', what: 'Created TMD breach register library' }] },
+    { id: 'lib-climate', name: 'Climate disclosure source pack', owner: 'Aisha Patel', classification: 'Internal', state: 'Read-only', scope: 'Project', template: 'FSI control verification', retention: '7 years — FSI statutory', publicHosting: true, aiIndexing: true, emailIntake: false, tags: ['climate', 'esg'], updated: '2026-04-30', archived: false, desc: 'Emissions calculations, fee schedules, and third-party assurance notes for climate reporting.', audit: [{ when: '2026-04-30', who: 'Aisha Patel', what: 'Set library state to Read-only for assurance freeze' }, { when: '2026-04-29', who: 'Aisha Patel', what: 'Enabled public URL hosting' }] },
+    { id: 'lib-audit', name: 'Internal audit FY25', owner: 'David Olsson', classification: 'Confidential', state: 'Archived', scope: 'Tenant', template: 'Custom', retention: '10 years — Regulatory / Audit', publicHosting: false, aiIndexing: false, emailIntake: false, tags: ['audit', 'fy25'], updated: '2025-12-19', archived: true, desc: 'Archived FY25 internal audit working papers, attestations, and standard wording blocks.', audit: [{ when: '2025-12-19', who: 'David Olsson', what: 'Archived library after FY25 sign-off' }] },
   ];
 
   const ITEMS = [
@@ -123,9 +123,9 @@
       scope: data.scope || 'Workspace',
       template: data.template || 'FSI control verification',
       retention: '7 years — FSI statutory',
-      legalHold: false,
       publicHosting: false,
       aiIndexing: true,
+      emailIntake: data.emailIntake !== false,
       tags: [],
       updated: today(),
       archived: false,
@@ -157,7 +157,7 @@
 
   const softDeleteLibrary = (libId) => {
     const idx = LIBRARIES.findIndex((l) => l.id === libId);
-    if (idx === -1 || LIBRARIES[idx].legalHold) return false;
+    if (idx === -1) return false;
     LIBRARIES.splice(idx, 1);
     return true;
   };
@@ -170,12 +170,18 @@
   };
 
   const stats = () => {
-    const todo = ITEMS.filter((i) => i.status === 'To check').length;
-    const draft = ITEMS.filter((i) => i.status === 'Draft').length;
-    const gaps = ITEMS.filter((i) => !!i.sourceChanged).length;
-    const checked = ITEMS.length - todo;
-    const linkedMonth = ITEMS.reduce((s, i) => s + (i.links > 0 ? 1 : 0), 0);
-    return { total: ITEMS.length, todo, draft, gaps, checked, linkedMonth };
+    const totalLibs = LIBRARIES.length;
+    const liveLibs = LIBRARIES.filter((l) => l.state === 'Live').length;
+    const roLibs = LIBRARIES.filter((l) => l.state === 'Read-only').length;
+    const archLibs = LIBRARIES.filter((l) => l.state === 'Archived').length;
+    const heldLibs = LIBRARIES.filter((l) => l.state === 'Read-only').length;
+    const aiLibs = LIBRARIES.filter((l) => l.aiIndexing && l.state !== 'Archived').length;
+    const pubLibIds = new Set(LIBRARIES.filter((l) => l.publicHosting).map((l) => l.id));
+    const pubLibs = pubLibIds.size;
+    const pubItems = ITEMS.filter((i) => i.status === 'Approved' && i.libs.some((id) => pubLibIds.has(id))).length;
+    const totalLinks = ITEMS.reduce((s, i) => s + (i.links || 0), 0);
+    const stale = ITEMS.filter((i) => !!i.sourceChanged || !i.links).length;
+    return { total: ITEMS.length, totalLibs, liveLibs, roLibs, archLibs, heldLibs, aiLibs, pubLibs, pubItems, totalLinks, stale };
   };
 
   window.KSEvidence = {

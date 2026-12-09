@@ -29,7 +29,7 @@
     const S = {
       tab: 'builder',        // 'libraries' | 'builder'
       libId: EV.libraries()[0].id,
-      libQ: '', libOwner: '', libCls: '',
+      libQ: '', libOwner: '', libCls: '', libState: '', evStatus: '',
       findQ: '', browseLibId: null,
       evQ: '', evType: '', evCls: '', evSub: 'current', // 'current' | 'selected'
       kpi: '',               // '' | 'todo' | 'draft' | 'gaps'
@@ -79,6 +79,7 @@
               <div id="evKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-md"></div>
               <div id="evProgress" class="bg-light-surface border border-light-outline-subtle rounded-md px-lg py-md"></div>
             </section>
+            <div id="evSummaryMin" class="hidden items-center gap-sm text-body-sm text-light-on-surface-variant">${icon('notifications', 18)}<span>Library operations is minimised. It waits under the bell at the top right.</span><button type="button" data-wrestore="ev-summary" class="text-label-md text-light-primary hover:underline">Restore</button></div>
             <div id="evBody"></div>
           </div>
         </div>
@@ -98,76 +99,99 @@
       const st = EV.stats();
       const wrap = $('evSummaryWidget');
       if (KS._w && KS.widgetState) {
-        KS._w['ev-summary'] = { title: 'Evidence overview', icon: 'inventory_2', iconCls: 'text-light-primary', badge: st.todo, el: wrap, render: renderKpis };
+        KS._w['ev-summary'] = { title: 'Library operations', icon: 'inventory_2', iconCls: 'text-light-primary', badge: st.stale, el: wrap, render: renderKpis };
         const min = KS.widgetState('ev-summary').min;
         if (wrap) wrap.classList.toggle('hidden', min);
+        const minBar = $('evSummaryMin');
+        if (minBar) { minBar.classList.toggle('hidden', !min); minBar.classList.toggle('flex', min); }
         if (KS.paintBell) KS.paintBell();
         if (min) return;
       }
-      const card = (id, ic, icCls, label, val) => {
+      const card = (id, ic, icCls, label, val, sub) => {
         const on = !!id && S.kpi === id;
         return `<button type="button" data-kpi="${id}" class="text-left bg-light-surface border ${on ? 'border-light-primary ring-1 ring-light-primary' : 'border-light-outline-subtle hover:border-light-outline'} rounded-md px-lg py-md flex items-center justify-between gap-md transition-colors">
-          <span class="flex items-center gap-sm min-w-0"><span class="w-8 h-8 rounded-sm flex items-center justify-center ${icCls}">${icon(ic, 18)}</span><span class="text-body-md text-light-on-surface-variant truncate">${label}</span></span>
-          <span class="font-headline text-title-lg tabular-nums">${val}</span>
+          <span class="flex items-center gap-sm min-w-0"><span class="w-8 h-8 rounded-sm flex items-center justify-center shrink-0 ${icCls}">${icon(ic, 18)}</span><span class="min-w-0"><span class="block text-body-md text-light-on-surface-variant truncate">${label}</span>${sub ? `<span class="block text-label-sm text-light-on-surface-muted truncate">${sub}</span>` : ''}</span></span>
+          <span class="font-headline text-title-lg tabular-nums shrink-0">${val}</span>
         </button>`;
       };
       $('evKpis').innerHTML =
-        card('todo', 'assignment', 'bg-light-primary-container text-light-primary', 'To do', st.todo) +
-        card('draft', 'edit_note', 'bg-light-warning-container text-light-on-warning-container', 'Draft evidence', st.draft) +
-        card('gaps', 'warning_amber', 'bg-light-error-container text-light-error', 'Gaps', st.gaps) +
-        card('', 'check_circle', 'bg-light-success-container text-light-success', 'Linked this month', st.linkedMonth);
+        card('live', 'library_books', 'bg-light-success-container text-light-success', 'Active libraries', `${st.liveLibs}/${st.totalLibs}`, `${st.roLibs} read-only · ${st.archLibs} archived`) +
+        card('', 'inventory_2', 'bg-light-primary-container text-light-primary', 'Evidence volume', st.total, `${st.totalLinks} active verification links`) +
+        card('public', 'public', 'bg-light-info-container text-light-on-info-container', 'Publicly hosted', st.pubItems, `Across ${st.pubLibs} ${st.pubLibs === 1 ? 'library' : 'libraries'} with public URLs`) +
+        card('stale', 'sync_problem', 'bg-light-error-container text-light-error', 'Maintenance alerts', st.stale, 'Changed sources or unlinked');
 
-      const pctTodo = st.total ? Math.round((st.todo / st.total) * 100) : 0;
+      const pctLive = st.totalLibs ? Math.round((st.liveLibs / st.totalLibs) * 100) : 0;
+      const pctRo = st.totalLibs ? Math.round((st.roLibs / st.totalLibs) * 100) : 0;
+      const pctArch = Math.max(0, 100 - pctLive - pctRo);
       $('evProgress').innerHTML = `
         <div class="flex flex-wrap items-center gap-md">
-          <div class="text-label-md shrink-0">Where it's up to <span class="text-light-on-surface-variant font-normal ml-xs">${st.total} evidence items</span></div>
+          <div class="text-label-md shrink-0">Library health <span class="text-light-on-surface-variant font-normal ml-xs">${st.totalLibs} libraries</span></div>
           <div class="flex-1 min-w-[200px] h-2.5 rounded-full bg-light-surface-subtle overflow-hidden flex">
-            <div style="width:${pctTodo}%" class="bg-light-primary h-full" title="To check: ${st.todo}"></div>
-            <div style="width:${100 - pctTodo}%" class="bg-light-success h-full" title="Checked: ${st.checked}"></div>
+            <div style="width:${pctLive}%" class="bg-light-success h-full" title="Live: ${st.liveLibs}"></div>
+            <div style="width:${pctRo}%" class="bg-light-warning h-full" title="Read-only: ${st.roLibs}"></div>
+            <div style="width:${pctArch}%" class="bg-light-outline h-full" title="Archived: ${st.archLibs}"></div>
           </div>
-          <div class="flex items-center gap-md text-body-sm text-light-on-surface-variant shrink-0">
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-light-primary"></span>To check <b class="text-light-on-surface tabular-nums">${st.todo}</b></span>
-            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-light-success"></span>Checked <b class="text-light-on-surface tabular-nums">${st.checked}</b></span>
+          <div class="flex flex-wrap items-center gap-md text-body-sm text-light-on-surface-variant shrink-0">
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-light-success"></span>Live <b class="text-light-on-surface tabular-nums">${st.liveLibs}</b></span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-light-warning"></span>Read-only <b class="text-light-on-surface tabular-nums">${st.roLibs}</b></span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-light-outline"></span>Archived <b class="text-light-on-surface tabular-nums">${st.archLibs}</b></span>
+            <span class="text-light-outline">|</span>
+            <span>AI indexed <b class="text-light-on-surface tabular-nums">${st.aiLibs}/${st.totalLibs}</b></span>
+            <span>Public URLs <b class="text-light-on-surface tabular-nums">${st.pubLibs}</b></span>
           </div>
         </div>`;
     }
 
     function renderLibraries() {
       const libs = EV.libraries();
-      const owners = [...new Set(libs.map((l) => l.owner))].sort();
       const filtered = libs.filter((l) => {
         if (S.libQ && !(l.name + ' ' + l.owner + ' ' + l.desc).toLowerCase().includes(S.libQ.toLowerCase())) return false;
-        if (S.libOwner && l.owner !== S.libOwner) return false;
         if (S.libCls && l.classification !== S.libCls) return false;
+        if (S.libState && l.state !== S.libState) return false;
+        if (S.kpi === 'live' && l.state !== 'Live') return false;
+        if (S.kpi === 'public' && !l.publicHosting) return false;
         return true;
       });
       $('evBody').innerHTML = `
         <section class="bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md">
-          <div class="flex flex-wrap items-center justify-between gap-md">
-            <div class="flex items-baseline gap-sm"><h2 class="text-title-md">Evidence libraries</h2><span class="text-body-sm text-light-on-surface-variant">${filtered.length} ${filtered.length === 1 ? 'library' : 'libraries'}</span></div>
-            <div class="flex flex-wrap items-center gap-sm">
-              <input id="libSearch" type="search" value="${esc(S.libQ)}" placeholder="Search libraries…" class="rounded-sm border border-light-outline-input bg-light-surface-subtle px-sm py-xs text-body-sm w-56 focus:border-light-primary focus:bg-light-surface focus:ring-0">
-              <select id="libOwner" aria-label="Filter by owner" class="rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
-                <option value="">All owners</option>${owners.map((o) => `<option value="${esc(o)}" ${S.libOwner === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}
-              </select>
-              <select id="libCls" aria-label="Filter by classification" class="rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
-                <option value="">All classifications</option>${['Public', 'Internal', 'Confidential'].map((c) => `<option value="${c}" ${S.libCls === c ? 'selected' : ''}>${c}</option>`).join('')}
-              </select>
+          <div class="flex items-baseline gap-sm"><h2 class="text-title-md">Evidence libraries</h2><span class="text-body-sm text-light-on-surface-variant">${filtered.length} ${filtered.length === 1 ? 'library' : 'libraries'}</span></div>
+          <div class="flex items-center gap-sm">
+            <div class="relative flex-1">
+              <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
+              <input id="libSearch" type="search" value="${esc(S.libQ)}" placeholder="Search libraries" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle pl-xl pr-sm py-sm text-body-sm focus:border-light-primary focus:bg-light-surface focus:ring-0">
             </div>
+          </div>
+          <div class="flex items-center gap-md">
+            <details class="relative">
+              <summary class="list-none cursor-pointer inline-flex items-center gap-xs px-xs py-xs rounded-sm text-label-md ${S.libCls ? 'text-light-primary bg-light-primary-container/50' : 'text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-on-surface'}">
+                <span>${S.libCls ? `Classification: ${esc(S.libCls)}` : 'Classification'}</span>${icon('keyboard_arrow_down', 18)}
+              </summary>
+              <div class="absolute left-0 mt-1 w-48 rounded-md border border-light-outline-subtle bg-light-surface shadow-md py-1 z-20">
+                ${[['', 'All classifications'], ['Public', 'Public'], ['Internal', 'Internal'], ['Confidential', 'Confidential']].map(([v, l]) => `<button type="button" data-pick-cls="${v}" class="w-full text-left px-md py-xs text-body-sm flex items-center justify-between hover:bg-light-surface-subtle ${S.libCls === v ? 'text-light-primary font-medium' : 'text-light-on-surface'}"><span>${l}</span>${S.libCls === v ? icon('check', 16) : ''}</button>`).join('')}
+              </div>
+            </details>
+            ${S.kpi ? `<button type="button" data-kpi="" class="inline-flex items-center gap-1 px-sm py-xs rounded-sm bg-light-primary-container text-light-primary text-label-sm">Filter: ${S.kpi === 'public' ? 'Public URL' : S.kpi} ${icon('close', 14)}</button>` : ''}
+            ${S.libState ? `<button type="button" data-tok-state="" class="inline-flex items-center gap-1 px-sm py-xs rounded-sm bg-light-primary-container text-light-primary text-label-sm">State: ${esc(S.libState)} ${icon('close', 14)}</button>` : ''}
           </div>
           <div class="divide-y divide-light-outline-subtle border-t border-light-outline-subtle">
             ${filtered.length ? filtered.map((l) => {
               const count = EV.itemsIn(l.id).length;
-              return `<button type="button" data-open-lib="${l.id}" class="w-full py-md px-sm flex items-center justify-between gap-md text-left hover:bg-light-surface-subtle transition-colors">
-                <div class="flex items-center gap-md min-w-0">
+              const tok = (attr, html, title) => `<span role="button" tabindex="0" ${attr} title="Filter by ${title}" class="inline-flex cursor-pointer hover:opacity-80 focus:outline-none focus:ring-1 focus:ring-light-primary rounded-sm">${html}</span>`;
+              return `<div class="w-full py-md px-sm flex items-center justify-between gap-md hover:bg-light-surface-subtle transition-colors">
+                <button type="button" data-open-lib="${l.id}" class="flex-1 flex items-center gap-md min-w-0 text-left">
                   <span class="w-9 h-9 rounded-sm bg-light-primary-container/60 text-light-primary flex items-center justify-center shrink-0">${icon('folder', 20)}</span>
                   <div class="min-w-0">
                     <div class="text-title-sm truncate">${esc(l.name)}</div>
                     <div class="text-body-sm text-light-on-surface-variant">${esc(l.owner)} · ${count} ${count === 1 ? 'item' : 'items'} · Updated ${KS.fmtDate(l.updated)}</div>
                   </div>
+                </button>
+                <div class="flex items-center gap-sm shrink-0">
+                  ${l.publicHosting ? tok('data-tok-pub="1"', chip('Public URL', 'info'), 'Public URL') : ''}
+                  ${tok(`data-tok-state="${esc(l.state)}"`, stateChip(l.state), esc(l.state))}
+                  ${tok(`data-pick-cls="${esc(l.classification)}"`, clsChip(l.classification), esc(l.classification))}
+                  <button type="button" data-open-lib="${l.id}" aria-label="Open ${esc(l.name)}" class="text-light-on-surface-muted hover:text-light-on-surface">${icon('chevron_right', 18)}</button>
                 </div>
-                <div class="flex items-center gap-sm shrink-0">${l.legalHold ? chip('Legal hold', 'error') : ''}${stateChip(l.state)}${clsChip(l.classification)}${icon('chevron_right', 18, 'text-light-on-surface-muted')}</div>
-              </button>`;
+              </div>`;
             }).join('') : '<p class="py-xl text-center text-body-md text-light-on-surface-muted">No libraries match those filters.</p>'}
           </div>
         </section>`;
@@ -179,9 +203,8 @@
       const inLib = EV.itemsIn(lib.id);
       const filteredEv = inLib.filter((it) => {
         if (S.evSub === 'selected' && !S.sel.has(it.id)) return false;
-        if (S.kpi === 'todo' && it.status !== 'To check') return false;
-        if (S.kpi === 'draft' && it.status !== 'Draft') return false;
-        if (S.kpi === 'gaps' && !it.sourceChanged) return false;
+        if (S.kpi === 'stale' && !it.sourceChanged && it.links > 0) return false;
+        if (S.evStatus && it.status !== S.evStatus) return false;
         if (S.evType && it.type !== S.evType) return false;
         if (S.evCls && it.classification !== S.evCls) return false;
         if (S.evQ && !(it.title + ' ' + it.ref + ' ' + it.tags.join(' ')).toLowerCase().includes(S.evQ.toLowerCase())) return false;
@@ -217,12 +240,15 @@
             <div class="divide-y divide-light-outline-subtle">
               ${browseItems.map((it) => {
                 const here = it.libs.includes(lib.id);
-                return `<div class="py-sm flex items-center justify-between gap-sm">
+                return `<div draggable="true" data-drag-ev="${it.id}" title="Drag onto Evidence to add" class="py-sm flex items-center justify-between gap-sm cursor-grab active:cursor-grabbing">
                   <div class="min-w-0">
                     <div class="text-body-md font-medium truncate">${esc(it.title)}</div>
                     <div class="text-body-sm text-light-on-surface-variant truncate">${esc(it.ref)} · Updated ${KS.fmtDate(it.updated)}</div>
                   </div>
-                  ${here ? chip('Already here', 'neutral') : `<button type="button" data-link-ev="${it.id}" class="shrink-0 inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('add', 15)}Add</button>`}
+                  <div class="flex items-center gap-xs shrink-0">
+                    <button type="button" data-sel-ev="${it.id}" aria-label="About ${esc(it.title)}" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('info', 18)}</button>
+                    <button type="button" data-toggle-ev="${it.id}" aria-label="${here ? 'Remove' : 'Add'} ${esc(it.title)}" aria-pressed="${here}" ${locked ? 'disabled' : ''} class="p-xs rounded-sm disabled:opacity-40 ${here ? 'text-light-success hover:bg-light-success-container' : 'text-light-primary hover:bg-light-primary-container'}">${icon(here ? 'check_circle' : 'add', 20)}</button>
+                  </div>
                 </div>`;
               }).join('')}
             </div>
@@ -231,9 +257,12 @@
             <div class="divide-y divide-light-outline-subtle">
               ${searchHits.length ? searchHits.map((it) => {
                 const here = it.libs.includes(lib.id);
-                return `<div class="py-sm flex items-center justify-between gap-sm">
+                return `<div draggable="true" data-drag-ev="${it.id}" title="Drag onto Evidence to add" class="py-sm flex items-center justify-between gap-sm cursor-grab active:cursor-grabbing">
                   <div class="min-w-0"><div class="text-body-md font-medium truncate">${esc(it.title)}</div><div class="text-body-sm text-light-on-surface-variant truncate">${esc(it.ref)} · ${esc(it.type)}</div></div>
-                  ${here ? chip('Already here', 'neutral') : `<button type="button" data-link-ev="${it.id}" class="shrink-0 inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('add', 15)}Add</button>`}
+                  <div class="flex items-center gap-xs shrink-0">
+                    <button type="button" data-sel-ev="${it.id}" aria-label="About ${esc(it.title)}" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('info', 18)}</button>
+                    <button type="button" data-toggle-ev="${it.id}" aria-label="${here ? 'Remove' : 'Add'} ${esc(it.title)}" aria-pressed="${here}" ${locked ? 'disabled' : ''} class="p-xs rounded-sm disabled:opacity-40 ${here ? 'text-light-success hover:bg-light-success-container' : 'text-light-primary hover:bg-light-primary-container'}">${icon(here ? 'check_circle' : 'add', 20)}</button>
+                  </div>
                 </div>`;
               }).join('') : '<p class="py-md text-body-sm text-light-on-surface-muted">No matching evidence found.</p>'}
             </div>
@@ -250,13 +279,14 @@
             <div>
               <h4 class="text-label-md text-light-on-surface-variant mb-xs">Recently updated elsewhere</h4>
               <div class="divide-y divide-light-outline-subtle">
-                ${recent.map(({ item: it, fromLib, alreadyHere }) => `<div class="py-sm flex items-center justify-between gap-sm">
+                ${recent.map(({ item: it, fromLib, alreadyHere }) => `<div draggable="true" data-drag-ev="${it.id}" title="Drag onto Evidence to add" class="py-sm flex items-center justify-between gap-sm cursor-grab active:cursor-grabbing">
                   <div class="min-w-0">
                     <div class="text-body-md font-medium truncate">${esc(it.title)}</div>
                     <div class="text-body-sm text-light-on-surface-variant truncate">${esc(fromLib.name)} · ${esc(it.ref)} · Updated ${KS.fmtDate(it.updated)}</div>
                   </div>
                   <div class="flex items-center gap-xs shrink-0">
-                    ${alreadyHere ? chip('Already here', 'neutral') : `<button type="button" data-link-ev="${it.id}" class="inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('add', 15)}Add</button>`}
+                    <button type="button" data-sel-ev="${it.id}" aria-label="About ${esc(it.title)}" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('info', 18)}</button>
+                    <button type="button" data-toggle-ev="${it.id}" aria-label="${alreadyHere ? 'Remove' : 'Add'} ${esc(it.title)}" aria-pressed="${alreadyHere}" ${locked ? 'disabled' : ''} class="p-xs rounded-sm disabled:opacity-40 ${alreadyHere ? 'text-light-success hover:bg-light-success-container' : 'text-light-primary hover:bg-light-primary-container'}">${icon(alreadyHere ? 'check_circle' : 'add', 20)}</button>
                   </div>
                 </div>`).join('')}
               </div>
@@ -265,7 +295,7 @@
         </section>`;
 
       const evCard = `
-        <section class="bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md ${S.focus === 'find' ? 'hidden' : ''}">
+        <section id="evInLibDrop" class="bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md transition-colors ${S.focus === 'find' ? 'hidden' : ''}">
           <div class="flex items-center justify-between gap-sm">
             <h3 class="text-title-md">Evidence <span class="text-body-sm font-normal text-light-on-surface-variant ml-xs">${inLib.length} items</span></h3>
             <button type="button" data-focus="evidence" title="${S.focus === 'evidence' ? 'Restore split view' : 'Expand Evidence list'}" aria-label="Expand Evidence list" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(S.focus === 'evidence' ? 'close_fullscreen' : 'open_in_full', 18)}</button>
@@ -283,6 +313,7 @@
                 <option value="">Classification</option>${['Public', 'Internal', 'Confidential'].map((c) => `<option value="${c}" ${S.evCls === c ? 'selected' : ''}>${c}</option>`).join('')}
               </select>
               ${S.kpi ? `<button type="button" data-kpi="" class="inline-flex items-center gap-1 px-sm py-xs rounded-sm bg-light-primary-container text-light-primary text-label-sm">Filter: ${S.kpi} ${icon('close', 14)}</button>` : ''}
+              ${S.evStatus ? `<button type="button" data-tok-evstatus="" class="inline-flex items-center gap-1 px-sm py-xs rounded-sm bg-light-primary-container text-light-primary text-label-sm">Status: ${esc(S.evStatus)} ${icon('close', 14)}</button>` : ''}
             </div>
             <div class="flex items-center gap-sm text-label-md">
               <button type="button" data-sel-all class="text-light-primary hover:underline">Select all</button>
@@ -302,7 +333,7 @@
           <div class="divide-y divide-light-outline-subtle">
             ${filteredEv.length ? filteredEv.map((it) => {
               const checked = S.sel.has(it.id), active = S.activeItem === it.id && S.panelOpen;
-              return `<div data-ev-row="${it.id}" class="py-sm px-xs flex items-start gap-sm rounded-sm cursor-pointer ${active ? 'bg-light-primary-container/40' : 'hover:bg-light-surface-subtle'}">
+              return `<div data-ev-row="${it.id}" class="py-sm px-xs flex items-start gap-sm rounded-sm cursor-pointer ${(active || checked) ? 'bg-light-primary-container/40' : 'hover:bg-light-surface-subtle'}">
                 <input type="checkbox" data-ev-chk="${it.id}" ${checked ? 'checked' : ''} aria-label="Select ${esc(it.title)}" class="mt-1 rounded-sm border-light-outline text-light-primary focus:ring-0">
                 <span class="mt-0.5 text-light-on-surface-variant shrink-0">${icon(EV.TYPE_ICON[it.type] || 'description', 18)}</span>
                 <div class="flex-1 min-w-0">
@@ -332,7 +363,6 @@
               <h2 class="font-headline text-title-md truncate">${esc(lib.name)}</h2>
               ${stateChip(lib.state)}
               ${clsChip(lib.classification)}
-              ${lib.legalHold ? chip('Legal hold', 'error') : ''}
               ${lib.publicHosting ? chip('Public URL', 'info') : ''}
             </div>
             <div class="flex items-center gap-xs">
@@ -420,15 +450,16 @@
             </label>
             <div class="border-t border-light-outline-subtle pt-sm flex flex-col gap-sm">
               <span class="text-label-md text-light-on-surface-variant">Governance &amp; distribution</span>
-              <label class="flex items-start gap-sm text-body-sm cursor-pointer"><input id="lpHold" type="checkbox" ${lib.legalHold ? 'checked' : ''} class="mt-0.5 rounded-sm border-light-outline text-light-primary focus:ring-0"><span><b>Legal hold</b><span class="block text-light-on-surface-muted">Blocks deletion and item removal.</span></span></label>
               <label class="flex items-start gap-sm text-body-sm cursor-pointer"><input id="lpPublic" type="checkbox" ${lib.publicHosting ? 'checked' : ''} class="mt-0.5 rounded-sm border-light-outline text-light-primary focus:ring-0"><span><b>Public URL hosting</b><span class="block text-light-on-surface-muted">Distribute approved items as public URLs (e.g. TMD packs).</span></span></label>
               ${lib.publicHosting ? `<div class="flex items-center gap-xs rounded-sm bg-light-surface-subtle border border-light-outline-subtle px-xs py-1 text-mono-sm"><span class="truncate flex-1 font-mono text-[11px]">${pubUrl}</span><button type="button" data-copy-url="${pubUrl}" class="text-label-sm text-light-primary hover:underline shrink-0">Copy</button></div>` : ''}
               <label class="flex items-start gap-sm text-body-sm cursor-pointer"><input id="lpAi" type="checkbox" ${lib.aiIndexing ? 'checked' : ''} class="mt-0.5 rounded-sm border-light-outline text-light-primary focus:ring-0"><span><b>Permission-aware AI indexing</b><span class="block text-light-on-surface-muted">Include this library in AI evidence matching.</span></span></label>
+              <label class="flex items-start gap-sm text-body-sm cursor-pointer"><input id="lpEmail" type="checkbox" ${lib.emailIntake ? 'checked' : ''} class="mt-0.5 rounded-sm border-light-outline text-light-primary focus:ring-0"><span><b>Email intake</b><span class="block text-light-on-surface-muted">Forward emails directly to this library as evidence items.</span></span></label>
+              ${lib.emailIntake ? `<div class="flex items-center gap-xs rounded-sm bg-light-surface-subtle border border-light-outline-subtle px-xs py-1 text-mono-sm"><span class="truncate flex-1 font-mono text-[11px]">${esc(lib.id)}@keystone.com</span><button type="button" data-copy-url="${esc(lib.id)}@keystone.com" class="text-label-sm text-light-primary hover:underline shrink-0">Copy</button></div>` : ''}
             </div>
             <div class="border-t border-light-outline-subtle pt-sm flex flex-wrap gap-xs">
               <button type="button" data-lib-dup class="inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${icon('content_copy', 15)}Duplicate</button>
               <button type="button" data-act="export-lib" class="inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${icon('download', 15)}Export CSV</button>
-              <button type="button" data-lib-del ${lib.legalHold ? 'disabled title="Disabled while Legal hold is active"' : ''} class="inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-light-error text-label-sm hover:bg-light-error-container/40 disabled:opacity-40 disabled:cursor-not-allowed">${icon('delete', 15)}Soft-delete</button>
+              <button type="button" data-lib-del class="inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-light-error text-label-sm hover:bg-light-error-container/40 disabled:opacity-40 disabled:cursor-not-allowed">${icon('delete', 15)}Soft-delete</button>
             </div>
             <div class="border-t border-light-outline-subtle pt-sm">
               <h4 class="text-label-md text-light-on-surface-variant mb-xs">Audit history</h4>
@@ -447,7 +478,7 @@
             </dl>
             <div class="flex flex-wrap gap-xs pt-sm">
               ${it.status !== 'Approved' ? `<button type="button" data-item-approve="${it.id}" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md">Mark approved</button>` : ''}
-              <button type="button" data-item-remove="${it.id}" ${lib.state !== 'Live' || lib.legalHold ? 'disabled' : ''} class="px-md py-xs rounded-sm border border-light-outline text-light-error text-label-md disabled:opacity-40">Remove from ${esc(lib.name)}</button>
+              <button type="button" data-item-remove="${it.id}" ${lib.state !== 'Live' ? 'disabled' : ''} class="px-md py-xs rounded-sm border border-light-outline text-light-error text-label-md disabled:opacity-40">Remove from ${esc(lib.name)}</button>
             </div>`;
         }
       }
@@ -466,11 +497,12 @@
           <label class="block"><span class="block text-label-md mb-xs">Library name *</span><input id="nlName" placeholder="e.g. Q3 2026 PDS verification" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"></label>
           <label class="block"><span class="block text-label-md mb-xs">Classification</span><select id="nlCls" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"><option>Internal</option><option>Confidential</option><option>Public</option></select></label>
           <label class="block"><span class="block text-label-md mb-xs">Description</span><textarea id="nlDesc" rows="2" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"></textarea></label>
+          <label class="flex items-start gap-sm text-body-sm cursor-pointer pt-xs"><input id="nlEmail" type="checkbox" checked class="mt-0.5 rounded-sm border-light-outline text-light-primary focus:ring-0"><span><b>Enable email intake</b><span class="block text-light-on-surface-muted">Generates <span class="font-mono">&lt;LibraryID&gt;@keystone.com</span> so emails can be sent directly to this library as evidence.</span></span></label>
         </div>`,
         onConfirm: () => {
           const name = $('nlName').value.trim();
           if (!name) { $('nlName').focus(); return false; }
-          const lib = EV.createLibrary({ name, classification: $('nlCls').value, desc: $('nlDesc').value });
+          const lib = EV.createLibrary({ name, classification: $('nlCls').value, desc: $('nlDesc').value, emailIntake: $('nlEmail').checked });
           S.libId = lib.id; S.tab = 'builder'; S.sel.clear();
           KS.toast(`Created "${lib.name}"`);
           render();
@@ -498,41 +530,144 @@
       });
     }
 
+    const KS_INTERNAL = [
+      { id: 'ks-1', title: 'Growth Fund — Short Form PDS (Q2 2026)', ref: 'KS-DOC-2140', type: 'Document', folder: '01. Product Disclosure', classification: 'Internal', owner: 'Jennifer Park', summary: 'Current Growth Fund Short Form PDS in Keystone.' },
+      { id: 'ks-2', title: 'Balanced Fund — Target Market Determination', ref: 'KS-DOC-2188', type: 'Document', folder: '03. TMDs', classification: 'Internal', owner: 'Sarah Chen', summary: 'Approved DDO Target Market Determination for Balanced Fund.' },
+      { id: 'ks-3', title: 'Privacy Statement — PDS (2027 refresh)', ref: 'KS-CON-1410', type: 'Shared content', folder: '02. Clause Banks / Privacy', classification: 'Internal', owner: 'Priya Naidoo', summary: 'Reusable privacy disclosure clause bank.' },
+      { id: 'ks-4', title: 'Regulated Warnings clause bank', ref: 'KS-CON-1290', type: 'Shared content', folder: '02. Clause Banks / Warnings', classification: 'Internal', owner: 'Jennifer Park', summary: 'Prescribed ASIC consumer advisory warnings.' },
+      { id: 'ks-5', title: 'Board Risk Committee sign-off form', ref: 'KS-FRM-610', type: 'Form', folder: '04. Governance / Forms', classification: 'Confidential', owner: 'David Olsson', summary: 'Signed governance attestation form for Q2 release.' },
+      { id: 'ks-6', title: 'Climate Disclosure Report 2025', ref: 'KS-DOC-2099', type: 'Document', folder: '05. ESG & Climate', classification: 'Internal', owner: 'Aisha Patel', summary: 'Annual climate-related financial disclosure report.' },
+    ];
+
     function openAddEvidenceDialog(prefill = {}) {
       const lib = EV.libById(S.libId);
-      KS.dialog({
+      const st = { tab: 'upload', type: prefill.type || 'File', cls: prefill.classification || 'Internal', ksQ: '', ksType: '', ksSel: new Set() };
+      const typePills = () => EV.TYPES.map((t) => `<button type="button" data-ae-type="${t.id}" class="inline-flex items-center gap-1 px-sm py-1 rounded-sm border text-label-sm ${st.type === t.id ? 'border-light-primary bg-light-primary-container text-light-primary font-medium' : 'border-light-outline-subtle bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(t.icon, 14)}${t.id}</button>`).join('');
+      const clsPills = () => ['Public', 'Internal', 'Confidential', 'Secret'].map((c) => {
+        const ic = c === 'Public' ? 'lock_open' : 'lock';
+        return `<button type="button" data-ae-cls="${c}" class="inline-flex items-center gap-1 px-sm py-1 rounded-sm border text-label-sm ${st.cls === c ? 'border-light-primary bg-light-primary-container text-light-primary font-medium' : 'border-light-outline-subtle bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 13)}${c}</button>`;
+      }).join('');
+      const renderKsRows = () => {
+        const q = st.ksQ.trim().toLowerCase();
+        const rows = KS_INTERNAL.filter((x) => (!st.ksType || x.type === st.ksType) && (!q || `${x.title} ${x.ref} ${x.folder} ${x.owner}`.toLowerCase().includes(q)));
+        if (!rows.length) return '<p class="py-lg text-center text-body-sm text-light-on-surface-muted">No Keystone items match your search.</p>';
+        return rows.map((x) => `<label class="flex items-start gap-sm py-sm px-sm hover:bg-light-surface-subtle cursor-pointer rounded-sm">
+          <input type="checkbox" data-ks-chk="${x.id}" ${st.ksSel.has(x.id) ? 'checked' : ''} class="mt-1 rounded-sm border-light-outline text-light-primary focus:ring-0">
+          <span class="mt-0.5 text-light-on-surface-variant shrink-0">${icon(EV.TYPE_ICON[x.type] || 'description', 18)}</span>
+          <span class="flex-1 min-w-0"><span class="block text-body-md font-medium truncate">${esc(x.title)}</span><span class="block text-body-sm text-light-on-surface-muted truncate"><span class="font-mono">${esc(x.ref)}</span> · ${esc(x.folder)} · ${esc(x.owner)}</span></span>
+          ${clsChip(x.classification)}
+        </label>`).join('');
+      };
+      const box = KS.dialog({
         title: prefill.ai ? 'Add evidence (AI prefilled)' : 'Add evidence',
-        confirm: 'Add to library',
+        size: 'max-w-xl',
+        confirm: 'Add',
         body: `<div class="flex flex-col gap-md">
-          <label class="block"><span class="block text-label-md mb-xs">Title *</span><input id="aeTitle" value="${esc(prefill.title || '')}" placeholder="e.g. Fee schedule — Q3 2026" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"></label>
-          <div class="grid grid-cols-2 gap-md">
-            <label class="block"><span class="block text-label-md mb-xs">Type</span><select id="aeType" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md">${EV.TYPES.map((t) => `<option ${prefill.type === t.id ? 'selected' : ''}>${t.id}</option>`).join('')}</select></label>
-            <label class="block"><span class="block text-label-md mb-xs">Classification</span><select id="aeCls" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md">${['Internal', 'Confidential', 'Public'].map((c) => `<option ${prefill.classification === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+          <div role="tablist" aria-label="Add evidence method" class="grid grid-cols-2 rounded-sm bg-light-surface-container p-0.5 text-label-md">
+            <button type="button" role="tab" data-ae-tab="upload" aria-selected="true" class="py-xs rounded-xs bg-light-surface text-light-primary shadow-xs font-medium inline-flex items-center justify-center gap-xs">${icon('cloud_upload', 16)}Upload or create</button>
+            <button type="button" role="tab" data-ae-tab="keystone" aria-selected="false" class="py-xs rounded-xs text-light-on-surface-variant hover:text-light-on-surface inline-flex items-center justify-center gap-xs">${icon('folder_open', 16)}Keystone items</button>
           </div>
-          <div class="grid grid-cols-2 gap-md">
-            <label class="block"><span class="block text-label-md mb-xs">Reference or file/URL</span><input id="aeRef" value="${esc(prefill.ref || '')}" placeholder="KS-DOC-2150 or filename.pdf" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"></label>
-            <label class="block"><span class="block text-label-md mb-xs">Status</span><select id="aeStatus" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"><option>Draft</option><option>To check</option><option>Approved</option></select></label>
+          <div id="aePaneUpload" class="flex flex-col gap-md">
+            <label id="aeDrop" class="flex flex-col items-center justify-center gap-xs rounded-md border-2 border-dashed border-light-outline-subtle bg-light-surface-subtle/50 hover:border-light-primary px-md py-lg text-center cursor-pointer transition-colors">
+              <input id="aeFile" type="file" class="hidden">
+              ${icon('cloud_upload', 24, 'text-light-on-surface-variant')}
+              <span class="text-label-md text-light-on-surface">Drop a file here or click to browse</span>
+              <span class="text-body-sm text-light-on-surface-muted">PDF, Word, Excel, email, image — up to 50 MB</span>
+            </label>
+            <div><span class="block text-label-md mb-xs">Type</span><div id="aeTypes" class="flex flex-wrap gap-xs">${typePills()}</div></div>
+            <label class="block"><span class="block text-label-md mb-xs">Title <span class="text-light-error">*</span></span><input id="aeTitle" value="${esc(prefill.title || '')}" placeholder="Short, descriptive title" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle px-sm py-xs text-body-md focus:bg-light-surface focus:border-light-primary focus:ring-0"></label>
+            <label class="block"><span class="block text-label-md mb-xs">File name or reference <span class="text-light-error">*</span></span><input id="aeRef" value="${esc(prefill.ref || '')}" placeholder="evidence-file.pdf or KS-DOC-…" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle px-sm py-xs text-body-md focus:bg-light-surface focus:border-light-primary focus:ring-0"></label>
+            <label class="block"><span class="block text-label-md mb-xs">Description</span><textarea id="aeSum" rows="2" placeholder="Optional context for reviewers" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle px-sm py-xs text-body-md focus:bg-light-surface focus:border-light-primary focus:ring-0">${esc(prefill.summary || '')}</textarea></label>
+            <div><span class="block text-label-md mb-xs">Classification</span><div id="aeClss" class="flex flex-wrap gap-xs">${clsPills()}</div></div>
+            <label class="block"><span class="block text-label-md mb-xs">Tags</span><input id="aeTags" value="${esc(prefill.tags || '')}" placeholder="fees, q2-2026 (comma separated)" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle px-sm py-xs text-body-md focus:bg-light-surface focus:border-light-primary focus:ring-0"></label>
           </div>
-          <label class="block"><span class="block text-label-md mb-xs">Tags (comma separated)</span><input id="aeTags" value="${esc(prefill.tags || '')}" placeholder="fees, q3-2026" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md"></label>
-          <label class="block"><span class="block text-label-md mb-xs">Summary</span><textarea id="aeSum" rows="2" class="w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-md">${esc(prefill.summary || '')}</textarea></label>
+          <div id="aePaneKs" class="hidden flex-col gap-sm">
+            <div class="relative">
+              <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
+              <input id="aeKsQ" type="search" placeholder="Search Keystone documents, shared content, forms…" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle pl-xl pr-sm py-xs text-body-sm focus:bg-light-surface focus:border-light-primary focus:ring-0">
+            </div>
+            <div class="flex flex-wrap gap-xs">
+              ${[['', 'All'], ['Document', 'Documents'], ['Shared content', 'Shared content'], ['Form', 'Forms']].map(([v, l]) => `<button type="button" data-ks-type="${v}" class="px-sm py-0.5 rounded-sm border text-label-sm ${v === '' ? 'border-light-primary bg-light-primary-container text-light-primary font-medium' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>`).join('')}
+            </div>
+            <div id="aeKsList" class="divide-y divide-light-outline-subtle border border-light-outline-subtle rounded-md max-h-72 overflow-y-auto">${renderKsRows()}</div>
+          </div>
         </div>`,
         onConfirm: () => {
+          if (st.tab === 'keystone') {
+            if (!st.ksSel.size) { KS.toast('Select at least one Keystone item to add'); return false; }
+            let last = null;
+            st.ksSel.forEach((kid) => {
+              const x = KS_INTERNAL.find((k) => k.id === kid);
+              if (!x) return;
+              last = EV.createItem({ title: x.title, type: x.type, classification: x.classification, ref: x.ref, status: 'Approved', tags: x.folder.toLowerCase().replace(/[^a-z0-9]+/g, ','), summary: x.summary }, lib.id);
+              S.sel.add(last.id);
+            });
+            if (last) S.activeItem = last.id;
+            KS.toast(`Added ${st.ksSel.size} Keystone ${st.ksSel.size === 1 ? 'item' : 'items'} to ${lib.name}`);
+            render();
+            return;
+          }
           const title = $('aeTitle').value.trim();
           if (!title) { $('aeTitle').focus(); return false; }
           const it = EV.createItem({
             title,
-            type: $('aeType').value,
-            classification: $('aeCls').value,
-            ref: $('aeRef').value,
-            status: $('aeStatus').value,
+            type: st.type,
+            classification: st.cls === 'Secret' ? 'Confidential' : st.cls,
+            ref: $('aeRef').value || 'Note',
+            status: 'Draft',
             tags: $('aeTags').value,
             summary: $('aeSum').value,
           }, lib.id);
-          S.activeItem = it.id; S.panelOpen = true; S.panelTab = 'props';
-          KS.toast(`Added "${it.title}"`);
+          S.activeItem = it.id; S.sel.add(it.id);
+          KS.toast(`Added “${it.title}” to ${lib.name}`);
           render();
         },
       });
+      const applyFile = (f) => {
+        if (!f) return;
+        const refEl = box.querySelector('#aeRef'), tEl = box.querySelector('#aeTitle');
+        if (refEl) refEl.value = f.name;
+        if (tEl && !tEl.value.trim()) tEl.value = f.name.replace(/\.[^.]+$/, '').replace(/[-_]/g, ' ');
+      };
+      box.querySelector('#aeFile')?.addEventListener('change', (e) => applyFile(e.target.files?.[0]));
+      const drop = box.querySelector('#aeDrop');
+      drop?.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('border-light-primary', 'bg-light-primary-container/20'); });
+      drop?.addEventListener('dragleave', () => drop.classList.remove('border-light-primary', 'bg-light-primary-container/20'));
+      drop?.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('border-light-primary', 'bg-light-primary-container/20'); applyFile(e.dataTransfer?.files?.[0]); });
+      box.addEventListener('click', (e) => {
+        const tb = e.target.closest('[data-ae-tab]');
+        if (tb) {
+          st.tab = tb.dataset.aeTab;
+          box.querySelectorAll('[data-ae-tab]').forEach((b) => {
+            const on = b.dataset.aeTab === st.tab;
+            b.setAttribute('aria-selected', String(on));
+            b.className = 'py-xs rounded-xs inline-flex items-center justify-center gap-xs ' + (on ? 'bg-light-surface text-light-primary shadow-xs font-medium' : 'text-light-on-surface-variant hover:text-light-on-surface');
+          });
+          box.querySelector('#aePaneUpload').classList.toggle('hidden', st.tab !== 'upload');
+          const ksPane = box.querySelector('#aePaneKs');
+          ksPane.classList.toggle('hidden', st.tab !== 'keystone');
+          ksPane.classList.toggle('flex', st.tab === 'keystone');
+          return;
+        }
+        const tp = e.target.closest('[data-ae-type]');
+        if (tp) { st.type = tp.dataset.aeType; box.querySelector('#aeTypes').innerHTML = typePills(); return; }
+        const cl = e.target.closest('[data-ae-cls]');
+        if (cl) { st.cls = cl.dataset.aeCls; box.querySelector('#aeClss').innerHTML = clsPills(); return; }
+        const kt = e.target.closest('[data-ks-type]');
+        if (kt) {
+          st.ksType = kt.dataset.ksType;
+          box.querySelectorAll('[data-ks-type]').forEach((b) => {
+            const on = b.dataset.ksType === st.ksType;
+            b.className = 'px-sm py-0.5 rounded-sm border text-label-sm ' + (on ? 'border-light-primary bg-light-primary-container text-light-primary font-medium' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle');
+          });
+          box.querySelector('#aeKsList').innerHTML = renderKsRows();
+        }
+      });
+      box.addEventListener('change', (e) => {
+        const ck = e.target.closest('[data-ks-chk]');
+        if (ck) { ck.checked ? st.ksSel.add(ck.dataset.ksChk) : st.ksSel.delete(ck.dataset.ksChk); }
+      });
+      box.querySelector('#aeKsQ')?.addEventListener('input', (e) => { st.ksQ = e.target.value; box.querySelector('#aeKsList').innerHTML = renderKsRows(); });
     }
 
     function render() {
@@ -547,10 +682,26 @@
     $('bareMain').addEventListener('click', (e) => {
       const t = (s) => e.target.closest(s); let b;
       if ((b = t('[data-wmin]'))) { if (KS.widgetMinimise) KS.widgetMinimise(b.dataset.wkey); return; }
+      if ((b = t('[data-wrestore]'))) { if (KS.widgetRestore) KS.widgetRestore(b.dataset.wrestore); return; }
       if ((b = t('[data-ev-tab]'))) { S.tab = b.dataset.evTab; return render(); }
-      if ((b = t('[data-kpi]'))) { S.kpi = S.kpi === b.dataset.kpi ? '' : b.dataset.kpi; S.tab = 'builder'; return render(); }
+      if ((b = t('[data-pick-cls]'))) { S.libCls = S.libCls === b.dataset.pickCls ? '' : b.dataset.pickCls; return renderLibraries(); }
+      if ((b = t('[data-tok-state]'))) { S.libState = S.libState === b.dataset.tokState ? '' : b.dataset.tokState; return renderLibraries(); }
+      if ((b = t('[data-tok-pub]'))) { S.kpi = S.kpi === 'public' ? '' : 'public'; return render(); }
+      if ((b = t('[data-tok-evstatus]'))) { S.evStatus = S.evStatus === b.dataset.tokEvstatus ? '' : b.dataset.tokEvstatus; return renderBuilder(); }
+      if ((b = t('[data-tok-evcls]'))) { S.evCls = S.evCls === b.dataset.tokEvcls ? '' : b.dataset.tokEvcls; return renderBuilder(); }
+      if ((b = t('[data-kpi]'))) { const k = b.dataset.kpi; S.kpi = S.kpi === k ? '' : k; if (S.kpi === 'live' || S.kpi === 'public') S.tab = 'libraries'; else if (S.kpi === 'stale') S.tab = 'builder'; return render(); }
       if ((b = t('[data-open-lib]'))) { S.libId = b.dataset.openLib; S.tab = 'builder'; S.sel.clear(); S.browseLibId = null; return render(); }
       if ((b = t('[data-browse-lib]'))) { S.browseLibId = b.dataset.browseLib || null; return render(); }
+      if ((b = t('[data-toggle-ev]'))) {
+        const lib = EV.libById(S.libId), id = b.dataset.toggleEv, it = EV.ITEMS.find((x) => x.id === id);
+        if (lib.state !== 'Live') return KS.toast(`Library is ${lib.state}. Switch to Live to edit evidence.`);
+        if (it && it.libs.includes(S.libId)) {
+          EV.removeFromLib(id, S.libId); KS.toast(`Removed from ${lib.name}`);
+        } else {
+          EV.addToLib(id, S.libId); KS.toast(`Added to ${lib.name}`);
+        }
+        return render();
+      }
       if ((b = t('[data-link-ev]'))) {
         if (EV.addToLib(b.dataset.linkEv, S.libId)) KS.toast('Added to library');
         return render();
@@ -596,7 +747,6 @@
       }
       if (t('[data-lib-del]')) {
         const lib = EV.libById(S.libId);
-        if (lib.legalHold) return KS.toast('Cannot delete while Legal hold is active');
         return KS.dialog({
           title: `Soft-delete "${lib.name}"?`,
           confirm: 'Soft-delete',
@@ -645,16 +795,55 @@
       if (e.target.id === 'lpScope') { EV.updateLibrary(S.libId, { scope: e.target.value }, `Changed scope to ${e.target.value}`); render(); }
       if (e.target.id === 'lpTpl') { EV.updateLibrary(S.libId, { template: e.target.value }, `Changed template to ${e.target.value}`); render(); }
       if (e.target.id === 'lpRet') { EV.updateLibrary(S.libId, { retention: e.target.value }, `Changed retention to ${e.target.value}`); render(); }
-      if (e.target.id === 'lpHold') { EV.updateLibrary(S.libId, { legalHold: e.target.checked }, e.target.checked ? 'Placed library under Legal hold' : 'Lifted Legal hold'); render(); }
       if (e.target.id === 'lpPublic') { EV.updateLibrary(S.libId, { publicHosting: e.target.checked }, e.target.checked ? 'Enabled public URL hosting' : 'Disabled public URL hosting'); render(); }
       if (e.target.id === 'lpAi') { EV.updateLibrary(S.libId, { aiIndexing: e.target.checked }, e.target.checked ? 'Enabled permission-aware AI indexing' : 'Disabled AI indexing'); render(); }
+      if (e.target.id === 'lpEmail') { EV.updateLibrary(S.libId, { emailIntake: e.target.checked }, e.target.checked ? `Enabled email intake (${S.libId}@keystone.com)` : 'Disabled email intake'); KS.toast(e.target.checked ? `Email intake enabled: ${S.libId}@keystone.com` : 'Email intake disabled'); render(); }
     });
+
+
+    /* Drag & drop evidence items from other libraries into the active library */
+    let dragEvId = null;
+    document.addEventListener('dragstart', (e) => {
+      const row = e.target.closest('[data-drag-ev]');
+      if (!row) return;
+      dragEvId = row.dataset.dragEv;
+      e.dataTransfer.effectAllowed = 'copy';
+      e.dataTransfer.setData('text/ks-ev-id', dragEvId);
+    });
+    document.addEventListener('dragend', () => { dragEvId = null; dragDepth = 0; $('evDropOverlay')?.classList.add('hidden'); $('evInLibDrop')?.classList.remove('ring-2', 'ring-light-primary', 'bg-light-primary-container/20'); });
+    document.addEventListener('dragover', (e) => {
+      if (!dragEvId) return;
+      const dz = e.target.closest('#evInLibDrop');
+      if (dz) { e.preventDefault(); dz.classList.add('ring-2', 'ring-light-primary', 'bg-light-primary-container/20'); }
+    });
+    document.addEventListener('drop', (e) => {
+      const id = e.dataTransfer?.getData('text/ks-ev-id') || dragEvId;
+      const dz = e.target.closest('#evInLibDrop');
+      if (!id || !dz) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      dz.classList.remove('ring-2', 'ring-light-primary', 'bg-light-primary-container/20');
+      dragEvId = null;
+      const lib = EV.libById(S.libId);
+      if (lib.state !== 'Live') return KS.toast(`Library is ${lib.state}. Switch to Live to add evidence.`);
+      if (EV.addToLib(id, S.libId)) {
+        S.sel.add(id); S.activeItem = id;
+        KS.toast(`Added to ${lib.name}`);
+        render();
+        const row = document.querySelector(`#evInLibDrop [data-ev-row="${id}"]`);
+        if (row) {
+          row.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          row.classList.add('ring-2', 'ring-light-primary');
+          setTimeout(() => row.classList.remove('ring-2', 'ring-light-primary'), 1400);
+        }
+      }
+      else KS.toast('Already in this library');
+    }, true);
 
     /* Drag & drop file/link anywhere on the page for AI prefill */
     let dragDepth = 0;
-    document.addEventListener('dragenter', (e) => { e.preventDefault(); dragDepth++; $('evDropOverlay').classList.remove('hidden'); });
+    document.addEventListener('dragenter', (e) => { if (dragEvId) return; e.preventDefault(); dragDepth++; $('evDropOverlay').classList.remove('hidden'); });
     document.addEventListener('dragover', (e) => e.preventDefault());
-    document.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; $('evDropOverlay').classList.add('hidden'); } });
+    document.addEventListener('dragleave', () => { if (dragEvId) return; if (--dragDepth <= 0) { dragDepth = 0; $('evDropOverlay').classList.add('hidden'); } });
     document.addEventListener('drop', (e) => {
       e.preventDefault(); dragDepth = 0; $('evDropOverlay').classList.add('hidden');
       const file = e.dataTransfer?.files?.[0];

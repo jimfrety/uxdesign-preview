@@ -701,6 +701,50 @@
       return s && s.classList.contains('shared') ? s : secEl('overview');
     }
 
+    /* ---------- Customer-configurable Impact & Compliance Assessments ---------- */
+    const IMPACT_PROFILES = {
+      fsi: {
+        name: 'Financial Services (ASIC / APRA)',
+        sources: [
+          { id: 'rg97', name: 'ASIC RG 97 Disclosing Fees and Costs', ref: 'KS-DOC-RG97', kind: 'Regulatory Guide', on: true, checks: [
+            { sec: 'feetbl', sev: 'pass', ref: 'RG 97.42', title: 'Fees and costs summary table', detail: 'Fee schedule table matches prescribed RG 97 structure and headings.' },
+            { sec: 'overview', sev: 'warn', ref: 'RG 97.68', title: 'Target return & fee cross-reference', detail: 'Verify objective return figure aligns with net-of-fees wording in Fund Overview.' },
+          ] },
+          { id: 'cps230', name: 'APRA CPS 230 Operational Risk Management', ref: 'KS-DOC-CPS230', kind: 'Prudential Standard', on: true, checks: [
+            { sec: 'facts', sev: 'fail', ref: 'CPS 230 §24', title: 'Material service provider disclosure', detail: 'Key Facts section is missing the updated custodian / administrator continuity statement.' },
+            { sec: 'about', sev: 'pass', ref: 'CPS 230 §12', title: 'Issuer governance statement', detail: 'About Us includes current trustee and AFSL details.' },
+          ] },
+          { id: 'ddo-2021', name: 'Treasury Laws Amendment (DDO) Act 2019', ref: 'LEG-DDO-2019', kind: 'Legislation', on: false, checks: [
+            { sec: 'structure', sev: 'pass', ref: 'DDO s.994B', title: 'Target market alignment', detail: 'Investment strategy wording aligns with current TMD distribution conditions.' },
+          ] },
+        ],
+      },
+      dtp: {
+        name: 'Department of Transport and Planning (VIC)',
+        sources: [
+          { id: 'md-fcps', name: 'Ministerial Direction — Form and Content of Planning Schemes', ref: 'KS-DOC-MD-FCPS', kind: 'Ministerial Direction', on: true, checks: [
+            { sec: 'about', sev: 'pass', ref: 'MD Cl. 8', title: 'Heading & numbering structure', detail: 'Document follows prescribed clause numbering and heading hierarchy.' },
+          ] },
+          { id: 'pg-vps', name: "Practitioner's Guide to Victoria's Planning Schemes", ref: 'KS-DOC-PG-VPS', kind: 'Guidance', on: true, checks: [
+            { sec: 'overview', sev: 'warn', ref: 'PG §3.2', title: 'Plain English & measurable objectives', detail: 'Consider measurable criteria per §3.2.' },
+          ] },
+        ],
+      },
+      nsw: {
+        name: 'Local Government (NSW)',
+        sources: [
+          { id: 'si-lep', name: 'Standard Instrument LEP Order 2006', ref: 'LEG-SI-LEP', kind: 'Legislation', on: true, checks: [
+            { sec: 'about', sev: 'pass', ref: 'SI Cl. 4.1', title: 'Standard clause numbering', detail: 'Structure complies with Standard Instrument conventions.' },
+          ] },
+        ],
+      },
+    };
+    S.impactProfile = 'fsi';
+    S.impactTab = 'compliance';
+    S.impactRun = '3 Dec 2026, ' + NOW();
+    S.impactIgnored = new Set();
+    S.impactFilter = null;
+
     function panelBody() {
       const p = S.panel;
       if (p === 'tasks') return '<div id="tasksHost" class="flex flex-col gap-md"><div id="tkAttn"></div><div id="tkVerifs"></div></div>';
@@ -719,7 +763,7 @@
           <ul class="flex flex-col gap-sm">${els.map((el, i) => {
             const ins = el.tagName === 'INS', sec = el.closest('.ks-sec');
             return `<li class="rounded-md border border-light-outline-subtle p-sm">
-              <button type="button" data-act="goto-change" data-i="${i}" class="w-full text-left"><p class="flex items-center gap-xs text-label-md ${ins ? 'text-light-on-success-container' : 'text-light-on-error-container'}">${icon(ins ? 'add' : 'remove', 14)}${ins ? 'Inserted' : 'Deleted'} <span class="font-normal text-light-on-surface-muted">· ${esc(el.dataset.author || ME)} · ${esc(el.dataset.t || 'now')}</span></p>
+              <button type="button" data-act="goto-change" data-i="${i}" class="w-full text-left"><p class="flex items-center gap-xs text-label-md ${ins ? 'text-light-on-success-container' : 'text-light-on-error-container'}">${icon(ins ? 'add' : 'remove', 14)}${ins ? 'Inserted' : 'Deleted'} <span class="font-normal text-light-on-surface-muted">· ${esc(el.dataset.author || ME)} · ${esc(el.dataset.t || 'now')}</span>${el.dataset.ver ? `<span class="ml-auto font-mono text-[10px] px-1.5 py-0.5 rounded-sm bg-light-surface-container text-light-on-surface-variant">${esc(el.dataset.ver)}</span>` : ''}</p>
               <p class="text-body-md mt-xs ${ins ? '' : 'line-through text-light-on-surface-variant'} break-words">&ldquo;${esc((el.textContent || '').slice(0, 90))}&rdquo;</p>
               <p class="text-body-sm text-light-on-surface-muted mt-xs">${esc(sec ? sec.dataset.title : '')}</p></button>
               <div class="flex gap-sm mt-sm"><button type="button" data-act="accept" data-i="${i}" class="flex-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-success-container">Accept</button>
@@ -752,7 +796,7 @@
       if (p === 'versions') {
         const sec = secEl(S.sel.secId || S.sel.id) || secEl('about'), h = histOf(sec.dataset.sec);
         const verKind = (v) => v.kind || (/\.0+$/.test(String(v.v)) ? 'Major' : 'Minor');
-        const verMenu = (v, scope) => `<details class="relative ml-auto"><summary aria-label="Version actions for v${esc(v.v)}" class="list-none cursor-pointer p-0.5 rounded-sm text-light-on-surface-muted hover:bg-light-surface-container hover:text-light-on-surface">${icon('more_vert', 16)}</summary><div class="absolute right-0 mt-1 w-36 rounded-md border border-light-outline-subtle bg-light-surface shadow-md py-1 z-20"><button type="button" data-act="compare-ver" data-ver="${esc(v.v)}" data-scope="${scope}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Compare</button><button type="button" data-act="stub" data-label="Restore v${esc(v.v)}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Restore version</button></div></details>`;
+        const verMenu = (v, scope) => `<details class="relative ml-auto"><summary aria-label="Version actions for v${esc(v.v)}" class="list-none cursor-pointer p-0.5 rounded-sm text-light-on-surface-muted hover:bg-light-surface-container hover:text-light-on-surface">${icon('more_vert', 16)}</summary><div class="absolute right-0 mt-1 w-36 rounded-md border border-light-outline-subtle bg-light-surface shadow-md py-1 z-20"><button type="button" data-act="compare-ver" data-ver="${esc(v.v)}" data-scope="${scope}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Compare</button><button type="button" data-act="merge-ver" data-ver="${esc(v.v)}" data-scope="${scope}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Merge into current</button><button type="button" data-act="stub" data-label="Restore v${esc(v.v)}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Restore version</button></div></details>`;
         const timelineRow = (v, isCurrent, isLast, scope) => {
           const line = isLast ? '' : '<span class="flex-1 w-px bg-light-outline-subtle my-1"></span>';
           if (v.event) {
@@ -763,7 +807,7 @@
             : `<span class="w-4 h-4 rounded-full bg-light-success text-light-on-primary flex items-center justify-center mt-0.5">${icon('check', 11)}</span>`;
           const status = isCurrent ? chip('Current draft', 'info') : chip('Published', 'success');
           const active = (S.previewVer && S.previewVer.ver === String(v.v)) || (!S.previewVer && isCurrent);
-          return `<li class="flex gap-sm"><div class="flex flex-col items-center shrink-0 w-5">${dot}${line}</div><div class="flex-1 min-w-0 ${isLast ? '' : 'pb-md'}"><div class="rounded-md p-xs -mx-xs transition-colors ${active ? 'bg-light-primary/10 ring-1 ring-light-primary/40' : 'hover:bg-light-surface-container'}"><div class="flex items-start gap-xs"><button type="button" data-act="view-ver" data-ver="${esc(v.v)}" data-scope="${scope}" class="flex-1 text-left min-w-0"><p class="text-body-sm text-light-on-surface-muted">${esc(v.when)}</p><p class="text-title-sm font-semibold tabular-nums mt-0.5">v${esc(v.v)}</p><div class="flex items-center gap-xs mt-xs">${status}<span class="text-body-sm text-light-on-surface-muted">${verKind(v)}</span></div><p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(v.by)}${v.words ? ` · ${esc(v.words)}` : ''}</p>${v.what ? `<div class="mt-xs rounded-sm bg-light-surface-container px-sm py-xs text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</div>` : ''}</button>${isCurrent ? '' : verMenu(v, scope)}</div></div></div></li>`;
+          return `<li class="flex gap-sm"><div class="flex flex-col items-center shrink-0 w-5">${dot}${line}</div><div class="flex-1 min-w-0 ${isLast ? '' : 'pb-md'}"><div class="rounded-md p-xs -mx-xs transition-colors ${active ? 'bg-light-primary/10 ring-1 ring-light-primary/40' : 'hover:bg-light-surface-container'}"><div class="flex items-start gap-xs">${isCurrent ? '' : `<input type="checkbox" data-act="toggle-merge-sel" data-ver="${esc(v.v)}" ${(S.mergeVers && S.mergeVers.has(String(v.v))) ? 'checked' : ''} aria-label="Select v${esc(v.v)} to merge" class="mt-1 rounded-sm border-light-outline text-light-primary focus:ring-0 shrink-0">`}<button type="button" data-act="view-ver" data-ver="${esc(v.v)}" data-scope="${scope}" class="flex-1 text-left min-w-0"><p class="text-body-sm text-light-on-surface-muted">${esc(v.when)}</p><p class="text-title-sm font-semibold tabular-nums mt-0.5">v${esc(v.v)}</p><div class="flex items-center gap-xs mt-xs">${status}<span class="text-body-sm text-light-on-surface-muted">${verKind(v)}</span></div><p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(v.by)}${v.words ? ` · ${esc(v.words)}` : ''}</p>${v.what ? `<div class="mt-xs rounded-sm bg-light-surface-container px-sm py-xs text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</div>` : ''}</button>${isCurrent ? '' : verMenu(v, scope)}</div></div></div></li>`;
         };
         const firstReal = h.find((x) => !x.event);
         const structRows = S.versions.map((v, i) => timelineRow(v, i === 0, i === S.versions.length - 1, 'doc')).join('');
@@ -774,17 +818,69 @@
             <p class="text-body-sm text-light-on-surface-muted">To see the history of one content item, select that item.</p>`;
         }
         return `${head('history', 'Version history', `${esc(sec.dataset.title)} · <span class="font-mono text-mono-sm">${sec.dataset.cid}</span>`)}
-          <ol class="flex flex-col mb-md">${h.map((v, i) => timelineRow(v, v === firstReal, i === h.length - 1, 'item')).join('')}</ol>
+          ${(S.mergeVers && S.mergeVers.size) ? `<div class="mb-sm flex items-center justify-between gap-xs rounded-md bg-light-primary-container px-sm py-xs text-label-sm text-light-primary"><span>${S.mergeVers.size} version${S.mergeVers.size === 1 ? '' : 's'} selected</span><button type="button" data-act="merge-selected" class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">Merge into current</button></div>` : ''}<ol class="flex flex-col mb-md">${h.map((v, i) => timelineRow(v, v === firstReal, i === h.length - 1, 'item')).join('')}</ol>
           <p class="text-body-sm text-light-on-surface-muted">To see the document versions, select the document title in Contents.</p>`;
       }
       if (p === 'impact') {
-        const sec = currentShared(), n = +sec.dataset.used, st = impactStats(n);
-        return `${head('hub', 'Impact of editing shared content', `${esc(sec.dataset.name)} is used in ${n} documents. Edits apply in all of them.`)}
-          <div class="grid grid-cols-2 gap-sm mb-md">
-            ${[['Documents', n], ['Variants', VARIANTS.length], ['Verified', st.verified], ['Published', st.published], ['Scheduled', st.scheduled.length], ['Open proposals', PROPOSALS.length]].map(([k, v]) => `<div class="rounded-md border border-light-outline-subtle p-sm"><p class="text-headline-md tabular-nums">${v}</p><p class="text-body-sm text-light-on-surface-variant">${k}</p></div>`).join('')}</div>
-          <h4 class="text-label-lg mb-xs">Where it is used</h4>
-          <ul class="divide-y divide-light-outline-subtle max-h-64 overflow-y-auto">${st.list.map(docRow).join('')}</ul>
-          <div class="mt-md">${isEditing(sec) ? pbtn('save-item', 'Save…', 'save', 'primary', `data-sec="${sec.dataset.sec}"`) : lockedByOther(sec) ? '' : pbtn('edit-item', 'Edit shared content', 'edit', 'secondary', `data-sec="${sec.dataset.sec}"`)}</div>`;
+        const tabs = `<div role="tablist" aria-label="Impact views" class="grid grid-cols-2 rounded-sm bg-light-surface-container p-0.5 mb-md text-label-sm">
+          <button type="button" role="tab" data-act="impact-tab" data-tab="compliance" aria-selected="${S.impactTab === 'compliance'}" class="py-1 rounded-xs ${S.impactTab === 'compliance' ? 'bg-light-surface text-light-primary shadow-xs font-medium' : 'text-light-on-surface-variant hover:text-light-on-surface'}">Compliance</button>
+          <button type="button" role="tab" data-act="impact-tab" data-tab="shared" aria-selected="${S.impactTab === 'shared'}" class="py-1 rounded-xs ${S.impactTab === 'shared' ? 'bg-light-surface text-light-primary shadow-xs font-medium' : 'text-light-on-surface-variant hover:text-light-on-surface'}">Shared content</button>
+        </div>`;
+        if (S.impactTab === 'shared') {
+          const sec = currentShared(), n = +sec.dataset.used, st = impactStats(n);
+          return `${head('hub', 'Impact', `${esc(sec.dataset.name)} is used in ${n} documents. Edits apply in all of them.`)}${tabs}
+            <div class="grid grid-cols-2 gap-sm mb-md">
+              ${[['Documents', n], ['Variants', VARIANTS.length], ['Verified', st.verified], ['Published', st.published], ['Scheduled', st.scheduled.length], ['Open proposals', PROPOSALS.length]].map(([k, v]) => `<div class="rounded-md border border-light-outline-subtle p-sm"><p class="text-headline-md tabular-nums">${v}</p><p class="text-body-sm text-light-on-surface-variant">${k}</p></div>`).join('')}</div>
+            <h4 class="text-label-lg mb-xs">Where it is used</h4>
+            <ul class="divide-y divide-light-outline-subtle max-h-64 overflow-y-auto">${st.list.map(docRow).join('')}</ul>
+            <div class="mt-md">${isEditing(sec) ? pbtn('save-item', 'Save…', 'save', 'primary', `data-sec="${sec.dataset.sec}"`) : lockedByOther(sec) ? '' : pbtn('edit-item', 'Edit shared content', 'edit', 'secondary', `data-sec="${sec.dataset.sec}"`)}</div>`;
+        }
+        const prof = IMPACT_PROFILES[S.impactProfile] || IMPACT_PROFILES.fsi;
+        const active = prof.sources.filter((x) => x.on);
+        const allChecks = active.flatMap((src) => src.checks.map((c, idx) => ({ ...c, src, key: `${src.id}:${idx}`, ignored: S.impactIgnored.has(`${src.id}:${idx}`) })));
+        const nPass = allChecks.filter((c) => !c.ignored && c.sev === 'pass').length;
+        const nWarn = allChecks.filter((c) => !c.ignored && c.sev === 'warn').length;
+        const nFail = allChecks.filter((c) => !c.ignored && c.sev === 'fail').length;
+        const sevIcon = (sv) => sv === 'pass' ? icon('check_circle', 16, 'text-light-success shrink-0') : sv === 'warn' ? icon('warning_amber', 16, 'text-light-warning shrink-0') : icon('error_outline', 16, 'text-light-error shrink-0');
+        return `${head('hub', 'Impact & compliance', 'Check content against customer requirements')}${tabs}
+          <div class="rounded-md border border-light-outline-subtle bg-light-surface-container p-sm mb-md">
+            <div class="flex items-start justify-between gap-xs">
+              <div class="min-w-0"><p class="text-label-sm text-light-on-surface-muted">Customer profile</p><p class="text-label-md font-medium truncate">${esc(prof.name)}</p></div>
+              <button type="button" data-act="impact-config" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface shrink-0 inline-flex items-center gap-xs">${icon('tune', 14)}Configure</button>
+            </div>
+            <p class="text-body-sm text-light-on-surface-muted mt-xs">${active.length} of ${prof.sources.length} reference documents active · Checked ${esc(S.impactRun)}</p>
+          </div>
+          <div class="grid grid-cols-3 gap-xs mb-md text-center">
+            ${[['pass', nPass, 'Passed', 'text-light-success'], ['warn', nWarn, 'Warnings', 'text-light-warning'], ['fail', nFail, 'Issues', 'text-light-error']].map(([k, cnt, lbl, cls]) => `<button type="button" data-act="impact-filter" data-sev="${k}" aria-pressed="${S.impactFilter === k}" class="rounded-md border p-xs text-center transition-colors ${S.impactFilter === k ? 'border-light-primary bg-light-primary/10 ring-1 ring-light-primary' : 'border-light-outline-subtle hover:bg-light-surface-container'}"><p class="text-title-md tabular-nums ${cls}">${cnt}</p><p class="text-label-sm text-light-on-surface-muted">${lbl}</p></button>`).join('')}
+          </div>
+          <div class="flex items-center justify-between mb-sm">
+            <h4 class="text-label-lg">Requirement checks</h4>
+            <button type="button" data-act="impact-rerun" class="text-label-sm text-light-primary hover:underline inline-flex items-center gap-0.5">${icon('refresh', 14)}Re-run</button>
+          </div>
+          ${(() => {
+            if (!active.length) return '<p class="text-body-sm text-light-on-surface-muted">No reference documents enabled. Click Configure to enable requirements.</p>';
+            const groups = active.map((src) => {
+              const items = src.checks.map((c, idx) => ({ c, idx, key: `${src.id}:${idx}`, ign: S.impactIgnored.has(`${src.id}:${idx}`) }))
+                .filter((x) => !S.impactFilter || (!x.ign && x.c.sev === S.impactFilter));
+              return { src, items };
+            }).filter((g) => g.items.length);
+            if (!groups.length) return `<p class="text-body-sm text-light-on-surface-muted">No matching findings. <button type="button" data-act="impact-filter" data-sev="" class="text-light-primary hover:underline">Show all</button></p>`;
+            return groups.map(({ src, items }) => `
+            <div class="mb-md">
+              <div class="flex items-center justify-between gap-xs mb-xs">
+                <p class="text-label-md font-medium truncate" title="${esc(src.name)}">${esc(src.name)}</p>
+                <span class="font-mono text-[10px] text-light-on-surface-muted shrink-0">${esc(src.ref)}</span>
+              </div>
+              <ul class="flex flex-col gap-xs">${items.map(({ c, key, ign }) => `
+                <li class="rounded-md border border-light-outline-subtle p-xs text-body-sm ${ign ? 'opacity-60' : ''}">
+                  <div class="flex items-start gap-xs">${ign ? icon('visibility_off', 16, 'text-light-on-surface-muted shrink-0') : sevIcon(c.sev)}<div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-xs flex-wrap"><p class="text-label-sm font-medium">${esc(c.ref)} · ${esc(c.title)}</p>${ign ? chip('Ignored', 'neutral') : ''}</div>
+                    <p class="text-light-on-surface-variant mt-0.5">${esc(c.detail)}</p>
+                    <div class="flex items-center gap-md mt-1">${c.sec ? `<button type="button" data-act="impact-goto" data-sec="${esc(c.sec)}" class="text-label-sm text-light-primary hover:underline">Go to section</button>` : ''}${c.sev !== 'pass' ? `<button type="button" data-act="impact-ignore" data-key="${esc(key)}" class="text-label-sm text-light-on-surface-muted hover:text-light-on-surface hover:underline">${ign ? 'Restore' : 'Ignore'}</button>` : ''}</div>
+                  </div></div>
+                </li>`).join('')}</ul>
+            </div>`).join('');
+          })()}`;
       }
       return `${head('publish', 'Publish', 'Check the document is ready')}
         <ul class="flex flex-col gap-sm mb-md">
@@ -1604,6 +1700,55 @@
       if (act === 'save-structure') return saveStructure();
       if (act === 'back-authoring') { S.view = 'authoring'; return applyView(); }
       if (act === 'open-impact') return setPanel('impact');
+      if (act === 'impact-tab') { S.impactTab = a.dataset.tab; return renderPanel(); }
+      if (act === 'impact-filter') { const sv = a.dataset.sev || null; S.impactFilter = S.impactFilter === sv ? null : sv; return renderPanel(); }
+      if (act === 'impact-ignore') {
+        const k = a.dataset.key;
+        if (S.impactIgnored.has(k)) { S.impactIgnored.delete(k); KS.toast('Finding restored'); }
+        else { S.impactIgnored.add(k); KS.toast('Finding ignored'); }
+        return renderPanel();
+      }
+      if (act === 'impact-rerun') { S.impactRun = '3 Dec 2026, ' + NOW(); KS.toast('Impact assessment re-run against active documents'); return renderPanel(); }
+      if (act === 'impact-goto') {
+        const s = secEl(a.dataset.sec);
+        if (s) { setSel({ kind: 'section', id: s.dataset.sec, secId: s.dataset.sec }); s.scrollIntoView({ behavior: 'smooth', block: 'center' }); flashEl(s); }
+        return;
+      }
+      if (act === 'impact-config') {
+        const renderDlg = () => {
+          const prof = IMPACT_PROFILES[S.impactProfile] || IMPACT_PROFILES.fsi;
+          return `<div class="flex flex-col gap-md">
+            <label class="block"><span class="block text-label-md mb-xs">Customer profile</span>
+              <select id="impProf" class="w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-md">${Object.entries(IMPACT_PROFILES).map(([k, v]) => `<option value="${k}" ${k === S.impactProfile ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+            <div><p class="text-label-md mb-xs">Reference documents &amp; legislation</p>
+              <ul id="impList" class="flex flex-col gap-xs">${prof.sources.map((src) => `<li class="flex items-start gap-sm rounded-sm border border-light-outline-subtle p-sm"><input type="checkbox" data-imp-src="${esc(src.id)}" ${src.on ? 'checked' : ''} class="mt-0.5 rounded-sm border-light-outline text-light-primary focus:ring-0"><div class="flex-1 min-w-0"><p class="text-label-md">${esc(src.name)}</p><p class="text-body-sm text-light-on-surface-muted">${esc(src.kind)} · <span class="font-mono">${esc(src.ref)}</span></p></div></li>`).join('')}</ul></div>
+            <div class="border-t border-light-outline-subtle pt-sm">
+              <p class="text-label-md mb-xs">Add requirement document or legislation</p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-xs">
+                <input id="impNewName" placeholder="Document / Act name" class="sm:col-span-2 rounded-sm border border-light-outline-input px-sm py-xs text-body-sm">
+                <input id="impNewRef" placeholder="Ref (e.g. KS-DOC-…)" class="rounded-sm border border-light-outline-input px-sm py-xs text-body-sm">
+              </div>
+              <button type="button" id="impAddSrc" class="mt-xs px-sm py-xs rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">+ Add source</button>
+            </div></div>`;
+        };
+        const box = KS.dialog({ title: 'Configure impact assessments', size: 'max-w-xl', confirm: 'Apply & run', body: renderDlg(), onConfirm: () => { S.impactRun = '3 Dec 2026, ' + NOW(); KS.toast('Impact assessment configuration updated'); renderPanel(); } });
+        const wire = () => {
+          box.querySelector('#impProf')?.addEventListener('change', (e) => { S.impactProfile = e.target.value; box.querySelector('.overflow-y-auto').innerHTML = renderDlg(); wire(); });
+          box.querySelectorAll('[data-imp-src]').forEach((cb) => cb.addEventListener('change', () => {
+            const src = IMPACT_PROFILES[S.impactProfile].sources.find((x) => x.id === cb.dataset.impSrc);
+            if (src) src.on = cb.checked;
+          }));
+          box.querySelector('#impAddSrc')?.addEventListener('click', () => {
+            const nm = (box.querySelector('#impNewName')?.value || '').trim();
+            const rf = (box.querySelector('#impNewRef')?.value || '').trim() || 'KS-DOC-CUSTOM';
+            if (!nm) return KS.toast('Enter a document or legislation name');
+            IMPACT_PROFILES[S.impactProfile].sources.push({ id: 'src-' + Date.now(), name: nm, ref: rf, kind: 'Custom requirement', on: true, checks: [{ sec: 's1_2', sev: 'pass', ref: 'Custom', title: 'Initial compliance scan', detail: `Content checked against ${nm}. No blocking issues detected.` }] });
+            box.querySelector('.overflow-y-auto').innerHTML = renderDlg(); wire();
+          });
+        };
+        wire();
+        return;
+      }
       if (act === 'preview-publish') return PV.setView('preview');
       if (act === 'stub') return KS.toast(`${a.dataset.label} isn't part of this prototype`);
       if (act === 'track-on') return setTrack(true);
@@ -1629,6 +1774,47 @@
         const idx = 'idx' in a.dataset ? +a.dataset.idx : null;
         if (idx === null) { c.text = t; c.edited = true; } else { const r = c.thread[idx]; r.text = t; r.edited = true; }
         S.editCmt = null; KS.toast('Comment updated'); return refresh();
+      }
+      if (act === 'toggle-merge-sel') {
+        const v = a.dataset.ver;
+        S.mergeVers = S.mergeVers || new Set();
+        if (S.mergeVers.has(v)) S.mergeVers.delete(v); else S.mergeVers.add(v);
+        return renderPanel();
+      }
+      if (act === 'merge-ver' || act === 'merge-selected') {
+        a.closest('details')?.removeAttribute('open');
+        const sec = secEl(S.sel.secId || S.sel.id) || secEl('about');
+        if (!sec) return;
+        if (lockedByOther(sec)) return KS.toast(`${sec.dataset.lock} holds the lock on ${sec.dataset.title}.`);
+        if (S.previewVer) {
+          const prevSec = secEl(S.previewVer.secId);
+          const b = prevSec && prevSec.querySelector('.ks-body');
+          if (b && S.previewVer.liveHtml != null) b.innerHTML = S.previewVer.liveHtml;
+          document.getElementById('ksVerBanner')?.remove();
+          S.previewVer = null;
+        }
+        const vers = act === 'merge-ver' ? [a.dataset.ver] : [...(S.mergeVers || [])];
+        if (!vers.length) return KS.toast('Select at least one version to merge.');
+        if (!isEditing(sec)) lockItem(sec.dataset.sec);
+        if (!S.tracking) {
+          S.tracking = true;
+          document.body.classList.add('ks-tracking');
+          const sw = document.querySelector('#trackSwitch, [data-act="toggle-track"], input[aria-label*="Track changes"]');
+          if (sw && 'checked' in sw) sw.checked = true;
+        }
+        const bodyEl = bodyOf(sec), h = histOf(sec.dataset.sec).filter((x) => !x.event);
+        vers.forEach((ver) => {
+          const vObj = h.find((x) => String(x.v) === String(ver)) || { v: ver, by: ME, when: 'now', what: 'Merged version content' };
+          const p = document.createElement('p');
+          p.innerHTML = `<ins data-author="${esc(vObj.by)}" data-t="${esc(vObj.when)}" data-ver="v${esc(vObj.v)}">[Merged from v${esc(vObj.v)}] ${esc(vObj.what || 'Content from version ' + vObj.v)}.</ins>`;
+          bodyEl.appendChild(p);
+        });
+        S.mergeVers = new Set();
+        S.dirty.add(sec.dataset.sec);
+        setPanel('changes');
+        refresh();
+        KS.toast(`Merged ${vers.map((v) => 'v' + v).join(', ')} as tracked changes. Accept or reject each change, then save.`);
+        return;
       }
       if (act === 'view-ver') {
         const ver = a.dataset.ver, isDoc = a.dataset.scope === 'doc';
@@ -1824,6 +2010,46 @@
         { id: DOC.id, name: DOC.name, kind: 'document' },
         { id: '2749166', name: 'MyOrg Quarterly Fact Sheet Foundation Document', kind: 'document' },
         { id: '2749168', name: 'Fact sheet publishing checklist', kind: 'document' }] } });
+
+    /* ---------- Drag & drop section reordering in Contents tree ---------- */
+    (() => {
+      const treeEl = $('tree');
+      if (!treeEl) return;
+      let dragSecId = null;
+      const markDraggable = () => treeEl.querySelectorAll('button[data-goto], button[data-nav-go]').forEach((el) => { el.setAttribute('draggable', 'true'); });
+      new MutationObserver(markDraggable).observe(treeEl, { childList: true, subtree: true });
+      markDraggable();
+      treeEl.addEventListener('dragstart', (e) => {
+        const b = e.target.closest('[data-goto]'); if (!b) return;
+        dragSecId = b.dataset.goto;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/ks-sec', dragSecId);
+        b.classList.add('opacity-50');
+      });
+      treeEl.addEventListener('dragend', () => {
+        dragSecId = null;
+        treeEl.querySelectorAll('.opacity-50, .border-t-2').forEach((el) => el.classList.remove('opacity-50', 'border-t-2', 'border-light-primary'));
+      });
+      treeEl.addEventListener('dragover', (e) => {
+        if (!dragSecId) return;
+        const b = e.target.closest('[data-goto]'); if (!b || b.dataset.goto === dragSecId) return;
+        e.preventDefault();
+        treeEl.querySelectorAll('.border-t-2').forEach((el) => el.classList.remove('border-t-2', 'border-light-primary'));
+        b.classList.add('border-t-2', 'border-light-primary');
+      });
+      treeEl.addEventListener('drop', (e) => {
+        const fromId = e.dataTransfer?.getData('text/ks-sec') || dragSecId;
+        const b = e.target.closest('[data-goto]');
+        if (!fromId || !b || b.dataset.goto === fromId) return;
+        e.preventDefault();
+        const fromEl = secEl(fromId), toEl = secEl(b.dataset.goto);
+        if (!fromEl || !toEl) return;
+        page.insertBefore(fromEl, toEl);
+        renderTree();
+        KS.toast(`Moved “${fromEl.dataset.title}”`);
+      });
+    })();
+
     KSPanels.mount({ key: 'editor' }); // collapsible, resizable Contents and context panels
   })();
   </script>

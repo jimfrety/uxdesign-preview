@@ -119,7 +119,7 @@
      otherwise a short note says where they went. */
   KS.widgetGrid = (el, widgets, opts = {}) => {
     el.className = (opts.cls || '') + ' grid grid-cols-1 xl:grid-cols-12 gap-lg items-stretch';
-    el.innerHTML = widgets.map((w) => `<div id="${w.id}" class="min-w-0 flex"></div>`).join('') + '<p data-wnote class="hidden col-span-full items-center gap-sm text-body-sm text-light-on-surface-variant py-md"></p>';
+    el.innerHTML = widgets.map((w) => `<div id="${w.id}" class="min-w-0 flex"></div>`).join('') + '<div data-wnote class="hidden col-span-full flex-col gap-xs"></div>';
     const seen = new Set();
     const place = () => {
       const isOpen = (w) => KS.widgetState(w.key).expanded;
@@ -129,15 +129,18 @@
         node.className = `min-w-0 ${isMin(w) ? 'hidden' : 'flex'} ${SPAN[isOpen(w) ? 12 : w.span] || SPAN[12]}`;
         el.insertBefore(node, el.querySelector('[data-wnote]'));
       });
-      const none = widgets.every(isMin), note = el.querySelector('[data-wnote]');
-      if (opts.hideWhenEmpty) { el.classList.toggle('hidden', none); note.classList.add('hidden'); return; }
-      note.classList.toggle('hidden', !none); note.classList.toggle('flex', none);
-      note.innerHTML = none ? `${icon('notifications', 18)}<span>All widgets are minimised. They wait under the bell at the top right.</span><button type="button" data-wrestore-all class="text-label-md text-light-primary hover:underline">Restore all</button>` : '';
+      const mins = widgets.filter(isMin), note = el.querySelector('[data-wnote]');
+      note.classList.toggle('hidden', !mins.length); note.classList.toggle('flex', !!mins.length);
+      note.innerHTML = mins.map((w) => {
+        const title = (KS._w[w.key] && KS._w[w.key].title) || 'Panel';
+        return `<div class="flex items-center gap-sm text-body-sm text-light-on-surface-variant">${icon('notifications', 18)}<span>${esc(title)} is minimised. It waits under the bell at the top right.</span><button type="button" data-wrestore="${w.key}" class="text-label-md text-light-primary hover:underline">Restore</button></div>`;
+      }).join('');
     };
     widgets.forEach((w) => w.mount(document.getElementById(w.id)));
     place();
     widgets.forEach((w) => { if (KS.widgetState(w.key).expanded) seen.add(w.key); });
     el.addEventListener('click', (e) => {
+      const r = e.target.closest('[data-wrestore]'); if (r) { KS.widgetRestore(r.dataset.wrestore); return; }
       if (e.target.closest('[data-wrestore-all]')) { widgets.forEach((w) => KS.widgetRestore(w.key)); return; }
       place();
       const opened = widgets.find((w) => KS.widgetState(w.key).expanded && !seen.has(w.key) && !KS.widgetState(w.key).min);

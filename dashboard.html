@@ -52,9 +52,14 @@
       const u = KS.myWork.urgent(), b = KS.packageAlerts.blocked(), n = u.overdue + b.blocked;
       KS._w.triage = { title: 'Urgent blockers', icon: 'notification_important', iconCls: 'text-light-error', badge: n, el: tri, render: paintTriage };
       const min = KS.widgetState('triage').min;
-      tri.classList.toggle('hidden', !n || min); tri.classList.toggle('flex', !!n && !min);
+      tri.classList.toggle('hidden', !n); tri.classList.toggle('flex', !!n);
       if (KS.paintBell) KS.paintBell();
-      if (!n || min) return;
+      if (!n) return;
+      if (min) {
+        tri.className = 'flex items-center gap-sm text-body-sm text-light-on-surface-variant';
+        tri.innerHTML = `${KS.icon('notifications', 18)}<span>Urgent blockers is minimised. It waits under the bell at the top right.</span><button type="button" data-wrestore="triage" class="text-label-md text-light-primary hover:underline">Restore</button>`;
+        return;
+      }
       const parts = [];
       if (u.top) parts.push(`${esc(u.top.title)} (overdue ${u.days} ${u.days === 1 ? 'day' : 'days'})${u.overdue > 1 ? `, +${u.overdue - 1} more overdue` : ''}`);
       if (b.top) parts.push(`${b.blocked} blocked ${b.blocked === 1 ? 'item' : 'items'} in ${esc(b.top.pkg.name)}`);
@@ -69,6 +74,7 @@
     }
     tri.addEventListener('click', (e) => {
       if (e.target.closest('[data-wmin]')) return KS.widgetMinimise('triage');
+      if (e.target.closest('[data-wrestore]')) return KS.widgetRestore('triage');
       const t = e.target.closest('[data-tri-task]'); if (t) KS.myWork.openTask(t.dataset.triTask);
     });
     document.getElementById('widgets').addEventListener('click', () => setTimeout(paintTriage, 0));

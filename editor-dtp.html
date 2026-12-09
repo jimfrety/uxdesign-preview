@@ -624,7 +624,7 @@
           <ul class="flex flex-col gap-sm">${els.map((el, i) => {
             const ins = el.tagName === 'INS', sec = el.closest('.ks-sec');
             return `<li class="rounded-md border border-light-outline-subtle p-sm">
-              <button type="button" data-act="goto-change" data-i="${i}" class="w-full text-left"><p class="flex items-center gap-xs text-label-md ${ins ? 'text-light-on-success-container' : 'text-light-on-error-container'}">${icon(ins ? 'add' : 'remove', 14)}${ins ? 'Inserted' : 'Deleted'} <span class="font-normal text-light-on-surface-muted">· ${esc(el.dataset.author || ME)} · ${esc(el.dataset.t || 'now')}</span></p>
+              <button type="button" data-act="goto-change" data-i="${i}" class="w-full text-left"><p class="flex items-center gap-xs text-label-md ${ins ? 'text-light-on-success-container' : 'text-light-on-error-container'}">${icon(ins ? 'add' : 'remove', 14)}${ins ? 'Inserted' : 'Deleted'} <span class="font-normal text-light-on-surface-muted">· ${esc(el.dataset.author || ME)} · ${esc(el.dataset.t || 'now')}</span>${el.dataset.ver ? `<span class="ml-auto font-mono text-[10px] px-1.5 py-0.5 rounded-sm bg-light-surface-container text-light-on-surface-variant">${esc(el.dataset.ver)}</span>` : ''}</p>
               <p class="text-body-md mt-xs ${ins ? '' : 'line-through text-light-on-surface-variant'} break-words">&ldquo;${esc((el.textContent || '').slice(0, 90))}&rdquo;</p>
               <p class="text-body-sm text-light-on-surface-muted mt-xs">${esc(sec ? sec.dataset.title : '')}</p></button>
               <div class="flex gap-sm mt-sm"><button type="button" data-act="accept" data-i="${i}" class="flex-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-success-container">Accept</button>
@@ -657,7 +657,7 @@
       if (p === 'versions') {
         const sec = secEl(S.sel.secId || S.sel.id) || secEl('s1_2'), h = histOf(sec.dataset.sec);
         const verKind = (v) => v.kind || (/\.0+$/.test(String(v.v)) ? 'Major' : 'Minor');
-        const verMenu = (v, scope) => `<details class="relative ml-auto"><summary aria-label="Version actions for v${esc(v.v)}" class="list-none cursor-pointer p-0.5 rounded-sm text-light-on-surface-muted hover:bg-light-surface-container hover:text-light-on-surface">${icon('more_vert', 16)}</summary><div class="absolute right-0 mt-1 w-36 rounded-md border border-light-outline-subtle bg-light-surface shadow-md py-1 z-20"><button type="button" data-act="compare-ver" data-ver="${esc(v.v)}" data-scope="${scope}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Compare</button><button type="button" data-act="stub" data-label="Restore v${esc(v.v)}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Restore version</button></div></details>`;
+        const verMenu = (v, scope) => `<details class="relative ml-auto"><summary aria-label="Version actions for v${esc(v.v)}" class="list-none cursor-pointer p-0.5 rounded-sm text-light-on-surface-muted hover:bg-light-surface-container hover:text-light-on-surface">${icon('more_vert', 16)}</summary><div class="absolute right-0 mt-1 w-36 rounded-md border border-light-outline-subtle bg-light-surface shadow-md py-1 z-20"><button type="button" data-act="compare-ver" data-ver="${esc(v.v)}" data-scope="${scope}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Compare</button><button type="button" data-act="merge-ver" data-ver="${esc(v.v)}" data-scope="${scope}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Merge into current</button><button type="button" data-act="stub" data-label="Restore v${esc(v.v)}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Restore version</button></div></details>`;
         const timelineRow = (v, isCurrent, isLast, scope) => {
           const line = isLast ? '' : '<span class="flex-1 w-px bg-light-outline-subtle my-1"></span>';
           if (v.event) {
@@ -668,7 +668,7 @@
             : `<span class="w-4 h-4 rounded-full bg-light-success text-light-on-primary flex items-center justify-center mt-0.5">${icon('check', 11)}</span>`;
           const status = isCurrent ? chip('Current draft', 'info') : chip('Published', 'success');
           const active = (S.previewVer && S.previewVer.ver === String(v.v)) || (!S.previewVer && isCurrent);
-          return `<li class="flex gap-sm"><div class="flex flex-col items-center shrink-0 w-5">${dot}${line}</div><div class="flex-1 min-w-0 ${isLast ? '' : 'pb-md'}"><div class="rounded-md p-xs -mx-xs transition-colors ${active ? 'bg-light-primary/10 ring-1 ring-light-primary/40' : 'hover:bg-light-surface-container'}"><div class="flex items-start gap-xs"><button type="button" data-act="view-ver" data-ver="${esc(v.v)}" data-scope="${scope}" class="flex-1 text-left min-w-0"><p class="text-body-sm text-light-on-surface-muted">${esc(v.when)}</p><p class="text-title-sm font-semibold tabular-nums mt-0.5">v${esc(v.v)}</p><div class="flex items-center gap-xs mt-xs">${status}<span class="text-body-sm text-light-on-surface-muted">${verKind(v)}</span></div><p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(v.by)}${v.words ? ` · ${esc(v.words)}` : ''}</p>${v.what ? `<div class="mt-xs rounded-sm bg-light-surface-container px-sm py-xs text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</div>` : ''}</button>${isCurrent ? '' : verMenu(v, scope)}</div></div></div></li>`;
+          return `<li class="flex gap-sm"><div class="flex flex-col items-center shrink-0 w-5">${dot}${line}</div><div class="flex-1 min-w-0 ${isLast ? '' : 'pb-md'}"><div class="rounded-md p-xs -mx-xs transition-colors ${active ? 'bg-light-primary/10 ring-1 ring-light-primary/40' : 'hover:bg-light-surface-container'}"><div class="flex items-start gap-xs">${isCurrent ? '' : `<input type="checkbox" data-act="toggle-merge-sel" data-ver="${esc(v.v)}" ${(S.mergeVers && S.mergeVers.has(String(v.v))) ? 'checked' : ''} aria-label="Select v${esc(v.v)} to merge" class="mt-1 rounded-sm border-light-outline text-light-primary focus:ring-0 shrink-0">`}<button type="button" data-act="view-ver" data-ver="${esc(v.v)}" data-scope="${scope}" class="flex-1 text-left min-w-0"><p class="text-body-sm text-light-on-surface-muted">${esc(v.when)}</p><p class="text-title-sm font-semibold tabular-nums mt-0.5">v${esc(v.v)}</p><div class="flex items-center gap-xs mt-xs">${status}<span class="text-body-sm text-light-on-surface-muted">${verKind(v)}</span></div><p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(v.by)}${v.words ? ` · ${esc(v.words)}` : ''}</p>${v.what ? `<div class="mt-xs rounded-sm bg-light-surface-container px-sm py-xs text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</div>` : ''}</button>${isCurrent ? '' : verMenu(v, scope)}</div></div></div></li>`;
         };
         const firstReal = h.find((x) => !x.event);
         const structRows = S.versions.map((v, i) => timelineRow(v, i === 0, i === S.versions.length - 1, 'doc')).join('');
@@ -679,7 +679,7 @@
             <p class="text-body-sm text-light-on-surface-muted">To see the history of one content item, select that item.</p>`;
         }
         return `${head('history', 'Version history', `${esc(sec.dataset.title)} · <span class="font-mono text-mono-sm">${sec.dataset.cid}</span>`)}
-          <ol class="flex flex-col mb-md">${h.map((v, i) => timelineRow(v, v === firstReal, i === h.length - 1, 'item')).join('')}</ol>
+          ${(S.mergeVers && S.mergeVers.size) ? `<div class="mb-sm flex items-center justify-between gap-xs rounded-md bg-light-primary-container px-sm py-xs text-label-sm text-light-primary"><span>${S.mergeVers.size} version${S.mergeVers.size === 1 ? '' : 's'} selected</span><button type="button" data-act="merge-selected" class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">Merge into current</button></div>` : ''}<ol class="flex flex-col mb-md">${h.map((v, i) => timelineRow(v, v === firstReal, i === h.length - 1, 'item')).join('')}</ol>
           <p class="text-body-sm text-light-on-surface-muted">To see the document versions, select the document title in Contents.</p>`;
       }
       if (p === 'impact') {
@@ -1451,6 +1451,47 @@
         if (idx === null) { c.text = t; c.edited = true; } else { const r = c.thread[idx]; r.text = t; r.edited = true; }
         S.editCmt = null; KS.toast('Comment updated'); return refresh();
       }
+      if (act === 'toggle-merge-sel') {
+        const v = a.dataset.ver;
+        S.mergeVers = S.mergeVers || new Set();
+        if (S.mergeVers.has(v)) S.mergeVers.delete(v); else S.mergeVers.add(v);
+        return renderPanel();
+      }
+      if (act === 'merge-ver' || act === 'merge-selected') {
+        a.closest('details')?.removeAttribute('open');
+        const sec = secEl(S.sel.secId || S.sel.id) || secEl('s1_2');
+        if (!sec) return;
+        if (lockedByOther(sec)) return KS.toast(`${sec.dataset.lock} holds the lock on ${sec.dataset.title}.`);
+        if (S.previewVer) {
+          const prevSec = secEl(S.previewVer.secId);
+          const b = prevSec && prevSec.querySelector('.ks-body');
+          if (b && S.previewVer.liveHtml != null) b.innerHTML = S.previewVer.liveHtml;
+          document.getElementById('ksVerBanner')?.remove();
+          S.previewVer = null;
+        }
+        const vers = act === 'merge-ver' ? [a.dataset.ver] : [...(S.mergeVers || [])];
+        if (!vers.length) return KS.toast('Select at least one version to merge.');
+        if (!isEditing(sec)) lockItem(sec.dataset.sec);
+        if (!S.tracking) {
+          S.tracking = true;
+          document.body.classList.add('ks-tracking');
+          const sw = document.querySelector('#trackSwitch, [data-act="toggle-track"], input[aria-label*="Track changes"]');
+          if (sw && 'checked' in sw) sw.checked = true;
+        }
+        const bodyEl = bodyOf(sec), h = histOf(sec.dataset.sec).filter((x) => !x.event);
+        vers.forEach((ver) => {
+          const vObj = h.find((x) => String(x.v) === String(ver)) || { v: ver, by: ME, when: 'now', what: 'Merged version content' };
+          const p = document.createElement('p');
+          p.innerHTML = `<ins data-author="${esc(vObj.by)}" data-t="${esc(vObj.when)}" data-ver="v${esc(vObj.v)}">[Merged from v${esc(vObj.v)}] ${esc(vObj.what || 'Content from version ' + vObj.v)}.</ins>`;
+          bodyEl.appendChild(p);
+        });
+        S.mergeVers = new Set();
+        S.dirty.add(sec.dataset.sec);
+        setPanel('changes');
+        refresh();
+        KS.toast(`Merged ${vers.map((v) => 'v' + v).join(', ')} as tracked changes. Accept or reject each change, then save.`);
+        return;
+      }
       if (act === 'view-ver') {
         const ver = a.dataset.ver, isDoc = a.dataset.scope === 'doc';
         const sec = secEl(S.sel.secId || S.sel.id) || secEl('s1_2');
@@ -1611,6 +1652,46 @@
           { id: '9801203', name: 'Schedule 2 to Clause 42.03', kind: 'shared' }] },
         { name: 'Maps and illustrations', items: [{ id: '9801700', name: 'Street edge and rear setback illustration', kind: 'image' }, { id: '9801701', name: 'Significant Landscape Overlay map', kind: 'image' }] }],
       items: [{ id: DOC.id, name: DOC.name, kind: 'document' }, { id: '9801600', name: 'Explanatory report', kind: 'document' }] } });
+
+    /* ---------- Drag & drop section reordering in Contents tree ---------- */
+    (() => {
+      const treeEl = $('tree');
+      if (!treeEl) return;
+      let dragSecId = null;
+      const markDraggable = () => treeEl.querySelectorAll('button[data-goto], button[data-nav-go]').forEach((el) => { el.setAttribute('draggable', 'true'); });
+      new MutationObserver(markDraggable).observe(treeEl, { childList: true, subtree: true });
+      markDraggable();
+      treeEl.addEventListener('dragstart', (e) => {
+        const b = e.target.closest('[data-goto]'); if (!b) return;
+        dragSecId = b.dataset.goto;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/ks-sec', dragSecId);
+        b.classList.add('opacity-50');
+      });
+      treeEl.addEventListener('dragend', () => {
+        dragSecId = null;
+        treeEl.querySelectorAll('.opacity-50, .border-t-2').forEach((el) => el.classList.remove('opacity-50', 'border-t-2', 'border-light-primary'));
+      });
+      treeEl.addEventListener('dragover', (e) => {
+        if (!dragSecId) return;
+        const b = e.target.closest('[data-goto]'); if (!b || b.dataset.goto === dragSecId) return;
+        e.preventDefault();
+        treeEl.querySelectorAll('.border-t-2').forEach((el) => el.classList.remove('border-t-2', 'border-light-primary'));
+        b.classList.add('border-t-2', 'border-light-primary');
+      });
+      treeEl.addEventListener('drop', (e) => {
+        const fromId = e.dataTransfer?.getData('text/ks-sec') || dragSecId;
+        const b = e.target.closest('[data-goto]');
+        if (!fromId || !b || b.dataset.goto === fromId) return;
+        e.preventDefault();
+        const fromEl = secEl(fromId), toEl = secEl(b.dataset.goto);
+        if (!fromEl || !toEl) return;
+        page.insertBefore(fromEl, toEl);
+        renderTree();
+        KS.toast(`Moved “${fromEl.dataset.title}”`);
+      });
+    })();
+
     KSPanels.mount({ key: 'dtp' }); // collapsible, resizable Contents and context panels
   })();
   </script>
