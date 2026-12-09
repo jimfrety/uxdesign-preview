@@ -566,6 +566,51 @@
       return s && s.classList.contains('shared') ? s : null;
     }
 
+    /* ---------- Customer-configurable Impact & Compliance Assessments ---------- */
+    const IMPACT_PROFILES = {
+      dtp: {
+        name: 'Department of Transport and Planning (VIC)',
+        sources: [
+          { id: 'md-fcps', name: 'Ministerial Direction — Form and Content of Planning Schemes', ref: 'KS-DOC-MD-FCPS', kind: 'Ministerial Direction', on: true, checks: [
+            { sec: 's1_2', sev: 'pass', ref: 'MD Cl. 8', title: 'Schedule heading & numbering structure', detail: 'Schedule 1 to Clause 42.03 follows the prescribed clause numbering and heading hierarchy.' },
+            { sec: 's1_3', sev: 'warn', ref: 'MD Cl. 14', title: 'Permit exemption clarity', detail: 'Dam capacity threshold (2000 cubic metres) has a pending tracked change; confirm alignment with Ministerial Direction exemptions before exhibition.' },
+            { sec: 's1_4', sev: 'fail', ref: 'MD Cl. 18', title: 'Referral authority citation', detail: 'Section 52(1)(c) reference should explicitly name the Clause 66.06 referral authority table entry.' },
+          ] },
+          { id: 'pg-vps', name: "Practitioner's Guide to Victoria's Planning Schemes", ref: 'KS-DOC-PG-VPS', kind: 'Guidance', on: true, checks: [
+            { sec: 's1_2', sev: 'warn', ref: 'PG §3.2', title: 'Plain English & measurable objectives', detail: 'Landscape character objectives use broad phrasing ("minimise the intrusion"); consider measurable siting criteria per §3.2.' },
+            { sec: 's1_4', sev: 'pass', ref: 'PG §6.1', title: 'Application requirements table', detail: 'Table includes required plan scale and clear column structure.' },
+            { sec: 's1_5', sev: 'warn', ref: 'PG §5.4', title: 'Decision guidelines terminology', detail: 'Update legacy reference "Department of Environment, Land, Water and Planning" to "Department of Transport and Planning".' },
+          ] },
+          { id: 'pea-1987', name: 'Planning and Environment Act 1987 (VIC)', ref: 'LEG-PEA-1987', kind: 'Legislation', on: false, checks: [
+            { sec: 's1_4', sev: 'pass', ref: 'PEA s.52', title: 'Notice & referral statutory alignment', detail: 'Application requirements align with statutory notice provisions under s.52(1)(c).' },
+          ] },
+        ],
+      },
+      fsi: {
+        name: 'Financial Services (ASIC / APRA)',
+        sources: [
+          { id: 'rg97', name: 'ASIC RG 97 Disclosing Fees and Costs', ref: 'KS-DOC-RG97', kind: 'Regulatory Guide', on: true, checks: [
+            { sec: 's1_2', sev: 'pass', ref: 'RG 97.42', title: 'Standardised fee wording', detail: 'Consumer advisory wording matches prescribed template.' },
+          ] },
+          { id: 'cps230', name: 'APRA CPS 230 Operational Risk Management', ref: 'KS-DOC-CPS230', kind: 'Prudential Standard', on: true, checks: [
+            { sec: 's1_4', sev: 'warn', ref: 'CPS 230 §24', title: 'Material service provider disclosure', detail: 'Verify operational risk tolerances are documented.' },
+          ] },
+        ],
+      },
+      nsw: {
+        name: 'Local Government (NSW)',
+        sources: [
+          { id: 'si-lep', name: 'Standard Instrument LEP Order 2006', ref: 'LEG-SI-LEP', kind: 'Legislation', on: true, checks: [
+            { sec: 's1_2', sev: 'pass', ref: 'SI Cl. 4.1', title: 'Standard clause numbering', detail: 'Structure complies with Standard Instrument conventions.' },
+          ] },
+        ],
+      },
+    };
+    S.impactProfile = 'dtp';
+    S.impactRun = '3 Dec 2026, ' + NOW();
+    S.impactIgnored = new Set();
+    S.impactFilter = null;
+
     function panelBody() {
       const p = S.panel;
       if (p === 'props') return propsBody();
@@ -638,15 +683,52 @@
           <p class="text-body-sm text-light-on-surface-muted">To see the document versions, select the document title in Contents.</p>`;
       }
       if (p === 'impact') {
-        const sec = currentShared();
-        if (!sec) return `${head('hub', 'Impact', 'Shared content is not used in this document.')}<p class="text-body-sm text-light-on-surface-variant">Impact shows where a shared content item is used and what an edit changes in each document. This document has no shared content.</p>`;
-        const n = +sec.dataset.used, st = impactStats(n);
-        return `${head('hub', 'Impact of editing shared content', `${esc(sec.dataset.name)} is used in ${n} documents. Edits apply in all of them.`)}
-          <div class="grid grid-cols-2 gap-sm mb-md">
-            ${[['Documents', n], ['Verified', st.verified], ['Published', st.published], ['Scheduled', st.scheduled.length], ['Open proposals', PROPOSALS.length]].map(([k, v]) => `<div class="rounded-md border border-light-outline-subtle p-sm"><p class="text-headline-md tabular-nums">${v}</p><p class="text-body-sm text-light-on-surface-variant">${k}</p></div>`).join('')}</div>
-          <h4 class="text-label-lg mb-xs">Where it is used</h4>
-          <ul class="divide-y divide-light-outline-subtle max-h-64 overflow-y-auto">${st.list.map(docRow).join('')}</ul>
-          <div class="mt-md">${isEditing(sec) ? pbtn('save-item', 'Save…', 'save', 'primary', `data-sec="${sec.dataset.sec}"`) : lockedByOther(sec) ? '' : pbtn('edit-item', 'Edit shared content', 'edit', 'secondary', `data-sec="${sec.dataset.sec}"`)}</div>`;
+        const prof = IMPACT_PROFILES[S.impactProfile] || IMPACT_PROFILES.dtp;
+        const active = prof.sources.filter((x) => x.on);
+        const allChecks = active.flatMap((src) => src.checks.map((c, idx) => ({ ...c, src, key: `${src.id}:${idx}`, ignored: S.impactIgnored.has(`${src.id}:${idx}`) })));
+        const nPass = allChecks.filter((c) => !c.ignored && c.sev === 'pass').length;
+        const nWarn = allChecks.filter((c) => !c.ignored && c.sev === 'warn').length;
+        const nFail = allChecks.filter((c) => !c.ignored && c.sev === 'fail').length;
+        const sevIcon = (sv) => sv === 'pass' ? icon('check_circle', 16, 'text-light-success shrink-0') : sv === 'warn' ? icon('warning_amber', 16, 'text-light-warning shrink-0') : icon('error_outline', 16, 'text-light-error shrink-0');
+        return `${head('hub', 'Impact & compliance', 'Check content against customer requirements')}
+          <div class="rounded-md border border-light-outline-subtle bg-light-surface-container p-sm mb-md">
+            <div class="flex items-start justify-between gap-xs">
+              <div class="min-w-0"><p class="text-label-sm text-light-on-surface-muted">Customer profile</p><p class="text-label-md font-medium truncate">${esc(prof.name)}</p></div>
+              <button type="button" data-act="impact-config" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface shrink-0 inline-flex items-center gap-xs">${icon('tune', 14)}Configure</button>
+            </div>
+            <p class="text-body-sm text-light-on-surface-muted mt-xs">${active.length} of ${prof.sources.length} reference documents active · Checked ${esc(S.impactRun)}</p>
+          </div>
+          <div class="grid grid-cols-3 gap-xs mb-md text-center">
+            ${[['pass', nPass, 'Passed', 'text-light-success'], ['warn', nWarn, 'Warnings', 'text-light-warning'], ['fail', nFail, 'Issues', 'text-light-error']].map(([k, cnt, lbl, cls]) => `<button type="button" data-act="impact-filter" data-sev="${k}" aria-pressed="${S.impactFilter === k}" class="rounded-md border p-xs text-center transition-colors ${S.impactFilter === k ? 'border-light-primary bg-light-primary/10 ring-1 ring-light-primary' : 'border-light-outline-subtle hover:bg-light-surface-container'}"><p class="text-title-md tabular-nums ${cls}">${cnt}</p><p class="text-label-sm text-light-on-surface-muted">${lbl}</p></button>`).join('')}
+          </div>
+          <div class="flex items-center justify-between mb-sm">
+            <h4 class="text-label-lg">Requirement checks</h4>
+            <button type="button" data-act="impact-rerun" class="text-label-sm text-light-primary hover:underline inline-flex items-center gap-0.5">${icon('refresh', 14)}Re-run</button>
+          </div>
+          ${(() => {
+            if (!active.length) return '<p class="text-body-sm text-light-on-surface-muted">No reference documents enabled. Click Configure to enable requirements.</p>';
+            const groups = active.map((src) => {
+              const items = src.checks.map((c, idx) => ({ c, idx, key: `${src.id}:${idx}`, ign: S.impactIgnored.has(`${src.id}:${idx}`) }))
+                .filter((x) => !S.impactFilter || (!x.ign && x.c.sev === S.impactFilter));
+              return { src, items };
+            }).filter((g) => g.items.length);
+            if (!groups.length) return `<p class="text-body-sm text-light-on-surface-muted">No matching findings. <button type="button" data-act="impact-filter" data-sev="" class="text-light-primary hover:underline">Show all</button></p>`;
+            return groups.map(({ src, items }) => `
+            <div class="mb-md">
+              <div class="flex items-center justify-between gap-xs mb-xs">
+                <p class="text-label-md font-medium truncate" title="${esc(src.name)}">${esc(src.name)}</p>
+                <span class="font-mono text-[10px] text-light-on-surface-muted shrink-0">${esc(src.ref)}</span>
+              </div>
+              <ul class="flex flex-col gap-xs">${items.map(({ c, key, ign }) => `
+                <li class="rounded-md border border-light-outline-subtle p-xs text-body-sm ${ign ? 'opacity-60' : ''}">
+                  <div class="flex items-start gap-xs">${ign ? icon('visibility_off', 16, 'text-light-on-surface-muted shrink-0') : sevIcon(c.sev)}<div class="flex-1 min-w-0">
+                    <div class="flex items-center gap-xs flex-wrap"><p class="text-label-sm font-medium">${esc(c.ref)} · ${esc(c.title)}</p>${ign ? chip('Ignored', 'neutral') : ''}</div>
+                    <p class="text-light-on-surface-variant mt-0.5">${esc(c.detail)}</p>
+                    <div class="flex items-center gap-md mt-1">${c.sec ? `<button type="button" data-act="impact-goto" data-sec="${esc(c.sec)}" class="text-label-sm text-light-primary hover:underline">Go to section</button>` : ''}${c.sev !== 'pass' ? `<button type="button" data-act="impact-ignore" data-key="${esc(key)}" class="text-label-sm text-light-on-surface-muted hover:text-light-on-surface hover:underline">${ign ? 'Restore' : 'Ignore'}</button>` : ''}</div>
+                  </div></div>
+                </li>`).join('')}</ul>
+            </div>`).join('');
+          })()}`;
       }
       return `${head('publish', 'Publish', 'Check the document is ready')}
         <ul class="flex flex-col gap-sm mb-md">
@@ -1295,6 +1377,54 @@
       if (act === 'discard-structure') return discardStructure();
       if (act === 'save-structure') return saveStructure();
       if (act === 'open-impact') return setPanel('impact');
+      if (act === 'impact-filter') { const sv = a.dataset.sev || null; S.impactFilter = S.impactFilter === sv ? null : sv; return renderPanel(); }
+      if (act === 'impact-ignore') {
+        const k = a.dataset.key;
+        if (S.impactIgnored.has(k)) { S.impactIgnored.delete(k); KS.toast('Finding restored'); }
+        else { S.impactIgnored.add(k); KS.toast('Finding ignored'); }
+        return renderPanel();
+      }
+      if (act === 'impact-rerun') { S.impactRun = '3 Dec 2026, ' + NOW(); KS.toast('Impact assessment re-run against active documents'); return renderPanel(); }
+      if (act === 'impact-goto') {
+        const s = secEl(a.dataset.sec);
+        if (s) { setSel({ kind: 'section', id: s.dataset.sec, secId: s.dataset.sec }); s.scrollIntoView({ behavior: 'smooth', block: 'center' }); flashEl(s); }
+        return;
+      }
+      if (act === 'impact-config') {
+        const renderDlg = () => {
+          const prof = IMPACT_PROFILES[S.impactProfile] || IMPACT_PROFILES.dtp;
+          return `<div class="flex flex-col gap-md">
+            <label class="block"><span class="block text-label-md mb-xs">Customer profile</span>
+              <select id="impProf" class="w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-md">${Object.entries(IMPACT_PROFILES).map(([k, v]) => `<option value="${k}" ${k === S.impactProfile ? 'selected' : ''}>${esc(v.name)}</option>`).join('')}</select></label>
+            <div><p class="text-label-md mb-xs">Reference documents &amp; legislation</p>
+              <ul id="impList" class="flex flex-col gap-xs">${prof.sources.map((src) => `<li class="flex items-start gap-sm rounded-sm border border-light-outline-subtle p-sm"><input type="checkbox" data-imp-src="${esc(src.id)}" ${src.on ? 'checked' : ''} class="mt-0.5 rounded-sm border-light-outline text-light-primary focus:ring-0"><div class="flex-1 min-w-0"><p class="text-label-md">${esc(src.name)}</p><p class="text-body-sm text-light-on-surface-muted">${esc(src.kind)} · <span class="font-mono">${esc(src.ref)}</span></p></div></li>`).join('')}</ul></div>
+            <div class="border-t border-light-outline-subtle pt-sm">
+              <p class="text-label-md mb-xs">Add requirement document or legislation</p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-xs">
+                <input id="impNewName" placeholder="Document / Act name" class="sm:col-span-2 rounded-sm border border-light-outline-input px-sm py-xs text-body-sm">
+                <input id="impNewRef" placeholder="Ref (e.g. KS-DOC-…)" class="rounded-sm border border-light-outline-input px-sm py-xs text-body-sm">
+              </div>
+              <button type="button" id="impAddSrc" class="mt-xs px-sm py-xs rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">+ Add source</button>
+            </div></div>`;
+        };
+        const box = KS.dialog({ title: 'Configure impact assessments', size: 'max-w-xl', confirm: 'Apply & run', body: renderDlg(), onConfirm: () => { S.impactRun = '3 Dec 2026, ' + NOW(); KS.toast('Impact assessment configuration updated'); renderPanel(); } });
+        const wire = () => {
+          box.querySelector('#impProf')?.addEventListener('change', (e) => { S.impactProfile = e.target.value; box.querySelector('.overflow-y-auto').innerHTML = renderDlg(); wire(); });
+          box.querySelectorAll('[data-imp-src]').forEach((cb) => cb.addEventListener('change', () => {
+            const src = IMPACT_PROFILES[S.impactProfile].sources.find((x) => x.id === cb.dataset.impSrc);
+            if (src) src.on = cb.checked;
+          }));
+          box.querySelector('#impAddSrc')?.addEventListener('click', () => {
+            const nm = (box.querySelector('#impNewName')?.value || '').trim();
+            const rf = (box.querySelector('#impNewRef')?.value || '').trim() || 'KS-DOC-CUSTOM';
+            if (!nm) return KS.toast('Enter a document or legislation name');
+            IMPACT_PROFILES[S.impactProfile].sources.push({ id: 'src-' + Date.now(), name: nm, ref: rf, kind: 'Custom requirement', on: true, checks: [{ sec: 's1_2', sev: 'pass', ref: 'Custom', title: 'Initial compliance scan', detail: `Content checked against ${nm}. No blocking issues detected.` }] });
+            box.querySelector('.overflow-y-auto').innerHTML = renderDlg(); wire();
+          });
+        };
+        wire();
+        return;
+      }
       if (act === 'preview-publish') return setView('preview');
       if (act === 'stub') return KS.toast(`${a.dataset.label} isn't part of this prototype`);
       if (act === 'track-on') return setTrack(true);
