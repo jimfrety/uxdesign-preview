@@ -15,6 +15,7 @@
 <body>
   <div id="app"></div>
   <script src="shared/ks.js"></script>
+  <script src="shared/widgets.js"></script>
   <script src="shared/evidence-data.js"></script>
   <script>
   (() => {
@@ -37,7 +38,10 @@
       activeItem: null,
       panelOpen: false,
       panelTab: 'props',     // 'props' | 'ai' | 'used'
+      propsScope: 'library', // 'library' | 'item'
     };
+
+    const stateChip = (st) => chip(st || 'Live', st === 'Live' ? 'success' : st === 'Read-only' ? 'warning' : 'neutral');
 
     const clsChip = (c) => {
       const k = c === 'Confidential' ? 'warning' : c === 'Public' ? 'success' : 'info';
@@ -67,8 +71,14 @@
             <div id="evTabs" role="tablist" aria-label="Evidence library views" class="flex items-end gap-xl mt-md"></div>
           </div>
           <div class="p-xl flex flex-col gap-lg">
-            <div id="evKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-md"></div>
-            <div id="evProgress" class="bg-light-surface border border-light-outline-subtle rounded-md px-lg py-md"></div>
+            <section id="evSummaryWidget" aria-label="Evidence overview" class="flex flex-col gap-md">
+              <div class="flex items-center justify-between gap-sm">
+                <span class="text-label-md text-light-on-surface-variant uppercase tracking-wider">Overview</span>
+                <button type="button" data-wmin data-wkey="ev-summary" aria-label="Minimise Evidence overview" title="Minimise. It waits under the bell at the top right." class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('remove', 20)}</button>
+              </div>
+              <div id="evKpis" class="grid grid-cols-2 lg:grid-cols-4 gap-md"></div>
+              <div id="evProgress" class="bg-light-surface border border-light-outline-subtle rounded-md px-lg py-md"></div>
+            </section>
             <div id="evBody"></div>
           </div>
         </div>
@@ -86,6 +96,14 @@
 
     function renderKpis() {
       const st = EV.stats();
+      const wrap = $('evSummaryWidget');
+      if (KS._w && KS.widgetState) {
+        KS._w['ev-summary'] = { title: 'Evidence overview', icon: 'inventory_2', iconCls: 'text-light-primary', badge: st.todo, el: wrap, render: renderKpis };
+        const min = KS.widgetState('ev-summary').min;
+        if (wrap) wrap.classList.toggle('hidden', min);
+        if (KS.paintBell) KS.paintBell();
+        if (min) return;
+      }
       const card = (id, ic, icCls, label, val) => {
         const on = !!id && S.kpi === id;
         return `<button type="button" data-kpi="${id}" class="text-left bg-light-surface border ${on ? 'border-light-primary ring-1 ring-light-primary' : 'border-light-outline-subtle hover:border-light-outline'} rounded-md px-lg py-md flex items-center justify-between gap-md transition-colors">
@@ -148,7 +166,7 @@
                     <div class="text-body-sm text-light-on-surface-variant">${esc(l.owner)} · ${count} ${count === 1 ? 'item' : 'items'} · Updated ${KS.fmtDate(l.updated)}</div>
                   </div>
                 </div>
-                <div class="flex items-center gap-sm shrink-0">${l.archived ? chip('Archived', 'neutral') : ''}${clsChip(l.classification)}${icon('chevron_right', 18, 'text-light-on-surface-muted')}</div>
+                <div class="flex items-center gap-sm shrink-0">${l.legalHold ? chip('Legal hold', 'error') : ''}${stateChip(l.state)}${clsChip(l.classification)}${icon('chevron_right', 18, 'text-light-on-surface-muted')}</div>
               </button>`;
             }).join('') : '<p class="py-xl text-center text-body-md text-light-on-surface-muted">No libraries match those filters.</p>'}
           </div>
@@ -157,6 +175,7 @@
 
     function renderBuilder() {
       const lib = EV.libById(S.libId);
+      const locked = lib.state !== 'Live';
       const inLib = EV.itemsIn(lib.id);
       const filteredEv = inLib.filter((it) => {
         if (S.evSub === 'selected' && !S.sel.has(it.id)) return false;
@@ -181,7 +200,7 @@
           <div class="flex items-center justify-between gap-sm">
             <h3 class="text-title-md">Find evidence</h3>
             <div class="flex items-center gap-xs">
-              <button type="button" data-act="add-ev" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}Add evidence</button>
+              <button type="button" data-act="add-ev" ${locked ? 'disabled title="Switch library state to Live in Properties to add evidence"' : ''} class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover disabled:opacity-50 disabled:cursor-not-allowed">${icon('add', 16)}Add evidence</button>
               <button type="button" data-focus="find" title="${S.focus === 'find' ? 'Restore split view' : 'Expand Find evidence'}" aria-label="Expand Find evidence" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(S.focus === 'find' ? 'close_fullscreen' : 'open_in_full', 18)}</button>
             </div>
           </div>
@@ -309,16 +328,22 @@
       $('evBody').innerHTML = `
         <div class="flex flex-col gap-md">
           <div class="flex flex-wrap items-center justify-between gap-md">
-            <div class="flex items-center gap-sm min-w-0">
+            <div class="flex flex-wrap items-center gap-sm min-w-0">
               <h2 class="font-headline text-title-md truncate">${esc(lib.name)}</h2>
+              ${stateChip(lib.state)}
               ${clsChip(lib.classification)}
-              ${lib.archived ? chip('Archived', 'neutral') : ''}
+              ${lib.legalHold ? chip('Legal hold', 'error') : ''}
+              ${lib.publicHosting ? chip('Public URL', 'info') : ''}
             </div>
             <div class="flex items-center gap-xs">
-              <button type="button" data-act="edit-lib" title="Edit library" aria-label="Edit library" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('edit', 18)}</button>
+              <button type="button" data-act="open-lib-props" title="Library properties" aria-label="Library properties" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface hover:bg-light-surface-subtle">${icon('tune', 16)}Properties</button>
               <button type="button" data-act="export-lib" title="Export library CSV" aria-label="Export library CSV" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('download', 18)}</button>
             </div>
           </div>
+          ${locked ? `<div class="rounded-md border border-light-outline-subtle bg-light-warning-container/40 px-md py-sm flex items-center justify-between gap-md text-body-sm">
+            <span class="flex items-center gap-sm">${icon('lock', 18, 'text-light-on-warning-container')}This library is <b>${esc(lib.state)}</b>. Switch its state to <b>Live</b> in Properties to add or remove evidence.</span>
+            <button type="button" data-act="open-lib-props" class="text-label-md text-light-primary hover:underline shrink-0">Open properties</button>
+          </div>` : ''}
           <div class="grid grid-cols-1 ${S.focus ? '' : 'xl:grid-cols-[minmax(320px,0.9fr)_minmax(420px,1.25fr)]'} gap-lg items-start">
             ${findCard}${evCard}
           </div>
@@ -347,27 +372,84 @@
           <button type="button" data-kpi="gaps" class="self-start px-sm py-xs rounded-sm bg-light-primary text-light-on-primary text-label-sm">Show gaps</button>
         </div>
         <p class="text-body-sm text-light-on-surface-variant">Tip: drag and drop any PDF, spreadsheet, or URL onto this page to create a prefilled evidence item.</p>`;
-      } else if (!it) {
-        body = `<div class="rounded-md border border-dashed border-light-outline p-md text-center text-body-sm text-light-on-surface-variant">Select an evidence item from the list to inspect its details, status, and linked libraries.</div>`;
       } else if (S.panelTab === 'used') {
-        const libs = EV.libraries().filter((l) => it.libs.includes(l.id));
-        body = `<h4 class="text-label-md text-light-on-surface-variant">Included in ${libs.length} ${libs.length === 1 ? 'library' : 'libraries'}</h4>
-          <ul class="flex flex-col gap-xs">${libs.map((l) => `<li class="flex items-center justify-between gap-sm text-body-sm py-xs border-b border-light-outline-subtle"><span>${esc(l.name)}</span>${clsChip(l.classification)}</li>`).join('')}</ul>
-          <p class="text-body-sm text-light-on-surface-variant mt-sm">Referenced by <b>${it.links}</b> verification ${it.links === 1 ? 'item' : 'items'}.</p>`;
+        if (!it) {
+          body = `<div class="rounded-md border border-dashed border-light-outline p-md text-center text-body-sm text-light-on-surface-variant">Select an evidence item from the list to see which libraries and verifications reference it.</div>`;
+        } else {
+          const libs = EV.libraries().filter((l) => it.libs.includes(l.id));
+          body = `<h4 class="text-label-md text-light-on-surface-variant">Included in ${libs.length} ${libs.length === 1 ? 'library' : 'libraries'}</h4>
+            <ul class="flex flex-col gap-xs">${libs.map((l) => `<li class="flex items-center justify-between gap-sm text-body-sm py-xs border-b border-light-outline-subtle"><span>${esc(l.name)}</span>${clsChip(l.classification)}</li>`).join('')}</ul>
+            <p class="text-body-sm text-light-on-surface-variant mt-sm">Referenced by <b>${it.links}</b> verification ${it.links === 1 ? 'item' : 'items'}.</p>`;
+        }
       } else {
-        body = `<div class="flex items-center gap-sm">${icon(EV.TYPE_ICON[it.type] || 'description', 22, 'text-light-primary')}<div class="min-w-0"><div class="text-title-sm">${esc(it.title)}</div><div class="text-body-sm text-light-on-surface-variant">${esc(it.ref)}</div></div></div>
-          <p class="text-body-sm text-light-on-surface-variant">${esc(it.summary)}</p>
-          <dl class="text-body-sm divide-y divide-light-outline-subtle">
-            <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Status</dt><dd>${statusChip(it.status)}</dd></div>
-            <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Classification</dt><dd>${clsChip(it.classification)}</dd></div>
-            <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Type</dt><dd>${esc(it.type)}</dd></div>
-            <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Owner</dt><dd>${esc(it.owner)}</dd></div>
-            <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Updated</dt><dd>${KS.fmtDate(it.updated)}</dd></div>
-          </dl>
-          <div class="flex flex-wrap gap-xs pt-sm">
-            ${it.status !== 'Approved' ? `<button type="button" data-item-approve="${it.id}" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md">Mark approved</button>` : ''}
-            <button type="button" data-item-remove="${it.id}" class="px-md py-xs rounded-sm border border-light-outline text-light-error text-label-md">Remove from ${esc(lib.name)}</button>
-          </div>`;
+        const scopeBar = `<div role="tablist" aria-label="Properties target" class="grid grid-cols-2 rounded-sm border border-light-outline-subtle bg-light-surface-subtle p-0.5 text-label-md">
+          <button type="button" role="tab" aria-selected="${S.propsScope === 'library'}" data-props-scope="library" class="py-1 rounded-xs ${S.propsScope === 'library' ? 'bg-light-surface text-light-primary shadow-xs' : 'text-light-on-surface-variant hover:text-light-on-surface'}">Library</button>
+          <button type="button" role="tab" aria-selected="${S.propsScope === 'item'}" data-props-scope="item" class="py-1 rounded-xs ${S.propsScope === 'item' ? 'bg-light-surface text-light-primary shadow-xs' : 'text-light-on-surface-variant hover:text-light-on-surface'}">Selected item</button>
+        </div>`;
+
+        if (S.propsScope === 'library' || !it) {
+          const STATES = ['Live', 'Read-only', 'Archived'];
+          const SCOPES = ['Tenant', 'Workspace', 'Project', 'Team', 'Department'];
+          const TPLS = ['FSI control verification', 'TMD evidence pack', 'Local Plan evidence base', 'Site assessment pack', 'Custom'];
+          const RETS = ['7 years — FSI statutory', '10 years — Regulatory / Audit', 'Indefinite — Local Plan', 'Standard — 3 years'];
+          const pubUrl = `https://keystone.objective.com/public/evidence/${lib.id}`;
+          body = `${scopeBar}
+            <div>
+              <span class="block text-label-md text-light-on-surface-variant mb-xs">Library state</span>
+              <div role="radiogroup" aria-label="Library state" class="grid grid-cols-3 rounded-sm border border-light-outline-subtle overflow-hidden text-label-sm">
+                ${STATES.map((st) => `<button type="button" data-lib-state="${st}" aria-pressed="${lib.state === st}" class="py-xs px-xs text-center border-r last:border-r-0 border-light-outline-subtle ${lib.state === st ? 'bg-light-primary text-light-on-primary font-medium' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">${st}</button>`).join('')}
+              </div>
+              <p class="text-body-sm text-light-on-surface-muted mt-1">${lib.state === 'Live' ? 'Members can add, edit, and link evidence.' : lib.state === 'Read-only' ? 'Frozen for review or assurance. No additions or removals.' : 'Archived from active use. Switch to Live to restore.'}</p>
+            </div>
+            <label class="block"><span class="block text-label-md text-light-on-surface-variant mb-xs">Library name</span>
+              <div class="flex gap-xs"><input id="lpName" value="${esc(lib.name)}" class="flex-1 min-w-0 rounded-sm border border-light-outline-input px-sm py-xs text-body-sm"><button type="button" data-lib-rename class="px-sm py-xs rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">Save</button></div>
+            </label>
+            <div class="grid grid-cols-2 gap-sm">
+              <label class="block"><span class="block text-label-md text-light-on-surface-variant mb-xs">Classification</span>
+                <select id="lpCls" class="w-full rounded-sm border border-light-outline-input bg-light-surface px-xs py-xs text-body-sm">${['Public', 'Internal', 'Confidential'].map((c) => `<option ${lib.classification === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
+              </label>
+              <label class="block"><span class="block text-label-md text-light-on-surface-variant mb-xs">Scope</span>
+                <select id="lpScope" class="w-full rounded-sm border border-light-outline-input bg-light-surface px-xs py-xs text-body-sm">${SCOPES.map((sc) => `<option ${lib.scope === sc ? 'selected' : ''}>${sc}</option>`).join('')}</select>
+              </label>
+            </div>
+            <label class="block"><span class="block text-label-md text-light-on-surface-variant mb-xs">Objective template</span>
+              <select id="lpTpl" class="w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">${TPLS.map((tp) => `<option ${lib.template === tp ? 'selected' : ''}>${tp}</option>`).join('')}</select>
+            </label>
+            <label class="block"><span class="block text-label-md text-light-on-surface-variant mb-xs">Retention category</span>
+              <select id="lpRet" class="w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">${RETS.map((r) => `<option ${lib.retention === r ? 'selected' : ''}>${r}</option>`).join('')}</select>
+            </label>
+            <div class="border-t border-light-outline-subtle pt-sm flex flex-col gap-sm">
+              <span class="text-label-md text-light-on-surface-variant">Governance &amp; distribution</span>
+              <label class="flex items-start gap-sm text-body-sm cursor-pointer"><input id="lpHold" type="checkbox" ${lib.legalHold ? 'checked' : ''} class="mt-0.5 rounded-sm border-light-outline text-light-primary focus:ring-0"><span><b>Legal hold</b><span class="block text-light-on-surface-muted">Blocks deletion and item removal.</span></span></label>
+              <label class="flex items-start gap-sm text-body-sm cursor-pointer"><input id="lpPublic" type="checkbox" ${lib.publicHosting ? 'checked' : ''} class="mt-0.5 rounded-sm border-light-outline text-light-primary focus:ring-0"><span><b>Public URL hosting</b><span class="block text-light-on-surface-muted">Distribute approved items as public URLs (e.g. TMD packs).</span></span></label>
+              ${lib.publicHosting ? `<div class="flex items-center gap-xs rounded-sm bg-light-surface-subtle border border-light-outline-subtle px-xs py-1 text-mono-sm"><span class="truncate flex-1 font-mono text-[11px]">${pubUrl}</span><button type="button" data-copy-url="${pubUrl}" class="text-label-sm text-light-primary hover:underline shrink-0">Copy</button></div>` : ''}
+              <label class="flex items-start gap-sm text-body-sm cursor-pointer"><input id="lpAi" type="checkbox" ${lib.aiIndexing ? 'checked' : ''} class="mt-0.5 rounded-sm border-light-outline text-light-primary focus:ring-0"><span><b>Permission-aware AI indexing</b><span class="block text-light-on-surface-muted">Include this library in AI evidence matching.</span></span></label>
+            </div>
+            <div class="border-t border-light-outline-subtle pt-sm flex flex-wrap gap-xs">
+              <button type="button" data-lib-dup class="inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${icon('content_copy', 15)}Duplicate</button>
+              <button type="button" data-act="export-lib" class="inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${icon('download', 15)}Export CSV</button>
+              <button type="button" data-lib-del ${lib.legalHold ? 'disabled title="Disabled while Legal hold is active"' : ''} class="inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-outline text-light-error text-label-sm hover:bg-light-error-container/40 disabled:opacity-40 disabled:cursor-not-allowed">${icon('delete', 15)}Soft-delete</button>
+            </div>
+            <div class="border-t border-light-outline-subtle pt-sm">
+              <h4 class="text-label-md text-light-on-surface-variant mb-xs">Audit history</h4>
+              <ul class="flex flex-col gap-xs text-body-sm">${(lib.audit || []).slice(0, 6).map((a) => `<li><span class="text-light-on-surface-muted tabular-nums">${KS.fmtDate(a.when, true)}</span> · <b>${esc(a.who)}</b> ${esc(a.what)}</li>`).join('')}</ul>
+            </div>`;
+        } else {
+          body = `${scopeBar}
+            <div class="flex items-center gap-sm">${icon(EV.TYPE_ICON[it.type] || 'description', 22, 'text-light-primary')}<div class="min-w-0"><div class="text-title-sm">${esc(it.title)}</div><div class="text-body-sm text-light-on-surface-variant">${esc(it.ref)}</div></div></div>
+            <p class="text-body-sm text-light-on-surface-variant">${esc(it.summary)}</p>
+            <dl class="text-body-sm divide-y divide-light-outline-subtle">
+              <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Status</dt><dd>${statusChip(it.status)}</dd></div>
+              <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Classification</dt><dd>${clsChip(it.classification)}</dd></div>
+              <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Type</dt><dd>${esc(it.type)}</dd></div>
+              <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Owner</dt><dd>${esc(it.owner)}</dd></div>
+              <div class="py-xs flex justify-between"><dt class="text-light-on-surface-variant">Updated</dt><dd>${KS.fmtDate(it.updated)}</dd></div>
+            </dl>
+            <div class="flex flex-wrap gap-xs pt-sm">
+              ${it.status !== 'Approved' ? `<button type="button" data-item-approve="${it.id}" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md">Mark approved</button>` : ''}
+              <button type="button" data-item-remove="${it.id}" ${lib.state !== 'Live' || lib.legalHold ? 'disabled' : ''} class="px-md py-xs rounded-sm border border-light-outline text-light-error text-label-md disabled:opacity-40">Remove from ${esc(lib.name)}</button>
+            </div>`;
+        }
       }
       $('evPanel').innerHTML = `<div class="px-md py-sm border-b border-light-outline-subtle flex items-center justify-between shrink-0">
           <h3 class="text-label-lg uppercase tracking-wider text-light-on-surface-variant">${title}</h3>
@@ -464,6 +546,7 @@
     /* Events */
     $('bareMain').addEventListener('click', (e) => {
       const t = (s) => e.target.closest(s); let b;
+      if ((b = t('[data-wmin]'))) { if (KS.widgetMinimise) KS.widgetMinimise(b.dataset.wkey); return; }
       if ((b = t('[data-ev-tab]'))) { S.tab = b.dataset.evTab; return render(); }
       if ((b = t('[data-kpi]'))) { S.kpi = S.kpi === b.dataset.kpi ? '' : b.dataset.kpi; S.tab = 'builder'; return render(); }
       if ((b = t('[data-open-lib]'))) { S.libId = b.dataset.openLib; S.tab = 'builder'; S.sel.clear(); S.browseLibId = null; return render(); }
@@ -486,8 +569,47 @@
         const a = b.dataset.act;
         if (a === 'new-lib') return openNewLibraryDialog();
         if (a === 'edit-lib') return openEditLibraryDialog();
+        if (a === 'open-lib-props') { S.panelOpen = true; S.panelTab = 'props'; S.propsScope = 'library'; return renderRightRail(); }
         if (a === 'add-ev') return openAddEvidenceDialog();
         if (a === 'export-lib') return KS.toast(`Exported "${EV.libById(S.libId).name}" CSV`);
+      }
+      if ((b = t('[data-props-scope]'))) { S.propsScope = b.dataset.propsScope; return renderRightRail(); }
+      if ((b = t('[data-lib-state]'))) {
+        const st = b.dataset.libState;
+        EV.updateLibrary(S.libId, { state: st }, `Set library state to ${st}`);
+        KS.toast(`Library state set to ${st}`);
+        return render();
+      }
+      if (t('[data-lib-rename]')) {
+        const name = $('lpName')?.value.trim();
+        if (name) { EV.updateLibrary(S.libId, { name }, `Renamed library to "${name}"`); KS.toast('Library renamed'); render(); }
+        return;
+      }
+      if ((b = t('[data-copy-url]'))) {
+        try { navigator.clipboard.writeText(b.dataset.copyUrl); } catch (err) {}
+        return KS.toast('Public URL copied');
+      }
+      if (t('[data-lib-dup]')) {
+        const copy = EV.duplicateLibrary(S.libId);
+        if (copy) { S.libId = copy.id; KS.toast(`Duplicated as "${copy.name}"`); render(); }
+        return;
+      }
+      if (t('[data-lib-del]')) {
+        const lib = EV.libById(S.libId);
+        if (lib.legalHold) return KS.toast('Cannot delete while Legal hold is active');
+        return KS.dialog({
+          title: `Soft-delete "${lib.name}"?`,
+          confirm: 'Soft-delete',
+          danger: true,
+          body: '<p class="text-body-md">The library will be moved to soft-deleted state. Evidence items themselves remain in other libraries where linked.</p>',
+          onConfirm: () => {
+            EV.softDeleteLibrary(lib.id);
+            S.libId = EV.libraries()[0]?.id || '';
+            S.panelOpen = false;
+            KS.toast(`Soft-deleted "${lib.name}"`);
+            render();
+          },
+        });
       }
       if ((b = t('[data-ev-chk]'))) {
         const id = b.dataset.evChk;
@@ -495,7 +617,7 @@
         return render();
       }
       if ((b = t('[data-ev-row]'))) {
-        S.activeItem = b.dataset.evRow; S.panelOpen = true; S.panelTab = 'props';
+        S.activeItem = b.dataset.evRow; S.panelOpen = true; S.panelTab = 'props'; S.propsScope = 'item';
         return render();
       }
       if (t('#evRail [data-rail-toggle]')) { KS.toggleRightRail(); return renderRightRail(); }
@@ -519,6 +641,13 @@
       if (e.target.id === 'libCls') { S.libCls = e.target.value; renderLibraries(); }
       if (e.target.id === 'evType') { S.evType = e.target.value; renderBuilder(); }
       if (e.target.id === 'evCls') { S.evCls = e.target.value; renderBuilder(); }
+      if (e.target.id === 'lpCls') { EV.updateLibrary(S.libId, { classification: e.target.value }, `Changed classification to ${e.target.value}`); render(); }
+      if (e.target.id === 'lpScope') { EV.updateLibrary(S.libId, { scope: e.target.value }, `Changed scope to ${e.target.value}`); render(); }
+      if (e.target.id === 'lpTpl') { EV.updateLibrary(S.libId, { template: e.target.value }, `Changed template to ${e.target.value}`); render(); }
+      if (e.target.id === 'lpRet') { EV.updateLibrary(S.libId, { retention: e.target.value }, `Changed retention to ${e.target.value}`); render(); }
+      if (e.target.id === 'lpHold') { EV.updateLibrary(S.libId, { legalHold: e.target.checked }, e.target.checked ? 'Placed library under Legal hold' : 'Lifted Legal hold'); render(); }
+      if (e.target.id === 'lpPublic') { EV.updateLibrary(S.libId, { publicHosting: e.target.checked }, e.target.checked ? 'Enabled public URL hosting' : 'Disabled public URL hosting'); render(); }
+      if (e.target.id === 'lpAi') { EV.updateLibrary(S.libId, { aiIndexing: e.target.checked }, e.target.checked ? 'Enabled permission-aware AI indexing' : 'Disabled AI indexing'); render(); }
     });
 
     /* Drag & drop file/link anywhere on the page for AI prefill */

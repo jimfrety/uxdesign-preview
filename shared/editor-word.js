@@ -99,15 +99,143 @@
         + group('Delete', big('img-del', 'delete', 'Delete', { off: lock }));
     }
 
+    if (!document.getElementById('ksSheetCss')) {
+      const st = document.createElement('style');
+      st.id = 'ksSheetCss';
+      st.textContent = `
+        .ks-layout-block {
+          position: relative;
+          margin: 24px auto;
+          background: #fff;
+          border: 1.5px solid #C95109;
+          border-radius: 6px;
+          box-shadow: 0 6px 24px rgba(15,23,42,.12), 0 0 0 1px rgba(15,23,42,.04);
+          left: 50%;
+          transform: translateX(-50%);
+          box-sizing: border-box;
+        }
+        .ks-layout-head {
+          display: flex; align-items: center; justify-content: space-between; gap: 8px;
+          padding: 4px 10px;
+          font-size: 11px; font-weight: 600; color: #C95109;
+          border-bottom: 1px dashed rgba(201,81,9,.25);
+          user-select: none;
+        }
+        .ks-layout-head button {
+          width: 22px; height: 22px; border-radius: 4px;
+          display: inline-flex; align-items: center; justify-content: center;
+          color: #3560C1; background: transparent; border: 0; cursor: pointer;
+        }
+        .ks-layout-head button:hover { background: rgba(53,96,193,.1); }
+        .ks-layout-head button[data-lay-act="del"] { color: #D0000A; }
+        .ks-layout-head button[data-lay-act="del"]:hover { background: rgba(208,0,10,.1); }
+        .ks-layout-inner { padding: 14px 20px; outline: none; }
+        html[data-theme="dark"] .ks-layout-block {
+          background: #1C202B !important;
+          border-color: #F59E0B !important;
+          box-shadow: 0 8px 28px rgba(0,0,0,.55) !important;
+        }
+        html[data-theme="dark"] .ks-layout-head { color: #FCD34D !important; border-bottom-color: rgba(252,211,77,.25) !important; }
+        html[data-theme="dark"] .ks-layout-head button { color: #8AB4FF !important; }
+        html[data-theme="dark"] .ks-layout-head button[data-lay-act="del"] { color: #FF8080 !important; }
+      `;
+      document.head.appendChild(st);
+    }
+
+    const LAYOUT_SPECS = {
+      'landscape': ['1020px', '320px', 'Landscape Page'],
+      'full-page': ['880px', '340px', 'Full Page'],
+      'a3': ['1040px', '420px', 'A3 Page'],
+      'a3-landscape': ['1240px', '380px', 'A3 Landscape Page'],
+      'a3-full-page': ['1100px', '420px', 'A3 Full Page'],
+    };
+
+    function insertLayoutBlock(kindKey) {
+      const sec = page.querySelector('.ks-sec.editing');
+      if (!sec) { KS.toast('Click Edit on a content item first.'); return; }
+      const body = sec.querySelector('.ks-body');
+      const spec = LAYOUT_SPECS[kindKey];
+      if (!body || !spec) return;
+
+      const wrap = document.createElement('div');
+      wrap.className = 'ks-layout-block';
+      wrap.dataset.layout = kindKey;
+      wrap.style.width = spec[0];
+      wrap.style.minHeight = spec[1];
+      wrap.innerHTML = `<div class="ks-layout-head" contenteditable="false"><span>${spec[2]}</span><span class="inline-flex items-center gap-0.5"><button type="button" data-lay-act="up" title="Move up" aria-label="Move up">${icon('arrow_upward', 15)}</button><button type="button" data-lay-act="down" title="Move down" aria-label="Move down">${icon('arrow_downward', 15)}</button><button type="button" data-lay-act="del" title="Remove page layout (keep text)" aria-label="Remove page layout">${icon('delete', 15)}</button></span></div><div class="ks-layout-inner" contenteditable="true"></div>`;
+      const inner = wrap.querySelector('.ks-layout-inner');
+
+      const sel = window.getSelection();
+      const hasRange = sel && sel.rangeCount && body.contains(sel.getRangeAt(0).commonAncestorContainer);
+      if (hasRange) {
+        const rng = sel.getRangeAt(0);
+        if (!rng.collapsed) {
+          inner.appendChild(rng.extractContents());
+        } else {
+          inner.innerHTML = '<p>Type or paste content for this page layout…</p>';
+        }
+        rng.insertNode(wrap);
+      } else {
+        inner.innerHTML = '<p>Type or paste content for this page layout…</p>';
+        body.appendChild(wrap);
+      }
+      KS.toast(`Inserted ${spec[2]}`);
+      ctx.refresh();
+    }
+
+    page.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-lay-act]');
+      if (!btn) return;
+      e.preventDefault(); e.stopPropagation();
+      const blk = btn.closest('.ks-layout-block');
+      if (!blk) return;
+      const act = btn.dataset.layAct;
+      if (act === 'del') {
+        const inner = blk.querySelector('.ks-layout-inner');
+        const frag = document.createDocumentFragment();
+        while (inner && inner.firstChild) frag.appendChild(inner.firstChild);
+        blk.replaceWith(frag);
+        KS.toast('Removed page layout wrapper');
+      } else if (act === 'up' && blk.previousElementSibling) {
+        blk.parentNode.insertBefore(blk, blk.previousElementSibling);
+      } else if (act === 'down' && blk.nextElementSibling) {
+        blk.parentNode.insertBefore(blk.nextElementSibling, blk);
+      }
+      ctx.refresh();
+    });
+
+    function layoutPane() {
+      const sec = page.querySelector('.ks-sec.editing'), lock = sec ? '' : 'Click Edit on a content item to insert a page layout.';
+      const margins = page.dataset.margins || 'normal';
+      const cols = (sec && sec.dataset.cols) || '1';
+      return group('Insert Page Layout',
+        big('lay-ins:full-page', 'crop_portrait', 'Full Page', { off: lock, tip: 'Wrap selected text (or insert at cursor) as a Full Page' })
+        + big('lay-ins:landscape', 'stay_current_landscape', 'Landscape', { off: lock, tip: 'Wrap selected text (or insert at cursor) as a Landscape page' })
+        + big('lay-ins:a3', 'description', 'A3 Page', { off: lock, tip: 'Wrap selected text (or insert at cursor) as an A3 page' })
+        + big('lay-ins:a3-landscape', 'tablet', 'A3 Landscape', { off: lock, tip: 'Wrap selected text (or insert at cursor) as an A3 Landscape page' })
+        + big('lay-ins:a3-full-page', 'fullscreen', 'A3 Full Page', { off: lock, tip: 'Wrap selected text (or insert at cursor) as an A3 Full page' }))
+        + group('Page Setup',
+          `<div class="flex flex-col gap-xs justify-center px-xs">
+            <label class="flex items-center gap-xs text-label-sm text-light-on-surface-variant">Margins<select data-ws="lmargins" aria-label="Page margins" class="rounded-sm border border-light-outline bg-light-surface px-xs py-0.5 text-body-sm focus:ring-0">${[['normal', 'Normal'], ['narrow', 'Narrow'], ['wide', 'Wide']].map(([v, l]) => `<option value="${v}" ${margins === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+            <label class="flex items-center gap-xs text-label-sm text-light-on-surface-variant">Columns<select data-ws="lcols" ${lock ? 'disabled' : ''} aria-label="Columns" class="rounded-sm border border-light-outline bg-light-surface px-xs py-0.5 text-body-sm focus:ring-0 disabled:opacity-40">${[['1', 'One'], ['2', 'Two'], ['3', 'Three']].map(([v, l]) => `<option value="${v}" ${cols === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+          </div>`)
+        + group('Breaks',
+          big('lay-brk-page', 'insert_page_break', 'Page break', { off: lock, tip: 'Insert a page break at the cursor' })
+          + big('lay-brk-col', 'view_column', 'Column break', { off: lock, tip: 'Insert a column break at the cursor' })
+          + big('lay-brk-sec', 'horizontal_split', 'Section break', { off: lock, tip: 'Insert a next-page section break at the cursor' }))
+        + group('Pagination',
+          `<div class="flex flex-col gap-xs justify-center px-xs">${check('lkeep', 'Keep together', !!(sec && sec.dataset.keepTogether), lock)}${check('lkeepnext', 'Keep with next', !!(sec && sec.dataset.keepNext), lock)}</div>`);
+    }
+
     /* ---------- Render the tab strip and the active pane ---------- */
     function render() {
       const k = kind(), ctxTabs = k ? TABS[k] : [];
       const el = k === 'image' ? S.sel.el : null;
       if (el && el !== lastImg && I.editable(el)) S.rtab = 'pic';
       lastImg = el;
-      if (S.rtab !== 'home' && !ctxTabs.some((t) => t[0] === S.rtab)) S.rtab = 'home';
+      if (S.rtab !== 'home' && S.rtab !== 'layout' && !ctxTabs.some((t) => t[0] === S.rtab)) S.rtab = 'home';
       const tb = (id, label) => `<button type="button" role="tab" data-wtab="${id}" aria-selected="${S.rtab === id}" class="px-md py-xs text-label-lg border-b-2 -mb-px rounded-t-sm ${S.rtab === id ? 'border-light-primary text-light-primary font-semibold' : 'border-transparent text-light-on-surface-variant hover:bg-light-surface-subtle'}">${label}</button>`;
-      $('ribbonTabs').innerHTML = tb('home', 'Home')
+      $('ribbonTabs').innerHTML = tb('home', 'Home') + tb('layout', 'Layout')
         + (ctxTabs.length ? `<span class="w-px h-6 bg-light-outline-subtle mx-xs self-center" aria-hidden="true"></span><div class="flex flex-col rounded-t-sm" style="background:${ACC}14"><span class="text-label-sm font-semibold px-sm pt-0.5" style="color:${ACC}">${k === 'table' ? 'Table tools' : 'Picture tools'}</span><div class="flex">${ctxTabs.map(([id, l]) => tb(id, l)).join('')}</div></div>` : '');
       const home = S.rtab === 'home', pane = $('ribbonPane');
       $('ribbonHome').classList.toggle('hidden', !home); $('ribbonHome').classList.toggle('flex', home);
@@ -117,7 +245,7 @@
       $('tblBtn').disabled = $('picBtn').disabled = !editing;
       if (!home) {
         const focusId = document.activeElement && pane.contains(document.activeElement) ? document.activeElement.dataset.wi : null;
-        pane.innerHTML = k === 'table' ? tablePane(S.rtab) : picturePane();
+        pane.innerHTML = S.rtab === 'layout' ? layoutPane() : (k === 'table' ? tablePane(S.rtab) : picturePane());
         if (focusId) { const f = pane.querySelector(`[data-wi="${focusId}"]`); if (f) f.focus(); }
       }
       paintImg();
@@ -230,6 +358,7 @@
       if (a.startsWith('cal:')) { const [v, h] = a.slice(4).split('|'); I.mut(t, () => I.cells().forEach((c) => { c.style.verticalAlign = v; c.style.textAlign = h; })); return ctx.refresh(); }
       if (a.startsWith('b:')) return I.mut(t, () => I.applyBorders(t, a.slice(2)));
       if (a.startsWith('wrap:') || a.startsWith('pos:')) { const v = a.slice(a.indexOf(':') + 1); I.mut(fig, () => { fig.dataset.align = v; }); return ctx.refresh(); }
+      if (a.startsWith('lay-ins:')) return insertLayoutBlock(a.slice(8));
       switch (a) {
         case 'props': S.panel = 'props'; return ctx.refresh();
         case 'rot': return I.mut(t, () => { const cs = I.cells(), n = { '0': '90', '90': '270', '270': '0', '180': '0' }[cs[0].dataset.rot || '0']; cs.forEach((c) => { if (n === '0') { delete c.dataset.rot; c.style.writingMode = ''; c.style.rotate = ''; } else { c.dataset.rot = n; c.style.writingMode = 'vertical-rl'; c.style.rotate = n === '270' ? '180deg' : ''; } }); }) && ctx.refresh();
@@ -244,6 +373,19 @@
         case 'autofit-contents': return I.mut(t, () => { t.style.width = 'auto'; t.querySelectorAll('td, th').forEach((c) => { c.style.width = ''; }); });
         case 'autofit-window': return I.mut(t, () => { t.style.width = '100%'; t.style.tableLayout = ''; t.querySelectorAll('td, th').forEach((c) => { c.style.width = ''; }); });
         case 'autofit-fixed': return I.mut(t, () => { const ws = new Map([...t.querySelectorAll('td, th')].map((c) => [c, c.getBoundingClientRect().width])); ws.forEach((w, c) => { c.style.width = Math.round(w) + 'px'; }); t.style.width = Math.round(t.getBoundingClientRect().width) + 'px'; t.style.tableLayout = 'fixed'; });
+        case 'lay-brk-page': case 'lay-brk-col': case 'lay-brk-sec': {
+          const sec = page.querySelector('.ks-sec.editing'); if (!sec) return null;
+          const body = sec.querySelector('.ks-body');
+          const lbl = a === 'lay-brk-page' ? 'Page break' : a === 'lay-brk-col' ? 'Column break' : 'Section break (Next page)';
+          const brk = document.createElement('div');
+          brk.className = 'ks-break my-md flex items-center gap-sm text-label-sm text-light-primary select-none';
+          brk.contentEditable = 'false';
+          brk.dataset.break = a.slice(8);
+          brk.innerHTML = `<span class="flex-1 border-t border-dashed border-light-primary/60"></span><span>${lbl}</span><span class="flex-1 border-t border-dashed border-light-primary/60"></span>`;
+          body.appendChild(brk);
+          KS.toast(`Inserted ${lbl.toLowerCase()}`);
+          return ctx.refresh();
+        }
         default: return null;
       }
     }
@@ -282,9 +424,27 @@
       const el = e.target, t = I.curTable(), fig = S.sel.kind === 'image' ? S.sel.el : null;
       if (el.dataset.ws === 'bstyle') { S.cellBorder.style = el.value; return; }
       if (el.dataset.ws === 'bwidth') { S.cellBorder.width = +el.value; return; }
+      if (el.dataset.ws === 'lmargins') {
+        page.dataset.margins = el.value;
+        page.style.padding = el.value === 'narrow' ? '20px 24px 32px' : el.value === 'wide' ? '40px 72px 56px' : '32px 44px 48px';
+        return KS.toast(`Margins set to ${el.value}`);
+      }
+      if (el.dataset.ws === 'lcols') {
+        const sec = page.querySelector('.ks-sec.editing'); if (!sec) return;
+        sec.dataset.cols = el.value;
+        const body = sec.querySelector('.ks-body');
+        if (body) { body.style.columnCount = el.value === '1' ? '' : el.value; body.style.columnGap = el.value === '1' ? '' : '24px'; }
+        return KS.toast(`Columns set to ${el.value}`);
+      }
       if (el.dataset.ws === 'pad') { I.mut(t, () => { if (el.value === '') delete t.dataset.pad; else t.dataset.pad = el.value; }); return ctx.refresh(); }
       if (el.dataset.wo) {
         const o = el.dataset.wo;
+        if (o === 'lkeep' || o === 'lkeepnext') {
+          const sec = page.querySelector('.ks-sec.editing'); if (!sec) return;
+          if (o === 'lkeep') { if (el.checked) sec.dataset.keepTogether = '1'; else delete sec.dataset.keepTogether; }
+          else { if (el.checked) sec.dataset.keepNext = '1'; else delete sec.dataset.keepNext; }
+          return KS.toast(`${o === 'lkeep' ? 'Keep together' : 'Keep with next'} ${el.checked ? 'enabled' : 'disabled'}`);
+        }
         I.mut(t, () => {
           if (o === 'hdr') {
             I.clearCellSel(); const row = t.rows[0], want = el.checked ? 'th' : 'td';

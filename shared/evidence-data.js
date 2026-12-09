@@ -14,10 +14,10 @@
   const TYPE_ICON = Object.fromEntries(TYPES.map((t) => [t.id, t.icon]));
 
   const LIBRARIES = [
-    { id: 'lib-pds', name: 'PDS verification — Q2 2026', owner: 'Priya Naidoo', classification: 'Internal', updated: '2026-05-01', archived: false, desc: 'Reusable evidence supporting Q2 2026 Product Disclosure Statement verifications.' },
-    { id: 'lib-tmd', name: 'TMD breach register', owner: 'Marcus Chen', classification: 'Confidential', updated: '2026-04-28', archived: false, desc: 'Target Market Determination breach notifications, remediation plans, and ASIC correspondence.' },
-    { id: 'lib-climate', name: 'Climate disclosure source pack', owner: 'Aisha Patel', classification: 'Internal', updated: '2026-04-30', archived: false, desc: 'Emissions calculations, fee schedules, and third-party assurance notes for climate reporting.' },
-    { id: 'lib-audit', name: 'Internal audit FY25', owner: 'David Olsson', classification: 'Confidential', updated: '2025-12-19', archived: true, desc: 'Archived FY25 internal audit working papers, attestations, and standard wording blocks.' },
+    { id: 'lib-pds', name: 'PDS verification — Q2 2026', owner: 'Priya Naidoo', classification: 'Internal', state: 'Live', scope: 'Workspace', template: 'FSI control verification', retention: '7 years — FSI statutory', legalHold: false, publicHosting: false, aiIndexing: true, tags: ['pds', 'q2-2026', 'fsi'], updated: '2026-05-01', archived: false, desc: 'Reusable evidence supporting Q2 2026 Product Disclosure Statement verifications.', audit: [{ when: '2026-05-01', who: 'Priya Naidoo', what: 'Set library state to Live' }, { when: '2026-04-20', who: 'Jennifer Park', what: 'Enabled permission-aware AI indexing' }] },
+    { id: 'lib-tmd', name: 'TMD breach register', owner: 'Marcus Chen', classification: 'Confidential', state: 'Live', scope: 'Department', template: 'TMD evidence pack', retention: '10 years — Regulatory / Audit', legalHold: true, publicHosting: false, aiIndexing: true, tags: ['tmd', 'ddo', 'breach'], updated: '2026-04-28', archived: false, desc: 'Target Market Determination breach notifications, remediation plans, and ASIC correspondence.', audit: [{ when: '2026-04-28', who: 'Marcus Chen', what: 'Placed library under Legal hold' }] },
+    { id: 'lib-climate', name: 'Climate disclosure source pack', owner: 'Aisha Patel', classification: 'Internal', state: 'Read-only', scope: 'Project', template: 'FSI control verification', retention: '7 years — FSI statutory', legalHold: false, publicHosting: true, aiIndexing: true, tags: ['climate', 'esg'], updated: '2026-04-30', archived: false, desc: 'Emissions calculations, fee schedules, and third-party assurance notes for climate reporting.', audit: [{ when: '2026-04-30', who: 'Aisha Patel', what: 'Set library state to Read-only for assurance freeze' }, { when: '2026-04-29', who: 'Aisha Patel', what: 'Enabled public URL hosting' }] },
+    { id: 'lib-audit', name: 'Internal audit FY25', owner: 'David Olsson', classification: 'Confidential', state: 'Archived', scope: 'Tenant', template: 'Custom', retention: '10 years — Regulatory / Audit', legalHold: false, publicHosting: false, aiIndexing: false, tags: ['audit', 'fy25'], updated: '2025-12-19', archived: true, desc: 'Archived FY25 internal audit working papers, attestations, and standard wording blocks.', audit: [{ when: '2025-12-19', who: 'David Olsson', what: 'Archived library after FY25 sign-off' }] },
   ];
 
   const ITEMS = [
@@ -104,6 +104,14 @@
     return it;
   };
 
+  const today = () => (window.KS ? window.KS.TODAY : '2026-12-03');
+  const logAudit = (lib, what) => {
+    if (!lib) return;
+    lib.audit = lib.audit || [];
+    lib.audit.unshift({ when: today(), who: 'Jennifer Park', what });
+    lib.updated = today();
+  };
+
   const createLibrary = (data) => {
     const id = 'lib-' + (nextLib++);
     const lib = {
@@ -111,19 +119,47 @@
       name: data.name.trim(),
       owner: data.owner || 'Jennifer Park',
       classification: data.classification || 'Internal',
-      updated: window.KS ? window.KS.TODAY : '2026-12-03',
+      state: 'Live',
+      scope: data.scope || 'Workspace',
+      template: data.template || 'FSI control verification',
+      retention: '7 years — FSI statutory',
+      legalHold: false,
+      publicHosting: false,
+      aiIndexing: true,
+      tags: [],
+      updated: today(),
       archived: false,
       desc: (data.desc || '').trim(),
+      audit: [{ when: today(), who: 'Jennifer Park', what: 'Created library' }],
     };
     LIBRARIES.unshift(lib);
     return lib;
   };
 
-  const updateLibrary = (libId, patch) => {
+  const updateLibrary = (libId, patch, reason) => {
     const lib = libById(libId);
     if (!lib) return null;
-    Object.assign(lib, patch, { updated: window.KS ? window.KS.TODAY : '2026-12-03' });
+    if (patch.state) patch.archived = patch.state === 'Archived';
+    else if (typeof patch.archived === 'boolean') patch.state = patch.archived ? 'Archived' : 'Live';
+    Object.assign(lib, patch);
+    logAudit(lib, reason || 'Updated library properties');
     return lib;
+  };
+
+  const duplicateLibrary = (libId) => {
+    const src = libById(libId);
+    if (!src) return null;
+    const copy = createLibrary({ name: src.name + ' (Copy)', owner: src.owner, classification: src.classification, scope: src.scope, template: src.template, desc: src.desc });
+    ITEMS.forEach((it) => { if (it.libs.includes(libId)) it.libs.push(copy.id); });
+    logAudit(copy, `Duplicated from "${src.name}"`);
+    return copy;
+  };
+
+  const softDeleteLibrary = (libId) => {
+    const idx = LIBRARIES.findIndex((l) => l.id === libId);
+    if (idx === -1 || LIBRARIES[idx].legalHold) return false;
+    LIBRARIES.splice(idx, 1);
+    return true;
   };
 
   const updateItem = (itemId, patch) => {
@@ -145,6 +181,6 @@
   window.KSEvidence = {
     TYPES, TYPE_ICON, ITEMS,
     libraries, libById, itemsIn, otherLibs, recentElsewhere,
-    addToLib, removeFromLib, createItem, createLibrary, updateLibrary, updateItem, stats,
+    addToLib, removeFromLib, createItem, createLibrary, updateLibrary, duplicateLibrary, softDeleteLibrary, updateItem, stats,
   };
 })();

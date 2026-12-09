@@ -438,7 +438,7 @@
       KS.dialog({
         title: 'Table style', confirm: 'Apply', size: 'max-w-lg', onClose: keepSel,
         body: `<p class="text-body-sm text-light-on-surface-variant mb-md">Each row is a colour. Each column is a layout (${TYPES.join(', ')}). The styles come from your customer settings.</p>
-          <div class="grid grid-cols-5 gap-sm mb-md">${COLOURS.flatMap(([c, cl]) => TYPES.map((ty) => opt(`${ty} ${c}`, `${ty} · ${cl}`))).join('')}</div>
+          <div class="grid gap-sm mb-md" style="grid-template-columns:repeat(${TYPES.length},minmax(0,1fr))">${COLOURS.flatMap(([c, cl]) => TYPES.map((ty) => opt(`${ty} ${c}`, `${ty} · ${cl}`))).join('')}</div>
           <div class="w-32">${opt('none', 'No style')}<p class="text-body-sm text-center mt-xs">No style</p></div>`,
         onConfirm: (b) => { const v = (b.querySelector('input[name="ts"]:checked') || {}).value || 'none'; mut(t, () => setStyle(t, v)); ctx.refresh(); },
       });

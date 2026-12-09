@@ -50,8 +50,11 @@
     const esc = KS.esc, tri = document.getElementById('triage');
     function paintTriage() {
       const u = KS.myWork.urgent(), b = KS.packageAlerts.blocked(), n = u.overdue + b.blocked;
-      tri.classList.toggle('hidden', !n); tri.classList.toggle('flex', !!n);
-      if (!n) return;
+      KS._w.triage = { title: 'Urgent blockers', icon: 'notification_important', iconCls: 'text-light-error', badge: n, el: tri, render: paintTriage };
+      const min = KS.widgetState('triage').min;
+      tri.classList.toggle('hidden', !n || min); tri.classList.toggle('flex', !!n && !min);
+      if (KS.paintBell) KS.paintBell();
+      if (!n || min) return;
       const parts = [];
       if (u.top) parts.push(`${esc(u.top.title)} (overdue ${u.days} ${u.days === 1 ? 'day' : 'days'})${u.overdue > 1 ? `, +${u.overdue - 1} more overdue` : ''}`);
       if (b.top) parts.push(`${b.blocked} blocked ${b.blocked === 1 ? 'item' : 'items'} in ${esc(b.top.pkg.name)}`);
@@ -61,9 +64,13 @@
             <p class="text-body-sm text-light-on-surface-variant">${parts.join(' · ')}</p></div></div>
         <div class="flex items-center gap-sm shrink-0">
           ${u.top ? `<button type="button" data-tri-task="${u.top.id}" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Review task</button>` : ''}
-          ${b.top ? `<a href="process-control.html?package=${encodeURIComponent(b.top.pkg.id)}&alerts=1" class="px-md py-xs rounded-sm border border-light-outline bg-light-surface text-light-on-surface text-label-md hover:bg-light-surface-subtle">Open blocked package</a>` : ''}</div>`;
+          ${b.top ? `<a href="process-control.html?package=${encodeURIComponent(b.top.pkg.id)}&alerts=1" class="px-md py-xs rounded-sm border border-light-outline bg-light-surface text-light-on-surface text-label-md hover:bg-light-surface-subtle">Open blocked package</a>` : ''}
+          <button type="button" data-wmin data-wkey="triage" aria-label="Minimise Urgent blockers" title="Minimise. It waits under the bell at the top right." class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('remove', 20)}</button></div>`;
     }
-    tri.addEventListener('click', (e) => { const t = e.target.closest('[data-tri-task]'); if (t) KS.myWork.openTask(t.dataset.triTask); });
+    tri.addEventListener('click', (e) => {
+      if (e.target.closest('[data-wmin]')) return KS.widgetMinimise('triage');
+      const t = e.target.closest('[data-tri-task]'); if (t) KS.myWork.openTask(t.dataset.triTask);
+    });
     document.getElementById('widgets').addEventListener('click', () => setTimeout(paintTriage, 0));
     paintTriage();
   })();

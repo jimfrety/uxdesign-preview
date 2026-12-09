@@ -148,7 +148,7 @@
   /* Two modes. The queue is for choosing what to work on: filter it, tick items, verify the ready ones in bulk.
      Review is for the verifying itself: the whole document on the page with the problems marked, and the checks and evidence beside it. */
   const ls = { get: (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage may be blocked */ } } };
-  const M = { kind: 'all', group: ls.get('ksv.grp', 'none'), collapsed: new Set(), overdue: false, q: '', pkg: '', sort: 'due', sel: new Set(), keep: new Set(), needEv: false, cur: null, idx: 0, anchor: -1, done: 0, streak: 0, shown: null, ci: -1,
+  const M = { kind: 'all', group: ls.get('ksv.grp', 'none'), grpOpen: new Set(), overdue: false, q: '', pkg: '', sort: 'due', sel: new Set(), keep: new Set(), needEv: false, cur: null, idx: 0, anchor: -1, done: 0, streak: 0, shown: null, ci: -1,
     view: ls.get('ksv.view', 'item'), declOpen: ls.get('ksv.decl', true), remember: ls.get('ksv.rem', false), remDecl: '', tab: ls.get('ksv.tab', 'verify'), vsub: 'ev', fltOpen: false, docId: 'd0', shId: V.STAKEHOLDERS[0].id, w: Object.assign({}, ls.get('ksv.w4', {})), f: null, fid: null };
   const ROW = 60, ORDER = ['failed', 'request', 'reset', 'renewal', 'unverified', 'returned'];
   const SORTS = [['due', 'Due date'], ['title', 'Name'], ['pkg', 'Package'], ['reason', 'Reason']];
@@ -261,7 +261,7 @@
       rows.forEach((it) => { const k = keyOf(it); if (!map.has(k)) map.set(k, []); map.get(k).push(it); });
       const out = [];
       [...map.keys()].sort((a, b) => (a.startsWith('Other items') ? 1 : b.startsWith('Other items') ? -1 : a.localeCompare(b))).forEach((k) => {
-        const list = map.get(k), closed = M.collapsed.has(k); out.push({ _grp: true, key: k, label: k, count: list.length, closed }); if (!closed) list.forEach((it) => out.push(it));
+        const list = map.get(k), closed = !M.grpOpen.has(k); out.push({ _grp: true, key: k, label: k, count: list.length, closed }); if (!closed) list.forEach((it) => out.push(it));
       });
       return out;
     }
@@ -477,7 +477,7 @@
       else if ((el = t('[data-rtab]'))) { M.tab = el.dataset.rtab; ls.set('ksv.tab', M.tab); paintRail(V.byId.get(M.cur)); }
       else if (t('#rvTabs [data-rail-toggle]')) { KS.toggleRightRail(); const curIt = M.cur && V.byId.get(M.cur); if (curIt) paintRail(curIt); }
       else if ((el = t('[data-vsub]'))) { M.vsub = el.dataset.vsub; paintRail(V.byId.get(M.cur)); }
-      else if ((el = t('[data-grp]'))) { const k = el.dataset.grp; M.collapsed.has(k) ? M.collapsed.delete(k) : M.collapsed.add(k); refresh(); }
+      else if ((el = t('[data-grp]'))) { const k = el.dataset.grp; M.grpOpen.has(k) ? M.grpOpen.delete(k) : M.grpOpen.add(k); refresh(); }
       else if (t('#mFltBtn')) { M.fltOpen = !M.fltOpen; $('mFltBox').classList.toggle('hidden', !M.fltOpen); $('mFltBox').classList.toggle('flex', M.fltOpen); $('mFltBtn').setAttribute('aria-expanded', String(M.fltOpen)); }
       else if ((el = t('[data-pt-go]'))) jump($('rvContent').querySelector(`[data-pt-c="${el.dataset.ptGo}"]`));
       else if ((el = t('button[data-chg]'))) { const ms = [...$('rvContent').querySelectorAll('ins[data-chg]')]; if (ms.length) { M.ci = (M.ci + +el.dataset.chg + ms.length) % ms.length; jump(ms[M.ci]); } }
@@ -514,7 +514,7 @@
     host.addEventListener('toggle', (e) => { const d = e.target; if (!d.dataset) return; if ('decl' in d.dataset) { M.declOpen = d.open; ls.set('ksv.decl', d.open); } }, true);
     let qT; $('mQ').addEventListener('input', (e) => { clearTimeout(qT); qT = setTimeout(() => { M.q = e.target.value; refresh(true); }, 120); });
     $('mKind').addEventListener('change', (e) => { M.kind = e.target.value; refresh(true); focusList(); });
-    $('mGroup').addEventListener('change', (e) => { M.group = e.target.value; M.collapsed.clear(); ls.set('ksv.grp', M.group); refresh(true); focusList(); });
+    $('mGroup').addEventListener('change', (e) => { M.group = e.target.value; M.grpOpen.clear(); ls.set('ksv.grp', M.group); refresh(true); focusList(); });
     $('mPkg').addEventListener('change', (e) => { M.pkg = e.target.value; refresh(true); });
     $('mSort').addEventListener('change', (e) => { M.sort = e.target.value; refresh(true); });
     const onKey = (e) => {

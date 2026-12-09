@@ -422,8 +422,85 @@
   const sampleChosen = () => { try { return localStorage.getItem('ks.sample') === '1'; } catch (e) { return false; } };
   KS.session = { served, me: null, check: null, menu: false, sample: sampleChosen() };
   const curRole = () => { try { return localStorage.getItem('ks.verif.role') || 'admin'; } catch (e) { return 'admin'; } };
+  const curTheme = () => { try { return localStorage.getItem('ks.theme') === 'dark' ? 'dark' : 'light'; } catch (e) { return 'light'; } };
+  KS.applyTheme = (mode) => {
+    const m = mode === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = m;
+    try { localStorage.setItem('ks.theme', m); } catch (e) {}
+  };
+  (() => {
+    const st = document.createElement('style');
+    st.id = 'ksThemeStyle';
+    st.textContent = `
+      html[data-theme="dark"] { color-scheme: dark; }
+      html[data-theme="dark"] body,
+      html[data-theme="dark"] .bg-light-surface { background-color: #161922 !important; color: #E6E9F0 !important; }
+      html[data-theme="dark"] .bg-light-surface-wave { background-color: #0F1219 !important; }
+      html[data-theme="dark"] .bg-light-surface-subtle { background-color: #1E2330 !important; }
+      html[data-theme="dark"] .bg-light-surface-hover,
+      html[data-theme="dark"] .hover\\:bg-light-surface-subtle:hover { background-color: #262C3D !important; }
+      html[data-theme="dark"] .bg-white { background-color: #1C202B !important; }
+      html[data-theme="dark"] .text-light-on-surface { color: #F0F3F8 !important; }
+      html[data-theme="dark"] .text-light-on-surface-variant { color: #B4BDD0 !important; }
+      html[data-theme="dark"] .text-light-on-surface-muted { color: #939DB3 !important; }
+      html[data-theme="dark"] .border-light-outline-subtle { border-color: #2A3142 !important; }
+      html[data-theme="dark"] .border-light-outline,
+      html[data-theme="dark"] .border-light-outline-input { border-color: #3A4359 !important; }
+      html[data-theme="dark"] .bg-light-primary-container { background-color: #1D3157 !important; color: #B3CEFF !important; }
+      html[data-theme="dark"] .text-light-on-primary-container { color: #B3CEFF !important; }
+      html[data-theme="dark"] .text-light-primary { color: #8AB4FF !important; }
+      html[data-theme="dark"] .text-light-success { color: #5CE08A !important; }
+      html[data-theme="dark"] .text-light-warning { color: #FCD34D !important; }
+      html[data-theme="dark"] .text-light-error { color: #FF8080 !important; }
+      html[data-theme="dark"] .bg-light-success-container { background-color: #163322 !important; color: #86EFAC !important; }
+      html[data-theme="dark"] .text-light-on-success-container { color: #86EFAC !important; }
+      html[data-theme="dark"] .bg-light-warning-container { background-color: #3B2B10 !important; color: #FCD34D !important; }
+      html[data-theme="dark"] .text-light-on-warning-container { color: #FCD34D !important; }
+      html[data-theme="dark"] .bg-light-error-container { background-color: #3F161B !important; color: #FCA5A5 !important; }
+      html[data-theme="dark"] .text-light-on-error-container { color: #FCA5A5 !important; }
+      html[data-theme="dark"] input, html[data-theme="dark"] select, html[data-theme="dark"] textarea {
+        background-color: #1E2330 !important; color: #F0F3F8 !important; border-color: #3A4359 !important;
+      }
+      html[data-theme="dark"] ::placeholder { color: #939DB3 !important; opacity: 1; }
+      html[data-theme="dark"] .ks-page { background-color: #1C202B !important; color: #F0F3F8 !important; border-color: #2A3142 !important; }
+      html[data-theme="dark"] .ks-snode { color: #F0F3F8 !important; border-bottom-color: #3A4359 !important; }
+      html[data-theme="dark"] .ks-snode[data-level="1"] { border-bottom-color: #8AB4FF !important; }
+      html[data-theme="dark"] .ks-snode .n { color: #8AB4FF !important; }
+      html[data-theme="dark"] .ks-snode small { color: #939DB3 !important; }
+      html[data-theme="dark"] .ks-nav-active { background-color: #1D3157 !important; color: #F0F3F8 !important; box-shadow: inset 3px 0 0 #8AB4FF !important; }
+      html[data-theme="dark"] .ks-page th { background-color: #232938 !important; color: #F0F3F8 !important; border-color: #3A4359 !important; }
+      html[data-theme="dark"] .ks-page td { border-color: #3A4359 !important; }
+      html[data-theme="dark"] .ks-sec > .ks-body { border-color: #2A3142 !important; }
+      html[data-theme="dark"] .ks-sec:not(.editing):hover > .ks-body { border-color: #3A4359 !important; }
+      html[data-theme="dark"] .ks-sec.sel:not(.editing) > .ks-body { background-color: #22293A !important; border-color: #5C8DF6 !important; color: #F0F3F8 !important; }
+      html[data-theme="dark"] .ks-sec.lockedother > .ks-body,
+      html[data-theme="dark"] .ks-sec.lockedother.sel > .ks-body,
+      html[data-theme="dark"] .ks-sec.gblocked > .ks-body,
+      html[data-theme="dark"] .ks-sec.gblocked.sel > .ks-body { background-color: #1E2430 !important; border-color: #4A5568 !important; color: #D8DFEC !important; }
+      html[data-theme="dark"] .ks-sec > .ks-strip { background-color: #252B3B !important; color: #E6E9F0 !important; border-color: #3A4359 !important; }
+      html[data-theme="dark"] .ks-sec.shared > .ks-strip { background-color: #1D3157 !important; color: #B3CEFF !important; border-color: #3B66B8 !important; }
+      html[data-theme="dark"] .ks-sec.editing > .ks-strip { background-color: #3B2B10 !important; color: #FCD34D !important; border-color: #D99B26 !important; }
+      html[data-theme="dark"] .ks-sec.editing > .ks-body { background-color: #1F2433 !important; border-color: #D99B26 !important; box-shadow: 0 0 0 3px rgba(217,155,38,.28) !important; color: #F0F3F8 !important; }
+      html[data-theme="dark"] .ks-sec.proposed > .ks-strip { background-color: #2E1D47 !important; color: #D8B4FE !important; border-color: #7C3AED !important; }
+      html[data-theme="dark"] #canvas.spot { background-color: #0B0D13 !important; }
+      html[data-theme="dark"] .ks-page.spot { background-color: #141720 !important; }
+      html[data-theme="dark"] .ks-page.spot .ks-sec.editing { background-color: #1F2433 !important; box-shadow: 0 0 0 3px rgba(217,155,38,.45), 0 14px 36px rgba(0,0,0,.55) !important; }
+      html[data-theme="dark"] .ks-dv { background-color: #222838 !important; border-color: #4A5568 !important; color: #F0F3F8 !important; }
+      html[data-theme="dark"] .ks-dv.selected { background-color: #1D3157 !important; border-color: #8AB4FF !important; }
+      html[data-theme="dark"] .ks-cond { background-color: #231B33 !important; border-left-color: #A855F7 !important; }
+      html[data-theme="dark"] .ks-cond-head { background-color: #31234A !important; color: #E9D5FF !important; }
+      html[data-theme="dark"] .ks-field { background-color: #1D3157 !important; color: #B3CEFF !important; border-color: #3B66B8 !important; }
+      html[data-theme="dark"] .ks-field.selected { background-color: #3560C1 !important; color: #FFFFFF !important; }
+      html[data-theme="dark"] mark.ks-cmt { background-color: #4A3510 !important; color: #FEF08A !important; border-bottom-color: #FCD34D !important; }
+      html[data-theme="dark"] body.ks-tracking ins { background-color: #163322 !important; color: #86EFAC !important; }
+      html[data-theme="dark"] body.ks-tracking del { background-color: #3F161B !important; color: #FCA5A5 !important; }
+    `;
+    document.head.appendChild(st);
+    KS.applyTheme(curTheme());
+  })();
+  const themeMenuHtml = () => { const th = curTheme(); return `<div class="flex flex-col gap-xs border-t border-light-outline-subtle pt-sm"><span class="text-label-sm text-light-on-surface-muted px-sm">Appearance</span><div class="grid grid-cols-2 gap-xs px-sm" role="group" aria-label="Appearance">${[['light', 'light_mode', 'Light'], ['dark', 'dark_mode', 'Dark']].map(([v, ic, l]) => `<button type="button" data-theme-pick="${v}" aria-pressed="${th === v}" class="inline-flex items-center justify-center gap-xs px-sm py-xs rounded-sm border text-label-sm ${th === v ? 'bg-light-primary-container border-light-primary text-light-primary' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${KS.icon(ic, 15)}${l}</button>`).join('')}</div></div>`; };
   const roleMenuHtml = () => { const r = curRole(); return `<div class="flex flex-col gap-xs"><span class="text-label-sm text-light-on-surface-muted px-sm">View as</span><div class="grid grid-cols-2 gap-xs px-sm" role="group" aria-label="View as">${[['verifier', 'Verifier'], ['admin', 'Administrator']].map(([v, l]) => `<button type="button" data-role="${v}" aria-pressed="${r === v}" class="px-sm py-xs rounded-sm border text-label-sm ${r === v ? 'bg-light-primary-container border-light-primary text-light-primary' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>`).join('')}</div></div>`; };
-  const personaHtml = (menu) => `<div class="relative"><button type="button" data-session-toggle aria-haspopup="true" aria-expanded="${!!menu}" class="flex items-center gap-sm rounded-sm px-sm py-xs hover:bg-light-surface-subtle">${KS.avatar('Jennifer Park', 'w-7 h-7')}<span class="text-body-sm">Jennifer Park</span>${KS.icon(menu ? 'expand_less' : 'expand_more', 16, 'text-light-on-surface-variant')}</button>${menu ? `<div role="menu" aria-label="User menu" class="absolute right-0 top-full mt-xs z-40 w-64 bg-light-surface border border-light-outline rounded-md shadow-lg p-md flex flex-col gap-sm">${roleMenuHtml()}</div>` : ''}</div>`;
+  const personaHtml = (menu) => `<div class="relative"><button type="button" data-session-toggle aria-haspopup="true" aria-expanded="${!!menu}" class="flex items-center gap-sm rounded-sm px-sm py-xs hover:bg-light-surface-subtle">${KS.avatar('Jennifer Park', 'w-7 h-7')}<span class="text-body-sm">Jennifer Park</span>${KS.icon(menu ? 'expand_less' : 'expand_more', 16, 'text-light-on-surface-variant')}</button>${menu ? `<div role="menu" aria-label="User menu" class="absolute right-0 top-full mt-xs z-40 w-64 bg-light-surface border border-light-outline rounded-md shadow-lg p-md flex flex-col gap-sm">${roleMenuHtml()}${themeMenuHtml()}</div>` : ''}</div>`;
   KS.session.paint = () => {
     const el = document.getElementById('sessionArea');
     if (!el) return;
@@ -446,7 +523,7 @@
         ${KS.icon(menu ? 'expand_less' : 'expand_more', 16, 'text-light-on-surface-variant')}</button>
       ${menu ? `<div role="menu" aria-label="Keystone account" class="absolute right-0 top-full mt-xs z-40 w-72 bg-light-surface border border-light-outline rounded-md shadow-lg p-md flex flex-col gap-md">
         <dl class="flex flex-col gap-xs">${row('System', me.system)}${row('Address', me.env_url.replace(/^https?:\/\//, ''))}${row('Signed in as', me.username)}${customer ? row('Customer', customer) : ''}${row('Method', me.auth_method)}${row('Session until', exp)}</dl>
-        ${roleMenuHtml()}<div class="flex flex-col gap-xs border-t border-light-outline-subtle pt-sm">
+        ${roleMenuHtml()}${themeMenuHtml()}<div class="flex flex-col gap-xs border-t border-light-outline-subtle pt-sm">
           <a role="menuitem" href="${esc(me.env_url)}/ecc/" target="_blank" rel="noopener" class="px-sm py-sm rounded-sm flex items-center gap-md text-body-md hover:bg-light-surface-subtle">${KS.icon('open_in_new', 18, 'text-light-on-surface-variant')}Open Keystone</a>
           <button role="menuitem" type="button" data-session-signout class="w-full text-left px-sm py-sm rounded-sm flex items-center gap-md text-body-md hover:bg-light-surface-subtle">${KS.icon('logout', 18, 'text-light-on-surface-variant')}Switch system or sign out</button>
         </div></div>` : ''}`;
@@ -595,6 +672,7 @@
       if (e.target.closest('#ksRightRail [data-rail-toggle]')) { KS.toggleRightRail(); return KS.paintRail(); }
       if (e.target.closest('[data-session-toggle]')) { KS.session.menu = !KS.session.menu; return KS.session.paint(); }
       if (e.target.closest('[data-session-signout]')) return KS.session.signOut();
+      const tp = e.target.closest('[data-theme-pick]'); if (tp) { KS.applyTheme(tp.dataset.themePick); return KS.session.paint(); }
       if (e.target.closest('[data-role]')) { KS.session.menu = false; setTimeout(() => KS.session.paint(), 0); }
       if (KS.session.menu && !e.target.closest('#sessionArea')) { KS.session.menu = false; KS.session.paint(); }
       const stub = e.target.closest('[data-stub]');

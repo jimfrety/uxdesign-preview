@@ -727,13 +727,23 @@
           }).join('')}</ul>`;
       }
       if (p === 'comments') {
+        const isMine = (who) => who === ME;
+        const editing = (id, idx) => !!S.editCmt && S.editCmt.id === id && S.editCmt.idx === idx;
+        const editBox = (text, id, idx) => `<div class="mt-xs flex flex-col gap-xs"><textarea id="editCmtText" rows="3" aria-label="Edit comment" class="w-full rounded-sm border border-light-outline-input px-xs py-xs text-body-sm">${esc(text)}</textarea><div class="flex gap-xs"><button type="button" data-act="save-edit" data-id="${id}" ${idx === null ? '' : `data-idx="${idx}"`} class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">Save</button><button type="button" data-act="cancel-edit" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm">Cancel</button></div></div>`;
+        const replyList = (c) => (c.thread && c.thread.length) ? `<ul class="mt-sm ml-sm pl-sm border-l-2 border-light-outline-subtle flex flex-col gap-xs">${c.thread.map((r, i) => `<li class="text-body-sm"><div class="flex items-center gap-xs">${avatar(r.by, 'w-4 h-4')}<span class="text-label-sm font-medium">${esc(r.by)}</span><span class="text-light-on-surface-muted">${esc(r.when)}</span>${r.edited ? '<span class="text-light-on-surface-muted">(edited)</span>' : ''}${isMine(r.by) && !editing(c.id, i) ? `<button type="button" data-act="edit-comment" data-id="${c.id}" data-idx="${i}" class="ml-auto text-label-sm text-light-primary hover:underline">Edit</button>` : ''}</div>${editing(c.id, i) ? editBox(r.text, c.id, i) : `<p class="mt-0.5 break-words">${esc(r.text)}</p>`}</li>`).join('')}</ul>` : '';
+        const replyBox = (c) => S.replyTo === c.id ? `<div class="mt-sm ml-sm pl-sm border-l-2 border-light-primary flex flex-col gap-xs"><textarea id="replyText" rows="2" placeholder="Write a reply…" class="w-full rounded-sm border border-light-outline-input px-xs py-xs text-body-sm"></textarea><div class="flex gap-xs"><button type="button" data-act="post-reply" data-id="${c.id}" class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">Post reply</button><button type="button" data-act="cancel-reply" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm">Cancel</button></div></div>` : '';
         return `${head('chat_bubble_outline', 'Comments', `${openComments().length} open`)}
-          <ul class="flex flex-col gap-sm mb-md">${S.comments.map((c) => `<li data-cmt="${c.id}" class="rounded-md border p-sm ${S.focusCmt === c.id ? 'border-light-primary ring-2 ring-light-primary' : 'border-light-outline-subtle'} ${c.open ? '' : 'opacity-60'}">
-            <div class="flex items-center gap-sm">${avatar(c.by, 'w-5 h-5')}<span class="text-label-md">${esc(c.by)}</span><span class="text-body-sm text-light-on-surface-muted">${esc(c.when)}</span><span class="flex-1"></span>${c.open ? '' : chip('Resolved', 'success')}</div>
+          <ul class="flex flex-col gap-sm mb-md">${S.comments.map((c) => {
+            const rc = (c.thread ? c.thread.length : 0) || c.replies || 0;
+            return `<li data-cmt="${c.id}" class="rounded-md border p-sm ${S.focusCmt === c.id ? 'border-light-primary ring-2 ring-light-primary' : 'border-light-outline-subtle'} ${c.open ? '' : 'opacity-60'}">
+            <div class="flex items-center gap-sm">${avatar(c.by, 'w-5 h-5')}<span class="text-label-md">${esc(c.by)}</span><span class="text-body-sm text-light-on-surface-muted">${esc(c.when)}</span>${c.edited ? '<span class="text-body-sm text-light-on-surface-muted">(edited)</span>' : ''}<span class="flex-1"></span>${c.open ? '' : chip('Resolved', 'success')}</div>
             ${c.quote ? `<p class="text-body-sm text-light-on-surface-muted border-l-2 border-light-warning pl-sm mt-xs break-words">${esc(c.quote)}</p>` : ''}
-            <p class="text-body-md mt-xs break-words">${esc(c.text)}</p>
-            <div class="flex gap-md mt-sm text-label-md"><button type="button" data-act="goto-comment" data-id="${c.id}" class="text-light-primary hover:underline">Go to</button>
-              <button type="button" data-act="toggle-comment" data-id="${c.id}" class="text-light-primary hover:underline">${c.open ? 'Resolve' : 'Reopen'}</button>${c.replies ? `<span class="text-light-on-surface-muted">${c.replies} ${c.replies === 1 ? 'reply' : 'replies'}</span>` : ''}</div></li>`).join('')}</ul>
+            ${editing(c.id, null) ? editBox(c.text, c.id, null) : `<p class="text-body-md mt-xs break-words">${esc(c.text)}</p>`}
+            <div class="flex flex-wrap gap-md mt-sm text-label-md"><button type="button" data-act="goto-comment" data-id="${c.id}" class="text-light-primary hover:underline">Go to</button>
+              <button type="button" data-act="reply-comment" data-id="${c.id}" class="text-light-primary hover:underline">Reply</button>
+              ${isMine(c.by) && !editing(c.id, null) ? `<button type="button" data-act="edit-comment" data-id="${c.id}" class="text-light-primary hover:underline">Edit</button>` : ''}
+              <button type="button" data-act="toggle-comment" data-id="${c.id}" class="text-light-primary hover:underline">${c.open ? 'Resolve' : 'Reopen'}</button>${rc ? `<span class="text-light-on-surface-muted">${rc} ${rc === 1 ? 'reply' : 'replies'}</span>` : ''}</div>${replyList(c)}${replyBox(c)}</li>`;
+          }).join('')}</ul>
           <label for="cmtText" class="block text-label-md text-light-on-surface-variant mb-xs">New comment${S.pendingQuote ? ' on selected text' : ''}</label>
           ${S.pendingQuote ? `<p class="text-body-sm text-light-on-surface-muted border-l-2 border-light-warning pl-sm mb-xs break-words">${esc(S.pendingQuote)}</p>` : ''}
           <textarea id="cmtText" rows="3" class="w-full rounded-sm border border-light-outline text-body-md focus:border-light-primary focus:ring-0" placeholder="Write a comment"></textarea>
@@ -741,19 +751,30 @@
       }
       if (p === 'versions') {
         const sec = secEl(S.sel.secId || S.sel.id) || secEl('about'), h = histOf(sec.dataset.sec);
-        const row = (v, i, extra) => v.event ? `<li class="py-sm border-b border-light-outline-subtle"><p class="text-label-md text-light-on-warning-container flex items-center gap-xs">${icon(v.icon || 'lock_open', 14)}${esc(v.title || 'Lock released')}</p><p class="text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</p><p class="text-body-sm text-light-on-surface-muted">${esc(v.by)} · ${esc(v.when)}</p></li>` : `<li class="py-sm border-b border-light-outline-subtle"><div class="flex items-center justify-between"><span class="text-title-sm tabular-nums">v${v.v}</span>${v === h.find((x) => !x.event) ? chip('Current', 'success') : `<button type="button" data-act="stub" data-label="Compare versions" class="text-label-md text-light-primary hover:underline">Compare</button>`}</div>
-          <p class="text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</p><p class="text-body-sm text-light-on-surface-muted">${avatar(v.by, 'w-4 h-4')} ${esc(v.by)} · ${esc(v.when)}${v.words ? ` · ${esc(v.words)}` : ''}</p></li>`;
-        const structRows = S.versions.map((v, i) => `<li class="py-sm border-b border-light-outline-subtle"><div class="flex items-center justify-between"><span class="text-title-sm tabular-nums">v${v.v}</span>${i === 0 ? chip('Current', 'success') : `<button type="button" data-act="stub" data-label="Compare versions" class="text-label-md text-light-primary hover:underline">Compare</button>`}</div>
-            <p class="text-body-sm text-light-on-surface-variant">${esc(v.what)}</p><p class="text-body-sm text-light-on-surface-muted">${esc(v.by)} · ${esc(v.when)}</p></li>`).join('');
+        const verKind = (v) => v.kind || (/\.0+$/.test(String(v.v)) ? 'Major' : 'Minor');
+        const verMenu = (v, scope) => `<details class="relative ml-auto"><summary aria-label="Version actions for v${esc(v.v)}" class="list-none cursor-pointer p-0.5 rounded-sm text-light-on-surface-muted hover:bg-light-surface-container hover:text-light-on-surface">${icon('more_vert', 16)}</summary><div class="absolute right-0 mt-1 w-36 rounded-md border border-light-outline-subtle bg-light-surface shadow-md py-1 z-20"><button type="button" data-act="compare-ver" data-ver="${esc(v.v)}" data-scope="${scope}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Compare</button><button type="button" data-act="stub" data-label="Restore v${esc(v.v)}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Restore version</button></div></details>`;
+        const timelineRow = (v, isCurrent, isLast, scope) => {
+          const line = isLast ? '' : '<span class="flex-1 w-px bg-light-outline-subtle my-1"></span>';
+          if (v.event) {
+            return `<li class="flex gap-sm"><div class="flex flex-col items-center shrink-0 w-5"><span class="w-4 h-4 rounded-full bg-light-warning-container text-light-on-warning-container flex items-center justify-center mt-0.5">${icon(v.icon || 'lock_open', 11)}</span>${line}</div><div class="flex-1 min-w-0 ${isLast ? '' : 'pb-md'}"><p class="text-body-sm text-light-on-surface-muted">${esc(v.when)}</p><p class="text-label-md text-light-on-warning-container mt-0.5">${esc(v.title || 'Lock released')}</p><p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(v.by)}</p>${v.what ? `<div class="mt-xs rounded-sm bg-light-surface-container px-sm py-xs text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</div>` : ''}</div></li>`;
+          }
+          const dot = isCurrent
+            ? '<span class="w-4 h-4 rounded-full border-2 border-light-primary bg-light-surface ring-4 ring-light-primary/15 mt-0.5"></span>'
+            : `<span class="w-4 h-4 rounded-full bg-light-success text-light-on-primary flex items-center justify-center mt-0.5">${icon('check', 11)}</span>`;
+          const status = isCurrent ? chip('Current draft', 'info') : chip('Published', 'success');
+          const active = (S.previewVer && S.previewVer.ver === String(v.v)) || (!S.previewVer && isCurrent);
+          return `<li class="flex gap-sm"><div class="flex flex-col items-center shrink-0 w-5">${dot}${line}</div><div class="flex-1 min-w-0 ${isLast ? '' : 'pb-md'}"><div class="rounded-md p-xs -mx-xs transition-colors ${active ? 'bg-light-primary/10 ring-1 ring-light-primary/40' : 'hover:bg-light-surface-container'}"><div class="flex items-start gap-xs"><button type="button" data-act="view-ver" data-ver="${esc(v.v)}" data-scope="${scope}" class="flex-1 text-left min-w-0"><p class="text-body-sm text-light-on-surface-muted">${esc(v.when)}</p><p class="text-title-sm font-semibold tabular-nums mt-0.5">v${esc(v.v)}</p><div class="flex items-center gap-xs mt-xs">${status}<span class="text-body-sm text-light-on-surface-muted">${verKind(v)}</span></div><p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(v.by)}${v.words ? ` · ${esc(v.words)}` : ''}</p>${v.what ? `<div class="mt-xs rounded-sm bg-light-surface-container px-sm py-xs text-body-sm text-light-on-surface-variant break-words">${esc(v.what)}</div>` : ''}</button>${isCurrent ? '' : verMenu(v, scope)}</div></div></div></li>`;
+        };
+        const firstReal = h.find((x) => !x.event);
+        const structRows = S.versions.map((v, i) => timelineRow(v, i === 0, i === S.versions.length - 1, 'doc')).join('');
         if (S.sel.kind === 'document') {
-          return `${head('history', 'Document versions', esc(DOC.name))}
-            <p class="text-body-sm text-light-on-surface-variant mb-sm">The document lists its sections and content items by ID. A new version is saved only when a section is renamed, or an item is added, removed or moved. Editing the content inside an item does not change it.</p>
+          return `${head('history', 'Version history', esc(DOC.name))}
+            <p class="text-body-sm text-light-on-surface-variant mb-md">The document lists its sections and content items by ID. A new version is saved only when a section is renamed, or an item is added, removed or moved.</p>
             <ol class="flex flex-col mb-md">${structRows}</ol>
             <p class="text-body-sm text-light-on-surface-muted">To see the history of one content item, select that item.</p>`;
         }
-        return `${head('history', 'Versions', `${esc(sec.dataset.title)} · content item <span class="font-mono text-mono-sm">${sec.dataset.cid}</span>`)}
-          <p class="text-body-sm text-light-on-surface-variant mb-sm">Every save creates a new version of this content item. It records who changed it, when, and what changed.</p>
-          <ol class="flex flex-col mb-md">${h.map(row).join('')}</ol>
+        return `${head('history', 'Version history', `${esc(sec.dataset.title)} · <span class="font-mono text-mono-sm">${sec.dataset.cid}</span>`)}
+          <ol class="flex flex-col mb-md">${h.map((v, i) => timelineRow(v, v === firstReal, i === h.length - 1, 'item')).join('')}</ol>
           <p class="text-body-sm text-light-on-surface-muted">To see the document versions, select the document title in Contents.</p>`;
       }
       if (p === 'impact') {
@@ -1279,12 +1300,34 @@
 
     /* ---------- Comments ---------- */
     function startComment() {
-      const b = canEdit(); if (!b) return;
-      const t = S.lastRange.toString().trim();
+      const r = S.lastRange;
+      const t = r ? r.toString().trim() : '';
       if (!t) { KS.toast('Select the text you want to comment on.'); return; }
-      S.pendingQuote = t; S.pendingRange = S.lastRange.cloneRange(); setPanel('comments');
+      S.pendingQuote = t; S.pendingRange = r.cloneRange(); hideSelCmt(); setPanel('comments');
       setTimeout(() => { const ta = $('cmtText'); if (ta) ta.focus(); }, 0);
     }
+    const selCmtBtn = document.createElement('button');
+    selCmtBtn.id = 'ksSelCmtBtn';
+    selCmtBtn.type = 'button';
+    selCmtBtn.className = 'hidden fixed z-30 items-center gap-xs px-sm py-1 rounded-md bg-light-surface border border-light-outline shadow-md text-label-md text-light-on-surface hover:bg-light-surface-container';
+    selCmtBtn.innerHTML = `${icon('add_comment', 16, 'text-light-primary')}<span>Add comment</span>`;
+    selCmtBtn.addEventListener('mousedown', (e) => { e.preventDefault(); startComment(); });
+    document.body.appendChild(selCmtBtn);
+    function hideSelCmt() { selCmtBtn.classList.add('hidden'); selCmtBtn.classList.remove('flex'); }
+    function syncSelCmt() {
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount || sel.isCollapsed || !inPage(sel.anchorNode)) return hideSelCmt();
+      const r = sel.getRangeAt(0);
+      if (!elOf(r.commonAncestorContainer).closest('.ks-body') || !r.toString().trim()) return hideSelCmt();
+      const rect = r.getBoundingClientRect();
+      if (!rect.width && !rect.height) return hideSelCmt();
+      selCmtBtn.style.left = Math.max(12, Math.min(window.innerWidth - 150, rect.left + rect.width / 2 - 64)) + 'px';
+      selCmtBtn.style.top = Math.max(12, rect.top - 38) + 'px';
+      selCmtBtn.classList.remove('hidden'); selCmtBtn.classList.add('flex');
+    }
+    document.addEventListener('mouseup', () => setTimeout(syncSelCmt, 0));
+    document.addEventListener('keyup', () => setTimeout(syncSelCmt, 0));
+    document.addEventListener('mousedown', (e) => { if (e.target !== selCmtBtn && !selCmtBtn.contains(e.target)) hideSelCmt(); });
 
     /* ---------- Content items: lock, edit, save (change governance) ----------
        A document is a structure that lists content items by ID. Each item is its own file with its own lock
@@ -1347,11 +1390,24 @@
       <p class="text-label-md text-light-on-surface-variant mb-xs">Recorded in the audit trail</p>
       <dl class="grid grid-cols-[auto_1fr] gap-x-md gap-y-xs"><dt class="text-light-on-surface-variant">Content item</dt><dd>${esc(sec.dataset.title)} <span class="font-mono text-mono-sm text-light-on-surface-muted">${sec.dataset.cid}</span></dd>
         <dt class="text-light-on-surface-variant">New version</dt><dd>v${esc(sec.dataset.ver)} &rarr; <b>v${next}</b></dd><dt class="text-light-on-surface-variant">Changed by</dt><dd>${ME}</dd><dt class="text-light-on-surface-variant">When</dt><dd>3 Dec 2026, ${NOW()}</dd></dl></div>`;
+    const snapText = (html) => {
+      const d = document.createElement('div'); d.innerHTML = html || '';
+      d.querySelectorAll('.ks-cond-head, .ks-layout-head').forEach((e) => e.remove());
+      d.querySelectorAll('table').forEach((t) => { const r = t.rows.length, c = t.rows[0]?.cells.length || 0; t.replaceWith(document.createTextNode(`\n[Table ${r}×${c}: ${t.innerText.replace(/\s+/g, ' ').trim().slice(0, 80)}]\n`)); });
+      d.querySelectorAll('figure, img').forEach((img) => { const cap = img.querySelector?.('figcaption')?.textContent || img.getAttribute('alt') || 'Image'; img.replaceWith(document.createTextNode(`\n[Image: ${cap.trim()}]\n`)); });
+      d.querySelectorAll('p, h1, h2, h3, h4, li, blockquote').forEach((b) => b.append(document.createTextNode('\n')));
+      return (d.textContent || '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    };
+    const docStructText = (excludeIds = [], renameMap = new Map()) => [...page.querySelectorAll('.ks-sec')]
+      .filter((el) => !excludeIds.includes(el.dataset.sec))
+      .map((el, idx) => `${idx + 1}. ${renameMap.get(el) || el.dataset.title} (${el.dataset.cid})`).join('\n');
     function commitItem(sec, extra) {
-      const id = sec.dataset.sec, next = bump(sec.dataset.ver), d = diffCounts(S.snaps[id] || '', bodyOf(sec).innerHTML);
-      histOf(id); /* seed the trail from the version before this save */
+      const id = sec.dataset.sec, next = bump(sec.dataset.ver), oldHtml = S.snaps[id] || '', newHtml = bodyOf(sec).innerHTML, d = diffCounts(oldHtml, newHtml);
+      const h = histOf(id); /* seed the trail from the version before this save */
+      const prevReal = h.find((x) => !x.event);
+      if (prevReal && prevReal.html == null) { prevReal.html = oldHtml; prevReal.text = snapText(oldHtml); }
       sec.dataset.ver = next; sec.dataset.by = ME; sec.dataset.when = '3 Dec 2026, ' + NOW();
-      histOf(id).unshift({ v: next, by: ME, when: sec.dataset.when, what: d.added || d.removed ? 'Edited content' : 'Changed formatting, tables or images', words: `+${d.added} / \u2212${d.removed} words` });
+      h.unshift({ v: next, by: ME, when: sec.dataset.when, what: d.added || d.removed ? 'Edited content' : 'Changed formatting, tables or images', words: `+${d.added} / \u2212${d.removed} words`, html: newHtml, text: snapText(newHtml) });
       unlockItem(sec); refresh();
       KS.toast(`Saved ${sec.dataset.title} as v${next}. Recorded as ${ME}, ${NOW()}. The lock is released.`, extra || { duration: 6000 });
     }
@@ -1478,7 +1534,9 @@
       if (!els.length) { S.structure = null; return refresh(); }
       const next = bump(S.versions[0].v), names = st.ids.map((id) => secEl(id).dataset.title);
       const what = [names.length ? `Added ${names.join(', ')}` : '', ...st.renames.map((r) => `Renamed \u2018${r.from}\u2019 to \u2018${r.to}\u2019`)].filter(Boolean);
-      S.versions.unshift({ v: next, by: ME, when: '3 Dec 2026, ' + NOW(), what: what.join('. ') }); S.structure = null;
+      const rMap = new Map(st.renames.map((r) => [r.el, r.from]));
+      if (S.versions[0] && S.versions[0].text == null) S.versions[0].text = docStructText(st.ids, rMap);
+      S.versions.unshift({ v: next, by: ME, when: '3 Dec 2026, ' + NOW(), what: what.join('. '), text: docStructText() }); S.structure = null;
       els.forEach((el) => noteDone(el, `Saved. New structure version v${next}, recorded as ${ME}.`)); refresh();
     }
     function structAction(b) {
@@ -1553,6 +1611,151 @@
       if (act === 'accept' || act === 'reject') { if (actOnChange(el, act === 'accept')) refresh(); return; }
       if (act === 'accept-all' || act === 'reject-all') { const n = changeEls().filter((c) => actOnChange(c, act === 'accept-all')).length; refresh(); return n && KS.toast(`${n} ${n === 1 ? 'change' : 'changes'} ${act === 'accept-all' ? 'accepted' : 'rejected'}. Save the content item to record it.`); }
       if (act === 'goto-comment') { const c = S.comments.find((x) => x.id === a.dataset.id); return flashEl(page.querySelector(`mark[data-cid="${c.id}"]`) || secEl(c.sec || 'overview')); }
+      if (act === 'reply-comment') { S.replyTo = S.replyTo === a.dataset.id ? null : a.dataset.id; renderPanel(); $('replyText')?.focus(); return; }
+      if (act === 'cancel-reply') { S.replyTo = null; return renderPanel(); }
+      if (act === 'post-reply') {
+        const t = ($('replyText')?.value || '').trim(); if (!t) return KS.toast('Write a reply first.');
+        const c = S.comments.find((x) => x.id === a.dataset.id); if (!c) return;
+        c.thread = c.thread || [];
+        c.thread.push({ by: ME, when: 'now', text: t });
+        c.replies = c.thread.length;
+        S.replyTo = null; return refresh();
+      }
+      if (act === 'edit-comment') { const idx = 'idx' in a.dataset ? +a.dataset.idx : null; S.editCmt = { id: a.dataset.id, idx }; S.replyTo = null; renderPanel(); $('editCmtText')?.focus(); return; }
+      if (act === 'cancel-edit') { S.editCmt = null; return renderPanel(); }
+      if (act === 'save-edit') {
+        const t = ($('editCmtText')?.value || '').trim(); if (!t) return KS.toast('Write something before saving.');
+        const c = S.comments.find((x) => x.id === a.dataset.id); if (!c) return;
+        const idx = 'idx' in a.dataset ? +a.dataset.idx : null;
+        if (idx === null) { c.text = t; c.edited = true; } else { const r = c.thread[idx]; r.text = t; r.edited = true; }
+        S.editCmt = null; KS.toast('Comment updated'); return refresh();
+      }
+      if (act === 'view-ver') {
+        const ver = a.dataset.ver, isDoc = a.dataset.scope === 'doc';
+        const sec = secEl(S.sel.secId || S.sel.id) || secEl('about');
+        const list = isDoc ? S.versions : histOf(sec.dataset.sec).filter((x) => !x.event);
+        const cur = list[0], target = list.find((x) => String(x.v) === String(ver));
+        if (!target) return;
+        const restoreLive = () => {
+          if (S.previewVer && S.previewVer.secId && S.previewVer.liveHtml != null) {
+            const prevSec = secEl(S.previewVer.secId);
+            const b = prevSec && prevSec.querySelector('.ks-body');
+            if (b) b.innerHTML = S.previewVer.liveHtml;
+          }
+          document.getElementById('ksVerBanner')?.remove();
+          S.previewVer = null;
+        };
+        if (target === cur) { restoreLive(); KS.toast(`Viewing current draft (v${cur.v})`); return renderPanel(); }
+        const bodyEl = sec.querySelector('.ks-body');
+        if (!bodyEl) return;
+        const liveHtml = (S.previewVer && S.previewVer.secId === sec.dataset.sec) ? S.previewVer.liveHtml : bodyEl.innerHTML;
+        restoreLive();
+        if (target.html) {
+          bodyEl.innerHTML = target.html;
+        } else {
+          const tmp = document.createElement('div'); tmp.innerHTML = liveHtml;
+          const ps = [...tmp.querySelectorAll('p')];
+          if (ps.length > 1) ps[ps.length - 1].remove();
+          else if (ps[0]) { const toks = ps[0].textContent.split(/(\s+)/); ps[0].textContent = toks.slice(0, Math.max(12, Math.floor(toks.length * 0.78))).join('').trimEnd() + '.'; }
+          const note = document.createElement('p');
+          note.className = 'text-body-sm text-light-on-surface-muted italic mt-sm';
+          note.textContent = `[Historical snapshot v${target.v} — ${target.what || 'Published version'}]`;
+          tmp.appendChild(note);
+          bodyEl.innerHTML = tmp.innerHTML;
+        }
+        S.previewVer = { scope: isDoc ? 'doc' : 'item', ver: String(target.v), secId: sec.dataset.sec, liveHtml };
+        const banner = document.createElement('div');
+        banner.id = 'ksVerBanner';
+        banner.className = 'sticky top-0 z-20 mb-sm px-md py-xs rounded-md bg-light-info-container text-light-on-info-container border border-light-primary/30 flex items-center gap-sm text-body-sm shadow-sm';
+        banner.innerHTML = `${icon('history', 16)}<span>Viewing <b>v${esc(target.v)}</b> (${esc(target.by)} · ${esc(target.when)})</span><span class="flex-1"></span><button type="button" id="ksVerBack" class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">Back to current draft</button>`;
+        page.prepend(banner);
+        banner.querySelector('#ksVerBack').addEventListener('click', () => { restoreLive(); renderPanel(); });
+        sec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        return renderPanel();
+      }
+      if (act === 'compare-ver') {
+        a.closest('details')?.removeAttribute('open');
+        const ver = a.dataset.ver, isDoc = a.dataset.scope === 'doc';
+        const sec = secEl(S.sel.secId || S.sel.id) || secEl('about');
+        const list = isDoc ? S.versions : histOf(sec.dataset.sec).filter((x) => !x.event);
+        const cur = list[0], old = list.find((x) => String(x.v) === String(ver)) || list[1] || cur;
+        const wordDiff = (aStr, bStr) => {
+          const A = aStr.split(/(\s+)/), B = bStr.split(/(\s+)/);
+          const m = A.length, n = B.length, dp = Array.from({ length: m + 1 }, () => new Uint16Array(n + 1));
+          for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) dp[i][j] = A[i] === B[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+          const out = [], left = [], right = []; let i = 0, j = 0, add = 0, del = 0;
+          const delTag = (t) => `<span data-diff="del" class="bg-light-error-container text-light-on-error-container line-through px-0.5 rounded-sm">${esc(t)}</span>`;
+          const insTag = (t) => `<span data-diff="ins" class="bg-light-success-container text-light-on-success-container px-0.5 rounded-sm">${esc(t)}</span>`;
+          while (i < m && j < n) {
+            if (A[i] === B[j]) { const e = esc(A[i]); out.push(e); left.push(e); right.push(e); i++; j++; }
+            else if (dp[i + 1][j] >= dp[i][j + 1]) { if (A[i].trim()) del++; const t = delTag(A[i]); out.push(t); left.push(t); i++; }
+            else { if (B[j].trim()) add++; const t = insTag(B[j]); out.push(t); right.push(t); j++; }
+          }
+          while (i < m) { if (A[i].trim()) del++; const t = delTag(A[i]); out.push(t); left.push(t); i++; }
+          while (j < n) { if (B[j].trim()) add++; const t = insTag(B[j]); out.push(t); right.push(t); j++; }
+          return { html: out.join(''), leftHtml: left.join(''), rightHtml: right.join(''), add, del };
+        };
+        let oldText, curText;
+        if (isDoc) {
+          curText = cur.text || docStructText();
+          if (old.text != null) oldText = old.text;
+          else {
+            const lines = curText.split('\n');
+            oldText = lines.slice(0, Math.max(1, lines.length - 1)).join('\n') + `\n(Prior to: ${old.what || 'document structure update'})`;
+          }
+        } else {
+          curText = cur.text || snapText(sec.querySelector('.ks-body')?.innerHTML || '');
+          if (old.text != null) oldText = old.text;
+          else {
+            const toks = curText.split(/(\s+)/);
+            const cut = Math.max(16, Math.floor(toks.length * 0.78));
+            oldText = toks.slice(0, cut).join('').trimEnd() + (old.what ? ` — [Earlier wording before: ${old.what}]` : '');
+          }
+        }
+        const d = wordDiff(oldText, curText);
+        const body = `
+          <div class="grid grid-cols-2 gap-sm mb-md">
+            <div class="rounded-md border border-light-outline-subtle bg-light-surface-container p-sm">
+              <div class="flex items-center gap-xs"><span class="text-title-sm font-semibold tabular-nums">v${esc(old.v)}</span>${chip('Published', 'success')}</div>
+              <p class="text-body-sm text-light-on-surface-muted mt-0.5">${esc(old.by)} · ${esc(old.when)}</p>
+              ${old.what ? `<p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(old.what)}</p>` : ''}
+            </div>
+            <div class="rounded-md border border-light-primary bg-light-surface-container p-sm">
+              <div class="flex items-center gap-xs"><span class="text-title-sm font-semibold tabular-nums">v${esc(cur.v)}</span>${chip('Current draft', 'info')}</div>
+              <p class="text-body-sm text-light-on-surface-muted mt-0.5">${esc(cur.by)} · ${esc(cur.when)}</p>
+              ${cur.what ? `<p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(cur.what)}</p>` : ''}
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-sm mb-sm">
+            <div class="inline-flex rounded-sm border border-light-outline-subtle overflow-hidden text-label-sm">
+              <button type="button" data-cmp-mode="inline" class="px-sm py-1 bg-light-primary text-light-on-primary">Inline diff</button>
+              <button type="button" data-cmp-mode="split" class="px-sm py-1 bg-light-surface text-light-on-surface hover:bg-light-surface-container">Side-by-side</button>
+            </div>
+            <div class="flex items-center gap-sm text-label-sm tabular-nums">
+              <span class="text-light-on-success-container bg-light-success-container px-xs py-0.5 rounded-sm">+${d.add} added</span>
+              <span class="text-light-on-error-container bg-light-error-container px-xs py-0.5 rounded-sm">-${d.del} removed</span>
+            </div>
+          </div>
+          <div id="cmpInline" class="max-h-[60vh] overflow-y-auto rounded-md border border-light-outline-subtle p-sm text-body-sm leading-relaxed whitespace-pre-wrap">${d.html}</div>
+          <div id="cmpSplit" class="hidden grid-cols-2 gap-sm max-h-[60vh] overflow-y-auto">
+            <div class="rounded-md border border-light-outline-subtle p-sm text-body-sm leading-relaxed whitespace-pre-wrap"><p class="text-label-sm text-light-on-surface-muted mb-xs">v${esc(old.v)}</p>${d.leftHtml}</div>
+            <div class="rounded-md border border-light-outline-subtle p-sm text-body-sm leading-relaxed whitespace-pre-wrap"><p class="text-label-sm text-light-on-surface-muted mb-xs">v${esc(cur.v)} (Current)</p>${d.rightHtml}</div>
+          </div>`;
+        KS.dialog({ title: `Compare v${old.v} with v${cur.v}`, body, confirm: null, size: 'max-w-5xl' });
+        setTimeout(() => {
+          document.querySelectorAll('[data-cmp-mode]').forEach((btn) => btn.addEventListener('click', () => {
+            const split = btn.dataset.cmpMode === 'split';
+            document.getElementById('cmpInline')?.classList.toggle('hidden', split);
+            const sp = document.getElementById('cmpSplit');
+            if (sp) { sp.classList.toggle('hidden', !split); sp.classList.toggle('grid', split); }
+            document.querySelectorAll('[data-cmp-mode]').forEach((b) => {
+              const on = b === btn;
+              b.className = 'px-sm py-1 ' + (on ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface text-light-on-surface hover:bg-light-surface-container');
+            });
+          }));
+        }, 0);
+        return;
+      }
       if (act === 'toggle-comment') { const c = S.comments.find((x) => x.id === a.dataset.id); c.open = !c.open; return refresh(); }
       if (act === 'post-comment') {
         const t = ($('cmtText').value || '').trim(); if (!t) return KS.toast('Write a comment first.');
