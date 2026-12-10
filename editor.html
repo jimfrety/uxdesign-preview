@@ -86,6 +86,10 @@
     .ks-page:not(.resolved) .ks-sec:not(.editing):hover > .ks-body { border-color:#E3E6EB; }
     .ks-page:not(.resolved) .ks-sec.shared:not(.editing) > .ks-body { border-left:3px solid #A9D3F2; border-radius:3px 8px 8px 3px; }
     .ks-page:not(.resolved) .ks-sec.sel:not(.editing) > .ks-body { border-color:#B9C9E8; background:#FCFDFF; }
+    .ks-page:not(.resolved) .ks-sec.rn-linked > .ks-body { border-color:#3560C1 !important; box-shadow:0 0 0 3px rgba(53,96,193,.22) !important; background:#F5F8FE !important; }
+    #canvas.rn-readonly .ks-strip { display:none !important; }
+    #canvas.rn-readonly .ks-sec { cursor:pointer; }
+    #canvas.rn-readonly .ks-body { pointer-events:none; user-select:text; }
     .ks-page:not(.resolved) .ks-sec.lockedother.sel > .ks-body { border-color:#B9C7D3; background:#FAFBFC; }
     .ks-page:not(.resolved) .ks-sec.editing > .ks-body { border-radius:0 0 8px 8px; }
     /* The details bar: hidden until the item is selected, then a small tab on the item's top edge */
@@ -173,7 +177,10 @@
     const ME = 'Jennifer Park';
 
     /* ---------- Sample data (shaped like the live fact sheet document) ---------- */
-    const DOC = { name: 'MyOrg Monthly Fact Sheet Foundation Document', path: '\\Root\\00. CAB Demo\\', version: '0.11', id: '2749165' };
+    const _rnParams = new URLSearchParams(location.search);
+    const DOC = _rnParams.get('rnote')
+      ? { name: _rnParams.get('title') || 'Review note', path: `Review note · ${_rnParams.get('parent') || 'Keystone document'}`, version: '0.1', id: _rnParams.get('rnote') }
+      : { name: 'MyOrg Monthly Fact Sheet Foundation Document', path: '\\Root\\00. CAB Demo\\', version: '0.11', id: '2749165' };
     const VARIANTS = [
       { id: 'bal', name: 'MyOrg Balanced Fund' },
       { id: 'con', name: 'MyOrg Conservative Balanced Fund' },
@@ -272,7 +279,10 @@
     const condLabel = (field, comp, val) => { const f = fieldById(field); return `<span class="material-symbols-outlined" style="font-size:14px" aria-hidden="true">call_split</span><span><b>IF</b> ${esc(f.name)} &laquo; ${compText(comp, f)} &raquo;${KSEditorDynamic.NO_VALUE.has(comp) ? '' : ` &lsquo;${esc(val)}&rsquo;`}</span>`; };
     const stripHtml = (s) => `<div class="ks-strip" contenteditable="false"></div>`;
 
-    const SECTIONS = [
+    const _isRnMode = !!_rnParams.get('rnote');
+    const SECTIONS = _isRnMode ? [
+      { id: 'about', title: _rnParams.get('title') || 'Review note', kind: 'plain', cid: _rnParams.get('rnote'), ver: '0.1', by: 'Jennifer Park', when: '10 Dec 2026', html: `<h1>${esc(_rnParams.get('title') || 'Review note')}</h1><p>${esc(_rnParams.get('body') || 'Enter review note content…')}</p>` },
+    ] : [
       { id: 'about', title: 'About Us', kind: 'plain', cid: '2749130', ver: '0.4', by: 'Priya Nair', when: '14 Nov 2026', html: `<h1>About Us</h1>
         <h2>Who we are</h2>
         <p>MyOrg has managed money for Australian and New Zealand investors since 2004. ${fc('invname')} is one of our diversified options, designed for investors who want a steady return without needing to choose individual investments.</p>
@@ -331,6 +341,11 @@
       comments: [
         { id: 'c1', by: 'Sarah Chen', when: '2 Dec', quote: 'Global shares rose on easing inflation data', text: 'Can we cite the source for this? Compliance will ask.', open: true, replies: 1 },
         { id: 'c2', by: 'Priya Nair', when: '30 Nov', quote: 'Fund Overview', text: 'Objective return needs updating once the new target is signed off.', open: true, replies: 0, sec: 'overview' },
+      ],
+      reviewNotes: [
+        { id: 'rn1', sec: 'about', type: 'content', category: 'Legal', icon: 'balance', title: 'Legal sign-off — PDS eligibility wording', body: 'Reviewed against Corporations Act s1013D disclosure obligations. Eligibility criteria and adviser requirement wording approved for Q4 release.', createdBy: 'Hugo Inacio', createdAt: '2 Dec 2026, 14:22', modifiedBy: 'Hugo Inacio', modifiedAt: '2 Dec 2026, 14:28' },
+        { id: 'rn2', sec: 'about', type: 'attachment', category: 'Compliance', icon: 'verified_user', title: 'ASIC RG 97 Compliance Checklist', fileName: 'ASIC_RG97_SignOff_Q4_2026.pdf', fileSize: '420 KB', createdBy: 'Sarah Chen', createdAt: '1 Dec 2026, 11:05', modifiedBy: 'Sarah Chen', modifiedAt: '1 Dec 2026, 11:05' },
+        { id: 'rn3', sec: 'overview', type: 'content', category: 'Risk', icon: 'analytics', title: 'Actuarial target return review', body: 'Confirmed CPI + 3.5% p.a. benchmark aligns with latest Strategic Asset Allocation modelling.', createdBy: 'Priya Nair', createdAt: '30 Nov 2026, 16:40', modifiedBy: 'Priya Nair', modifiedAt: '30 Nov 2026, 16:40' },
       ],
       versions: [
         { v: '0.11', by: 'Jennifer Park', when: '19 Nov 2026', what: 'Updated document setting' },
@@ -394,16 +409,14 @@
         <button type="button" id="insertBtn" aria-haspopup="true" aria-expanded="false" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-primary text-light-primary text-label-md hover:bg-light-primary-container">${icon('add_circle_outline', 18)}Insert${icon('expand_more', 16)}</button>
         <button type="button" id="tblBtn" aria-haspopup="true" title="Insert a table" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed">${icon('table', 18)}Table${icon('expand_more', 16)}</button>
         <button type="button" id="picBtn" title="Insert a picture from the content library" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed">${icon('image', 18)}Picture</button>
-        <button type="button" data-x-ins="link" title="Insert a link" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed">${icon('link', 18)}Link</button>
-        <button type="button" data-x-ins="dyn-field" title="Insert a data field" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed">${icon('data_object', 18)}Field</button>
-        <button type="button" data-x-ins="dyn-condition" title="Show or hide content depending on a field" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed">${icon('call_split', 18)}Condition</button>
-        <button type="button" data-x-ins="dyn-dataview" title="Insert a data view with its charts" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed">${icon('table_chart', 18)}Data view</button>
-        <button type="button" data-x-ins="symbol" title="Insert a symbol" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed">${icon('special_character', 18)}Symbol</button>
         ${rb('comment', 'add_comment', 'Add comment on selected text')}
             </div>
             <div id="ribbonPane" role="tabpanel" class="hidden px-md py-xs flex-wrap gap-y-xs"></div>
           </div>
-          <div id="canvas" class="flex-1 min-w-0 overflow-y-auto bg-light-surface-wave p-xl" tabindex="-1"><article id="page" class="ks-page web" aria-label="Document page"></article></div>
+          <div class="flex-1 min-h-0 flex min-w-0">
+            <div id="canvas" class="flex-1 min-w-0 overflow-y-auto bg-light-surface-wave p-xl" tabindex="-1"><article id="page" class="ks-page web" aria-label="Document page"></article></div>
+            <aside id="rnEditorPane" aria-label="Review note editor" class="hidden w-[44%] min-w-[340px] max-w-[560px] shrink-0 border-l border-light-outline-subtle bg-light-surface flex flex-col"></aside>
+          </div>
           <div id="statusbar" class="shrink-0 px-md py-xs bg-light-surface border-t border-light-outline-subtle flex items-center justify-between gap-md">
             <span id="reading" class="text-body-sm text-light-on-surface-variant tabular-nums" title="Flesch-Kincaid reading level of the selected text, or the current section">Reading level: <b>-</b></span>
             <button type="button" id="spotBtn" role="switch" aria-checked="true" class="inline-flex items-center gap-sm px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle" title="Dim everything except the content item you are editing">
@@ -433,7 +446,7 @@
         ${stripHtml()}<div class="ks-body" role="textbox" aria-multiline="true" aria-label="${esc(s.title)}" contenteditable="false" spellcheck="true">${s.html}</div></section>`;
     }
     /* The document structure: sections and sub-sections that group the content items, in order */
-    const LAYOUT = [
+    const LAYOUT = _isRnMode ? ['about'] : [
       { node: 1, title: 'About the fund' }, 'about', 'overview', { node: 2, title: 'Key facts' }, 'facts',
       { node: 1, title: 'Investments' }, 'structure', { node: 2, title: 'Asset allocation' }, 'alloc', { node: 2, title: 'Fees' }, 'feetbl',
       { node: 1, title: 'Performance and commentary' }, 'perf', 'perfdv', 'comm',
@@ -481,7 +494,7 @@
       goItem: (id) => { const el = secEl(id); if (!el) return; setSel({ kind: 'section', id, secId: id }); refresh(); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); flashEl(el); },
       goDocument: () => selectDocument(),
     });
-    const DYN_SEED = () => { bodyOf(secEl('perf')).insertAdjacentHTML('beforeend', KSEditorDynamic.sampleDvb()); };
+    const DYN_SEED = () => { const b = bodyOf(secEl('perf')); if (b) b.insertAdjacentHTML('beforeend', KSEditorDynamic.sampleDvb()); };
 
     /* Owners: people or groups responsible for a content item, each with an optional owner type */
     const ownersOf = (id) => (S.owners[id] = S.owners[id] || []);
@@ -664,11 +677,13 @@
     let navRaf = 0; $('canvas').addEventListener('scroll', () => { if (navRaf) return; navRaf = requestAnimationFrame(() => { navRaf = 0; trackNav(); }); }, { passive: true });
 
     /* ---------- Right panel ---------- */
-    const TABS = [['tasks', 'task_alt', 'My tasks'], ['workflow', 'account_tree', 'Workflow'], ['props', 'tune', 'Properties'], ['ai', 'auto_awesome', 'AI assistant'], ['owners', 'manage_accounts', 'Owners'], ['changes', 'rate_review', 'Changes'], ['comments', 'chat_bubble_outline', 'Comments'], ['versions', 'history', 'Versions'], ['translations', 'translate', 'Translations'], ['forms', 'dynamic_form', 'Forms'], ['impact', 'hub', 'Impact'], ['publish', 'publish', 'Publish']];
+    const TABS = [['tasks', 'task_alt', 'My tasks'], ['workflow', 'account_tree', 'Workflow'], ['props', 'tune', 'Properties'], ['ai', 'auto_awesome', 'AI assistant'], ['owners', 'manage_accounts', 'Owners'], ['changes', 'rate_review', 'Changes'], ['comments', 'chat_bubble_outline', 'Comments'], ['reviewnotes', 'sticky_note_2', 'Review notes'], ['versions', 'history', 'Versions'], ['translations', 'translate', 'Translations'], ['forms', 'dynamic_form', 'Forms'], ['impact', 'hub', 'Impact'], ['publish', 'publish', 'Publish']];
     const changeEls = () => [...page.querySelectorAll('ins, del')];
     const openComments = () => S.comments.filter((c) => c.open);
     function renderRail() {
-      const badge = { changes: changeEls().length, comments: openComments().length, tasks: KS.myWork.count() + KS.verifications.count(), workflow: WF.count() };
+      const curSecId = S.sel.secId || S.sel.id || '';
+      const rnCount = S.reviewNotes.filter((r) => !curSecId || r.sec === curSecId).length;
+      const badge = { changes: changeEls().length, comments: openComments().length, reviewnotes: rnCount, tasks: KS.myWork.count() + KS.verifications.count(), workflow: WF.count() };
       const wide = KS.rightRailOpen();
       $('rail').className = KS.railCls(wide);
       $('rail').innerHTML = TABS.map(([id, ic, l]) => {
@@ -773,25 +788,87 @@
       if (p === 'comments') {
         const isMine = (who) => who === ME;
         const editing = (id, idx) => !!S.editCmt && S.editCmt.id === id && S.editCmt.idx === idx;
-        const editBox = (text, id, idx) => `<div class="mt-xs flex flex-col gap-xs"><textarea id="editCmtText" rows="3" aria-label="Edit comment" class="w-full rounded-sm border border-light-outline-input px-xs py-xs text-body-sm">${esc(text)}</textarea><div class="flex gap-xs"><button type="button" data-act="save-edit" data-id="${id}" ${idx === null ? '' : `data-idx="${idx}"`} class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">Save</button><button type="button" data-act="cancel-edit" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm">Cancel</button></div></div>`;
+        const curSecId = S.sel.secId || S.sel.id || '';
+        const flt = S.rnFilter || 'open';
+        const scope = S.rnScope || 'all';
+        const kindMeta = { General: 'neutral', Compliance: 'error', Question: 'info', 'Action required': 'warning' };
+        const scoped = S.comments.filter((c) => scope === 'all' || !curSecId || c.sec === curSecId || (page.querySelector(`section[data-sec="${curSecId}"] mark[data-cid="${c.id}"]`)));
+        const nOpen = scoped.filter((c) => c.open).length, nRes = scoped.filter((c) => !c.open).length;
+        const shown = scoped.filter((c) => flt === 'all' ? true : flt === 'open' ? c.open : !c.open);
+        const editBox = (text, id, idx) => `<div class="mt-xs flex flex-col gap-xs"><textarea id="editCmtText" rows="3" aria-label="Edit review note" class="w-full rounded-sm border border-light-outline-input px-xs py-xs text-body-sm">${esc(text)}</textarea><div class="flex gap-xs"><button type="button" data-act="save-edit" data-id="${id}" ${idx === null ? '' : `data-idx="${idx}"`} class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">Save</button><button type="button" data-act="cancel-edit" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm">Cancel</button></div></div>`;
         const replyList = (c) => (c.thread && c.thread.length) ? `<ul class="mt-sm ml-sm pl-sm border-l-2 border-light-outline-subtle flex flex-col gap-xs">${c.thread.map((r, i) => `<li class="text-body-sm"><div class="flex items-center gap-xs">${avatar(r.by, 'w-4 h-4')}<span class="text-label-sm font-medium">${esc(r.by)}</span><span class="text-light-on-surface-muted">${esc(r.when)}</span>${r.edited ? '<span class="text-light-on-surface-muted">(edited)</span>' : ''}${isMine(r.by) && !editing(c.id, i) ? `<button type="button" data-act="edit-comment" data-id="${c.id}" data-idx="${i}" class="ml-auto text-label-sm text-light-primary hover:underline">Edit</button>` : ''}</div>${editing(c.id, i) ? editBox(r.text, c.id, i) : `<p class="mt-0.5 break-words">${esc(r.text)}</p>`}</li>`).join('')}</ul>` : '';
         const replyBox = (c) => S.replyTo === c.id ? `<div class="mt-sm ml-sm pl-sm border-l-2 border-light-primary flex flex-col gap-xs"><textarea id="replyText" rows="2" placeholder="Write a reply…" class="w-full rounded-sm border border-light-outline-input px-xs py-xs text-body-sm"></textarea><div class="flex gap-xs"><button type="button" data-act="post-reply" data-id="${c.id}" class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">Post reply</button><button type="button" data-act="cancel-reply" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm">Cancel</button></div></div>` : '';
-        return `${head('chat_bubble_outline', 'Comments', `${openComments().length} open`)}
-          <ul class="flex flex-col gap-sm mb-md">${S.comments.map((c) => {
+        const fpill = (k, l) => `<button type="button" data-act="rn-flt" data-v="${k}" aria-pressed="${flt === k}" class="px-sm py-0.5 rounded-sm text-label-sm ${flt === k ? 'bg-light-primary-container text-light-primary font-semibold' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>`;
+        const spib = (k, l) => `<button type="button" data-act="rn-scope" data-v="${k}" aria-pressed="${scope === k}" class="flex-1 py-1 rounded-xs text-label-sm ${scope === k ? 'bg-light-surface text-light-primary shadow-xs font-medium' : 'text-light-on-surface-variant hover:text-light-on-surface'}">${l}</button>`;
+        return `${head('chat_bubble_outline', 'Comments', `${nOpen} open · ${nRes} resolved`)}
+          <div class="flex flex-col gap-xs mb-md">
+            <div role="tablist" aria-label="Comments scope" class="grid grid-cols-2 rounded-sm bg-light-surface-container p-0.5">${spib('all', 'Whole document')}${spib('sec', 'This section')}</div>
+            <div class="flex items-center gap-xs flex-wrap">${fpill('open', `Open (${nOpen})`)}${fpill('resolved', `Resolved (${nRes})`)}${fpill('all', `All (${scoped.length})`)}</div>
+          </div>
+          <div class="rounded-md border border-light-outline-subtle bg-light-surface-subtle p-sm mb-md">
+            <div class="flex items-center justify-between gap-xs mb-xs">
+              <label for="cmtText" class="text-label-md text-light-on-surface-variant">New comment${S.pendingQuote ? ' on selection' : ''}</label>
+              <select id="cmtKind" aria-label="Comment type" class="rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm py-0.5 pl-xs pr-6 focus:border-light-primary focus:ring-0">
+                ${Object.keys(kindMeta).map((k) => `<option value="${k}" ${(S.rnKind || 'General') === k ? 'selected' : ''}>${k}</option>`).join('')}
+              </select>
+            </div>
+            ${S.pendingQuote ? `<div class="flex items-start gap-xs text-body-sm text-light-on-surface-muted border-l-2 border-light-warning pl-sm mb-xs"><span class="flex-1 break-words">${esc(S.pendingQuote)}</span><button type="button" data-act="rn-clear-quote" aria-label="Clear selection" class="hover:text-light-on-surface">${icon('close', 14)}</button></div>` : ''}
+            <textarea id="cmtText" rows="2" class="w-full rounded-sm border border-light-outline bg-light-surface text-body-sm focus:border-light-primary focus:ring-0" placeholder="Write a comment…"></textarea>
+            <div class="mt-xs flex items-center justify-end">${pbtn('post-comment', 'Post comment', 'send', 'primary')}</div>
+          </div>
+          ${shown.length ? `<ul class="flex flex-col gap-sm">${shown.map((c) => {
             const rc = (c.thread ? c.thread.length : 0) || c.replies || 0;
-            return `<li data-cmt="${c.id}" class="rounded-md border p-sm ${S.focusCmt === c.id ? 'border-light-primary ring-2 ring-light-primary' : 'border-light-outline-subtle'} ${c.open ? '' : 'opacity-60'}">
-            <div class="flex items-center gap-sm">${avatar(c.by, 'w-5 h-5')}<span class="text-label-md">${esc(c.by)}</span><span class="text-body-sm text-light-on-surface-muted">${esc(c.when)}</span>${c.edited ? '<span class="text-body-sm text-light-on-surface-muted">(edited)</span>' : ''}<span class="flex-1"></span>${c.open ? '' : chip('Resolved', 'success')}</div>
-            ${c.quote ? `<p class="text-body-sm text-light-on-surface-muted border-l-2 border-light-warning pl-sm mt-xs break-words">${esc(c.quote)}</p>` : ''}
+            const kind = c.kind || 'General';
+            return `<li data-cmt="${c.id}" class="rounded-md border p-sm bg-light-surface ${S.focusCmt === c.id ? 'border-light-primary ring-2 ring-light-primary' : 'border-light-outline-subtle'} ${c.open ? '' : 'opacity-70'}">
+            <div class="flex items-center gap-xs flex-wrap">${avatar(c.by, 'w-5 h-5')}<span class="text-label-md">${esc(c.by)}</span><span class="text-body-sm text-light-on-surface-muted">${esc(c.when)}</span>${c.edited ? '<span class="text-body-sm text-light-on-surface-muted">(edited)</span>' : ''}<span class="ml-auto flex items-center gap-xs">${kind !== 'General' ? chip(kind, kindMeta[kind] || 'neutral') : ''}${c.open ? '' : chip('Resolved', 'success')}</span></div>
+            ${c.quote ? `<button type="button" data-act="goto-comment" data-id="${c.id}" title="Jump to text" class="block w-full text-left text-body-sm text-light-on-surface-muted border-l-2 border-light-warning pl-sm mt-xs break-words hover:text-light-primary">${esc(c.quote)}</button>` : ''}
             ${editing(c.id, null) ? editBox(c.text, c.id, null) : `<p class="text-body-md mt-xs break-words">${esc(c.text)}</p>`}
-            <div class="flex flex-wrap gap-md mt-sm text-label-md"><button type="button" data-act="goto-comment" data-id="${c.id}" class="text-light-primary hover:underline">Go to</button>
-              <button type="button" data-act="reply-comment" data-id="${c.id}" class="text-light-primary hover:underline">Reply</button>
+            <div class="flex flex-wrap items-center gap-md mt-sm pt-xs border-t border-light-outline-subtle text-label-sm"><button type="button" data-act="goto-comment" data-id="${c.id}" class="text-light-primary hover:underline inline-flex items-center gap-0.5">${icon('my_location', 14)}Go to</button>
+              <button type="button" data-act="reply-comment" data-id="${c.id}" class="text-light-primary hover:underline">Reply${rc ? ` (${rc})` : ''}</button>
               ${isMine(c.by) && !editing(c.id, null) ? `<button type="button" data-act="edit-comment" data-id="${c.id}" class="text-light-primary hover:underline">Edit</button>` : ''}
-              <button type="button" data-act="toggle-comment" data-id="${c.id}" class="text-light-primary hover:underline">${c.open ? 'Resolve' : 'Reopen'}</button>${rc ? `<span class="text-light-on-surface-muted">${rc} ${rc === 1 ? 'reply' : 'replies'}</span>` : ''}</div>${replyList(c)}${replyBox(c)}</li>`;
-          }).join('')}</ul>
-          <label for="cmtText" class="block text-label-md text-light-on-surface-variant mb-xs">New comment${S.pendingQuote ? ' on selected text' : ''}</label>
-          ${S.pendingQuote ? `<p class="text-body-sm text-light-on-surface-muted border-l-2 border-light-warning pl-sm mb-xs break-words">${esc(S.pendingQuote)}</p>` : ''}
-          <textarea id="cmtText" rows="3" class="w-full rounded-sm border border-light-outline text-body-md focus:border-light-primary focus:ring-0" placeholder="Write a comment"></textarea>
-          <div class="mt-sm">${pbtn('post-comment', 'Post comment', 'send', 'primary')}</div>`;
+              <button type="button" data-act="toggle-comment" data-id="${c.id}" class="ml-auto inline-flex items-center gap-0.5 ${c.open ? 'text-light-success hover:underline' : 'text-light-primary hover:underline'}">${icon(c.open ? 'check_circle' : 'replay', 14)}${c.open ? 'Resolve' : 'Reopen'}</button></div>${replyList(c)}${replyBox(c)}</li>`;
+          }).join('')}</ul>` : `<p class="text-body-sm text-light-on-surface-muted text-center py-md">No ${flt === 'all' ? '' : flt + ' '}comments${scope === 'sec' ? ' in this section' : ''}.</p>`}`;
+      }
+      if (p === 'reviewnotes') {
+        const curSecId = S.sel.secId || S.sel.id || 'about';
+        const curSecEl = secEl(curSecId);
+        const typeFlt = S.rnNoteType || 'all';
+        const scoped = S.reviewNotes.filter((r) => r.sec === curSecId);
+        const shown = scoped.filter((r) => typeFlt === 'all' || r.type === typeFlt);
+        const tfBtn = (k, l) => `<button type="button" data-act="rnote-type" data-v="${k}" aria-pressed="${typeFlt === k}" class="px-sm py-0.5 rounded-sm text-label-sm ${typeFlt === k ? 'bg-light-primary-container text-light-primary font-semibold' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>`;
+        return `<div class="flex items-center justify-between gap-sm mb-xs">
+            <h2 class="text-title-sm font-semibold flex items-center gap-xs min-w-0">${icon('sticky_note_2', 18, 'text-light-on-surface-variant shrink-0')}<span class="truncate">Review notes</span></h2>
+            <button type="button" data-act="rnote-new" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover shrink-0">${icon('add', 15)}New review</button>
+          </div>
+          ${curSecEl ? `<p class="text-label-sm text-light-on-surface-muted mb-sm truncate">Attached to <span class="font-medium text-light-on-surface-variant">${esc(curSecEl.dataset.title)}</span></p>` : ''}
+          <div class="flex items-center gap-xs mb-md pb-xs border-b border-light-outline-subtle">${tfBtn('all', `All (${scoped.length})`)}${tfBtn('content', 'Content')}${tfBtn('attachment', 'Attachments')}</div>
+          ${shown.length ? `<ul class="flex flex-col gap-sm">${shown.map((r) => {
+            const isAtt = r.type === 'attachment';
+            return `<li data-rnote="${r.id}" class="rounded-md border border-light-outline-subtle bg-light-surface p-sm flex flex-col gap-xs">
+              <div class="flex items-start gap-sm">
+                <span class="w-7 h-7 rounded-sm bg-light-primary-container text-light-primary flex items-center justify-center shrink-0 mt-0.5" title="${esc(r.category)}">${icon(r.icon || 'sticky_note_2', 17)}</span>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-xs flex-wrap">
+                    <p class="text-body-md font-semibold leading-snug break-words">${esc(r.title)}</p>
+                  </div>
+                  <div class="flex items-center gap-xs mt-0.5 flex-wrap">
+                    ${chip(isAtt ? 'Attachment' : 'Content', isAtt ? 'info' : 'neutral')}
+                    <span class="text-label-sm text-light-on-surface-muted">${esc(r.category)}</span>
+                  </div>
+                </div>
+              </div>
+              ${isAtt
+                ? `<div class="flex items-center gap-sm rounded-sm bg-light-surface-subtle border border-light-outline-subtle px-sm py-xs mt-xs">${icon('attach_file', 16, 'text-light-on-surface-variant shrink-0')}<span class="text-body-sm truncate flex-1 min-w-0" title="${esc(r.fileName)}">${esc(r.fileName)}</span><span class="text-label-sm text-light-on-surface-muted shrink-0">${esc(r.fileSize || '')}</span><button type="button" data-act="rnote-download" data-id="${r.id}" aria-label="Download ${esc(r.fileName)}" class="text-light-primary hover:underline text-label-sm shrink-0">Open</button></div>`
+                : `<p class="text-body-sm text-light-on-surface-variant leading-relaxed mt-xs break-words">${esc(r.body)}</p>`}
+              <div class="flex items-center justify-between gap-xs pt-xs mt-xs border-t border-light-outline-subtle text-label-sm text-light-on-surface-muted">
+                <span class="truncate" title="Created by ${esc(r.createdBy)} (${esc(r.createdAt)}) · Modified by ${esc(r.modifiedBy)} (${esc(r.modifiedAt)})">${esc(r.modifiedBy)} · ${esc(r.modifiedAt)}</span>
+                <span class="inline-flex items-center gap-sm shrink-0">
+                  ${!isAtt ? `<button type="button" data-act="rnote-edit" data-id="${r.id}" class="inline-flex items-center gap-0.5 text-light-primary hover:underline">${icon('open_in_new', 14)}Edit in editor</button>` : ''}
+                  <button type="button" data-act="rnote-del" data-id="${r.id}" aria-label="Delete review note" class="text-light-on-surface-muted hover:text-light-error">${icon('delete_outline', 16)}</button>
+                </span>
+              </div>
+            </li>`;
+          }).join('')}</ul>` : `<div class="rounded-md border border-dashed border-light-outline-subtle p-lg text-center flex flex-col items-center gap-xs">${icon('sticky_note_2', 28, 'text-light-on-surface-muted')}<p class="text-body-sm text-light-on-surface-variant">No review notes for this content item yet.</p><button type="button" data-act="rnote-new" class="mt-xs inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-primary text-light-primary text-label-md hover:bg-light-primary-container">${icon('add', 16)}New review note</button></div>`}`;
       }
       if (p === 'versions') {
         const sec = secEl(S.sel.secId || S.sel.id) || secEl('about'), h = histOf(sec.dataset.sec);
@@ -1066,7 +1143,20 @@
       if (!S.comments.some((c) => c.id === id)) return;
       S.focusCmt = id; S.panel = 'comments'; renderPanel();
     }
-    function refresh(opts = {}) { renderTree(); EXT.afterRefresh(); renderRail(); if (opts.panel !== false) renderPanel(); updateSave(); updateReading(); }
+    function paintReviewBadges() {
+      page.querySelectorAll('.ks-rnote-bar').forEach((el) => el.remove());
+      page.querySelectorAll('.ks-sec').forEach((sec) => {
+        const notes = S.reviewNotes.filter((r) => r.sec === sec.dataset.sec);
+        if (!notes.length) return;
+        const bar = document.createElement('div');
+        bar.className = 'ks-rnote-bar flex items-center gap-xs px-md pt-xs pb-0';
+        bar.setAttribute('contenteditable', 'false');
+        bar.innerHTML = notes.map((r) => `<button type="button" data-open-rnote="${r.id}" data-sec="${esc(sec.dataset.sec)}" title="${esc(r.category)} review note: ${esc(r.title)}" class="inline-flex items-center gap-1 px-xs py-0.5 rounded-sm bg-light-surface-subtle border border-light-outline-subtle text-label-sm text-light-on-surface-variant hover:border-light-primary hover:text-light-primary">${icon(r.icon || 'sticky_note_2', 14)}<span class="max-w-[160px] truncate">${esc(r.title)}</span></button>`).join('');
+        const body = sec.querySelector('.ks-body');
+        if (body) body.before(bar);
+      });
+    }
+    function refresh(opts = {}) { renderTree(); paintReviewBadges(); EXT.afterRefresh(); renderRail(); if (opts.panel !== false) renderPanel(); updateSave(); updateReading(); }
     /* When an item is selected the bar offers Edit for it. The bar never scrolls, so Edit stays in reach however long the item is. */
     function ctxIdle() {
       const hint = `<span class="inline-flex items-center gap-xs text-light-on-surface-muted">${icon('touch_app', 14)}Click an item to see its details. Choose Edit to change it.</span>`;
@@ -1077,15 +1167,17 @@
     }
     /* The tools belong to the item being edited. Without a lock they are off, and the bar says why. */
     function updateRibbon() {
-      const mine = editingSecs(), editing = mine.length > 0;
+      const mine = editingSecs(), rn = S.rnEditing, editing = mine.length > 0 || !!rn;
       const cur = (S.lastRange && elOf(S.lastRange.commonAncestorContainer).closest('.ks-sec.editing')) || mine[0];
-      $('ribbonCtx').innerHTML = editing
-        ? `<button type="button" data-x-focus title="Scroll to the item you are editing" class="inline-flex items-center gap-xs px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-semibold truncate hover:brightness-95">${icon('edit', 14)}Editing ${esc(cur.dataset.title)}</button><span class="text-light-on-surface-muted truncate">${mine.length > 1 ? `and ${mine.length - 1} more` : 'The tools below change only this item'}</span>`
-        : ctxIdle();
+      $('ribbonCtx').innerHTML = rn
+        ? `<span class="inline-flex items-center gap-xs px-sm py-0.5 rounded-full bg-light-primary-container text-light-primary font-semibold truncate">${icon(rn.icon || 'sticky_note_2', 14)}Editing review note</span><span class="text-light-on-surface-muted truncate">Linked to ${esc(secEl(rn.sec) ? secEl(rn.sec).dataset.title : rn.sec)}</span>`
+        : cur
+          ? `<button type="button" data-x-focus title="Scroll to the item you are editing" class="inline-flex items-center gap-xs px-sm py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container font-semibold truncate hover:brightness-95">${icon('edit', 14)}Editing ${esc(cur.dataset.title)}</button><span class="text-light-on-surface-muted truncate">${mine.length > 1 ? `and ${mine.length - 1} more` : 'The tools below change only this item'}</span>`
+          : ctxIdle();
       $('ribbon').classList.toggle('idle', !editing);
       $('ribbonRight').innerHTML = EXT.ribbonRight(); EXT.updateBack();
-      $('ribbon').querySelectorAll('[data-cmd], [data-x-ins], #styleSel, #reading').forEach((b) => { if (b.tagName === 'BUTTON' || b.tagName === 'SELECT') b.disabled = !editing; });
-      const on = S.spot && editing && S.view === 'authoring';
+      $('ribbon').querySelectorAll('[data-cmd], [data-x-ins], #styleSel, #reading, #tblBtn, #picBtn').forEach((b) => { if (b.tagName === 'BUTTON' || b.tagName === 'SELECT') b.disabled = !editing; });
+      const on = S.spot && mine.length > 0 && !rn && S.view === 'authoring';
       page.classList.toggle('spot', on); $('canvas').classList.toggle('spot', on);
     }
     function updateSave() {
@@ -1099,7 +1191,7 @@
     }
 
     /* ---------- Selection and context ---------- */
-    const inPage = (n) => n && page.contains(n);
+    const inPage = (n) => n && (page.contains(n) || (!!$('rnPaneBody') && $('rnPaneBody').contains(n)));
     const elOf = (n) => (n && n.nodeType === 1 ? n : n && n.parentElement);
     function detectSel(node) {
       const el = elOf(node); if (!el || !page.contains(el)) return null;
@@ -1125,7 +1217,7 @@
       if (sel.kind === 'document') S.ownDoc = true; else if (S.sel.kind === 'document') S.ownDoc = false;
       S.sel = sel;
       if (!same && !editingSecs().length) $('ribbonCtx').innerHTML = ctxIdle();
-      if (!same) { renderTree(); if (S.panel === 'props' || S.panel === 'ai' || S.panel === 'translations' || S.panel === 'owners' || S.panel === 'versions' || S.panel === 'workflow' || (S.panel === 'impact' && secChanged)) renderPanel(); }
+      if (!same) { renderTree(); renderRail(); if (S.panel === 'props' || S.panel === 'ai' || S.panel === 'translations' || S.panel === 'owners' || S.panel === 'versions' || S.panel === 'reviewnotes' || S.panel === 'workflow' || (S.panel === 'impact' && secChanged)) renderPanel(); }
     }
     document.addEventListener('selectionchange', () => {
       const sel = window.getSelection();
@@ -1144,7 +1236,7 @@
       if (head) { setSel({ kind: 'cond', el: head.closest('.ks-cond'), secId: head.closest('.ks-sec').dataset.sec }); setPanel('props'); return; }
       if (dv) { setSel(detectSel(dv)); return; }
       const body = e.target.closest('.ks-sec > .ks-body');
-      if (body && body.contentEditable !== 'true' && !e.target.closest('.ks-strip, .ks-field, .ks-cond-head')) {
+      if (body && body.contentEditable !== 'true' && !e.target.closest('.ks-strip, .ks-field, .ks-cond-head, .ks-rnote-bar')) {
         const sec = body.closest('.ks-sec');
         if (S.sel.secId !== sec.dataset.sec) setSel(detectSel(e.target) || { kind: 'section', id: sec.dataset.sec, secId: sec.dataset.sec });
       }
@@ -1166,12 +1258,17 @@
       const b = canEdit(); if (!b) return null;
       b.focus(); const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(S.lastRange); return b;
     }
-    const exec = (cmd, val) => { if (restore()) { document.execCommand(cmd, false, val); markDirty(); } };
+    const exec = (cmd, val) => {
+      const rnEd = $('rnPaneBody');
+      if (S.rnEditing && rnEd) { rnEd.focus(); document.execCommand(cmd, false, val); return; }
+      if (restore()) { document.execCommand(cmd, false, val); markDirty(); }
+    };
     function updateTools() {
       updateRibbon();
       const rb2 = $('ribbon');
       ['bold', 'italic', 'underline'].forEach((c) => { const b = rb2.querySelector(`[data-cmd="${c}"]`); try { b.setAttribute('aria-pressed', String(document.queryCommandState(c))); } catch (e) { /* ignore */ } });
       OBJ.updateToolbar();
+      if (S.rnEditing) { if ($('tblBtn')) $('tblBtn').disabled = false; if ($('picBtn')) $('picBtn').disabled = false; }
       try { const v = (document.queryCommandValue('formatBlock') || 'p').toLowerCase().replace(/[<>]/g, ''); $('styleSel').value = ['h1', 'h2', 'h3'].includes(v) ? v : 'p'; } catch (e) { /* ignore */ }
     }
     $('ribbon').addEventListener('mousedown', (e) => { if (e.target.closest('button')) e.preventDefault(); });
@@ -1293,7 +1390,7 @@
           list = [...list.slice(0, 3).filter((i) => i.l.toLowerCase().includes(q.toLowerCase())), ...fl, ...(vs.length ? [{ g: `Data views (${vs.length} match${vs.length === 1 ? '' : 'es'})`, ic: 'table_chart', l: `See ${vs.length} matching data view${vs.length === 1 ? '' : 's'}\u2026`, a: 'dyn:dataview:' + q, edit: true }] : []), ...list.slice(3)];
         }
         menu.querySelector('ul').innerHTML = list.map((i) => `${i.g !== g && (g = i.g) ? `<li role="presentation" class="px-md pt-sm pb-xs text-label-sm uppercase tracking-wider text-light-on-surface-muted">${i.g}</li>` : ''}
-          <li role="none"><button type="button" role="menuitem" data-ins="${esc(i.a)}" ${i.edit && !editingSecs().length ? 'disabled title="Choose Edit on a content item first"' : ''} class="w-full text-left px-md py-xs flex items-center gap-sm text-body-md hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent">${icon(i.ic, 18, 'text-light-on-surface-variant')}<span class="flex-1 min-w-0 truncate">${esc(i.l)}</span>${i.sub ? `<span class="text-label-sm text-light-on-surface-muted truncate max-w-[7rem]">${esc(i.sub)}</span>` : ''}</button></li>`).join('') || '<li class="px-md py-sm text-body-sm text-light-on-surface-muted">Nothing matches.</li>';
+          <li role="none"><button type="button" role="menuitem" data-ins="${esc(i.a)}" ${i.edit && !editingSecs().length && !S.rnEditing ? 'disabled title="Choose Edit on a content item first"' : ''} class="w-full text-left px-md py-xs flex items-center gap-sm text-body-md hover:bg-light-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent">${icon(i.ic, 18, 'text-light-on-surface-variant')}<span class="flex-1 min-w-0 truncate">${esc(i.l)}</span>${i.sub ? `<span class="text-label-sm text-light-on-surface-muted truncate max-w-[7rem]">${esc(i.sub)}</span>` : ''}</button></li>`).join('') || '<li class="px-md py-sm text-body-sm text-light-on-surface-muted">Nothing matches.</li>';
       };
       menu.innerHTML = `<div class="p-sm border-b border-light-outline-subtle"><input id="insQ" type="text" placeholder="Search fields, data views and objects" aria-label="Search insertable items" class="w-full rounded-sm border border-light-outline text-body-md focus:border-light-primary focus:ring-0"></div><ul class="overflow-y-auto py-xs"></ul>`;
       paint(''); document.body.appendChild(menu); $('insertBtn').setAttribute('aria-expanded', 'true');
@@ -1641,6 +1738,7 @@
       return discardAdded(b.dataset.key);
     }
     page.addEventListener('click', (e) => { const b = e.target.closest('[data-sn]'); if (b) { e.stopPropagation(); structAction(b); } });
+    page.addEventListener('click', (e) => { const b = e.target.closest('[data-open-rnote]'); if (b) { e.stopPropagation(); setSel({ kind: 'section', id: b.dataset.sec, secId: b.dataset.sec }); S.panel = 'reviewnotes'; S.rnNoteScope = 'sec'; renderPanel(); renderRail(); } });
 
     /* ---------- Change actions ---------- */
     /* Accepting keeps an insertion and drops a deletion. Rejecting does the opposite. */
@@ -1942,12 +2040,187 @@
         }, 0);
         return;
       }
+      if (act === 'rn-flt') { S.rnFilter = a.dataset.v; return renderPanel(); }
+      if (act === 'rn-scope') { S.rnScope = a.dataset.v; return renderPanel(); }
+      if (act === 'rn-clear-quote') { S.pendingQuote = null; S.pendingRange = null; return renderPanel(); }
+      if (act === 'rnote-scope') { S.rnNoteScope = a.dataset.v; return renderPanel(); }
+      if (act === 'rnote-type') { S.rnNoteType = a.dataset.v; return renderPanel(); }
+      if (act === 'rnote-goto') { const el = secEl(a.dataset.sec); if (el) { setSel({ kind: 'section', id: a.dataset.sec, secId: a.dataset.sec }); flashEl(el); } return; }
+      if (act === 'rnote-download') { const r = S.reviewNotes.find((x) => x.id === a.dataset.id); if (r) KS.toast(`Opening attachment “${r.fileName}” (prototype)`); return; }
+      if (act === 'rnote-del') {
+        const idx = S.reviewNotes.findIndex((x) => x.id === a.dataset.id); if (idx < 0) return;
+        const [removed] = S.reviewNotes.splice(idx, 1);
+        refresh();
+        return KS.toast(`Deleted review note “${removed.title}”`, { action: { label: 'Undo', onClick: () => { S.reviewNotes.splice(idx, 0, removed); refresh(); } } });
+      }
+      if (act === 'rnote-edit') {
+        const initNote = S.reviewNotes.find((x) => x.id === a.dataset.id); if (!initNote) return;
+        const pane = $('rnEditorPane'); if (!pane) return;
+        const treeEl = $('tree'), panelEl = $('panel');
+        const wasTree = treeEl && treeEl.style.display !== 'none';
+        const wasPanel = panelEl && panelEl.style.display !== 'none';
+        if (treeEl) treeEl.style.display = 'none';
+        if (panelEl) panelEl.style.display = 'none';
+        $('canvas').classList.add('rn-readonly');
+        const ribbonEl = $('ribbon');
+        const ribbonParent = ribbonEl.parentNode;
+        const ribbonNext = ribbonEl.nextSibling;
+        let onCanvasClick = null;
+        const closePane = () => {
+          S.rnEditing = null;
+          $('canvas').classList.remove('rn-readonly');
+          if (onCanvasClick) page.removeEventListener('click', onCanvasClick, true);
+          if (ribbonParent) ribbonParent.insertBefore(ribbonEl, ribbonNext);
+          ribbonEl.classList.remove('hidden');
+          page.querySelectorAll('.ks-sec.rn-linked').forEach((s) => s.classList.remove('rn-linked'));
+          pane.className = 'hidden';
+          pane.innerHTML = '';
+          if (treeEl && wasTree) treeEl.style.display = '';
+          if (panelEl && wasPanel) panelEl.style.display = '';
+          updateRibbon();
+        };
+        const renderNoteInPane = (secId, explicitNote) => {
+          const r = explicitNote || S.reviewNotes.find((x) => x.sec === secId && x.type !== 'attachment') || null;
+          S.rnEditing = r || { id: null, sec: secId, title: 'No review note' };
+          page.querySelectorAll('.ks-sec').forEach((s) => s.classList.remove('sel', 'rn-linked'));
+          const linkedSec = secEl(secId);
+          if (linkedSec) {
+            linkedSec.classList.add('sel', 'rn-linked');
+            S.sel = { type: 'section', id: linkedSec.dataset.sec, secId: linkedSec.dataset.sec, title: linkedSec.dataset.title };
+            linkedSec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          }
+          const secTitle = linkedSec ? linkedSec.dataset.title : secId;
+          pane.className = 'flex-1 min-w-0 border-l-2 border-light-primary/30 bg-light-surface-wave flex flex-col';
+          if (!r) {
+            if (ribbonParent && ribbonEl.parentNode !== ribbonParent) ribbonParent.insertBefore(ribbonEl, ribbonNext);
+            ribbonEl.classList.add('hidden');
+            pane.innerHTML = `
+              <div class="px-lg py-xs border-b border-light-outline-subtle bg-light-surface flex items-center gap-sm shrink-0">
+                <span class="w-7 h-7 rounded-sm bg-light-surface-subtle text-light-on-surface-muted flex items-center justify-center shrink-0">${icon('sticky_note_2', 17)}</span>
+                <div class="flex-1 min-w-0">
+                  <p class="text-label-sm text-light-on-surface-muted leading-none">Review note · ${esc(secTitle)}</p>
+                  <p class="text-title-sm font-semibold text-light-on-surface truncate">No review note</p>
+                </div>
+                <button type="button" id="rnPaneClose" aria-label="Close review note" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle shrink-0">${icon('close', 16)}Close</button>
+              </div>
+              <div class="flex-1 min-h-0 flex items-center justify-center p-xl">
+                <div class="max-w-sm text-center flex flex-col items-center gap-sm">
+                  <span class="w-11 h-11 rounded-full bg-light-surface border border-light-outline-subtle text-light-on-surface-muted flex items-center justify-center">${icon('sticky_note_2', 22)}</span>
+                  <p class="text-title-sm font-semibold text-light-on-surface">No review note exists</p>
+                  <p class="text-body-sm text-light-on-surface-variant">There are no review notes attached to <b>${esc(secTitle)}</b> yet.</p>
+                  <button type="button" data-act="rnote-new" class="mt-xs inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}New review</button>
+                </div>
+              </div>`;
+            $('rnPaneClose').addEventListener('click', closePane);
+            return;
+          }
+          ribbonEl.classList.remove('hidden');
+          pane.innerHTML = `
+            <div class="px-lg py-xs border-b border-light-outline-subtle bg-light-surface flex items-center gap-sm shrink-0">
+              <span class="w-7 h-7 rounded-sm bg-light-primary-container text-light-primary flex items-center justify-center shrink-0">${icon(r.icon || 'sticky_note_2', 17)}</span>
+              <div class="flex-1 min-w-0">
+                <p class="text-label-sm text-light-on-surface-muted leading-none">Review note · Attached to ${esc(secTitle)}</p>
+                <input id="rnPaneTitle" value="${esc(r.title)}" aria-label="Review note title" class="w-full bg-transparent border-0 p-0 text-title-sm font-semibold text-light-on-surface focus:ring-0">
+              </div>
+              <span class="text-label-sm text-light-on-surface-muted hidden xl:inline">${esc(r.category)}</span>
+              <button type="button" id="rnPaneSave" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0">Save</button>
+              <button type="button" id="rnPaneClose" aria-label="Close review note" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle shrink-0">${icon('close', 16)}Close</button>
+            </div>
+            <div id="rnRibbonSlot" class="shrink-0"></div>
+            <div class="flex-1 min-h-0 overflow-y-auto p-xl">
+              <article class="ks-page web mx-auto" aria-label="Review note content">
+                <section class="ks-sec editing" data-sec="rnote" data-title="${esc(r.title)}">
+                  <div id="rnPaneBody" contenteditable="true" spellcheck="true" class="ks-body outline-none min-h-[420px] !border-0 !shadow-none !p-0">${r.bodyHtml || `<h1>${esc(r.title)}</h1><p>${esc(r.body || '')}</p>`}</div>
+                </section>
+              </article>
+            </div>`;
+          $('rnRibbonSlot').appendChild(ribbonEl);
+          $('rnPaneClose').addEventListener('click', closePane);
+          $('rnPaneSave').addEventListener('click', () => {
+            const title = ($('rnPaneTitle').value || '').trim();
+            if (title) r.title = title;
+            const ed = $('rnPaneBody');
+            r.bodyHtml = ed.innerHTML;
+            r.body = (ed.textContent || '').trim();
+            r.modifiedBy = ME;
+            r.modifiedAt = '10 Dec 2026, ' + NOW();
+            refresh();
+            KS.toast(`Saved review note “${r.title}”`);
+          });
+          updateRibbon();
+          const rnEd = $('rnPaneBody');
+          rnEd.focus();
+          const initRange = document.createRange();
+          initRange.selectNodeContents(rnEd);
+          initRange.collapse(false);
+          const wSel = window.getSelection(); wSel.removeAllRanges(); wSel.addRange(initRange);
+          S.lastRange = initRange.cloneRange();
+        };
+        onCanvasClick = (ev) => {
+          const sec = ev.target.closest('.ks-sec');
+          if (!sec || !page.contains(sec)) return;
+          ev.stopPropagation();
+          renderNoteInPane(sec.dataset.sec, null);
+        };
+        page.addEventListener('click', onCanvasClick, true);
+        renderNoteInPane(initNote.sec, initNote);
+        return;
+      }
+      if (act === 'rnote-new') {
+        const existing = null;
+        const curSecId = existing ? existing.sec : (S.sel.secId || S.sel.id || 'about');
+        const curSec = secEl(curSecId);
+        const CATS = [['Legal', 'balance'], ['Compliance', 'verified_user'], ['Risk', 'analytics'], ['General', 'sticky_note_2']];
+        const initType = existing ? existing.type : 'content';
+        const initCat = existing ? existing.category : 'Legal';
+        const body = `<div class="flex flex-col gap-md">
+          <p class="text-body-sm text-light-on-surface-variant">Attached to: <b class="text-light-on-surface">${esc(curSec ? curSec.dataset.title : curSecId)}</b></p>
+          ${existing ? '' : `<fieldset><legend class="text-label-md text-light-on-surface-variant mb-xs">Review type</legend><div class="grid grid-cols-2 gap-sm">
+            <label class="flex items-center gap-sm p-sm rounded-sm border border-light-outline-subtle cursor-pointer has-[:checked]:border-light-primary has-[:checked]:bg-light-primary-container"><input type="radio" name="rnType" value="content" checked class="text-light-primary focus:ring-0"><span><b class="block text-body-sm">Content</b><span class="block text-label-sm text-light-on-surface-muted">Write a review note</span></span></label>
+            <label class="flex items-center gap-sm p-sm rounded-sm border border-light-outline-subtle cursor-pointer has-[:checked]:border-light-primary has-[:checked]:bg-light-primary-container"><input type="radio" name="rnType" value="attachment" class="text-light-primary focus:ring-0"><span><b class="block text-body-sm">Attachment</b><span class="block text-label-sm text-light-on-surface-muted">Upload a sign-off file</span></span></label>
+          </div></fieldset>`}
+          <div class="grid grid-cols-3 gap-sm">
+            <label class="col-span-2 block"><span class="block text-label-md text-light-on-surface-variant mb-xs">Name of review</span><input id="rnTitle" value="${esc(existing ? existing.title : '')}" placeholder="e.g. Legal sign-off — eligibility criteria" class="w-full rounded-sm border border-light-outline px-sm py-xs text-body-md focus:border-light-primary focus:ring-0"></label>
+            <label class="block"><span class="block text-label-md text-light-on-surface-variant mb-xs">Category</span><select id="rnCat" class="w-full rounded-sm border border-light-outline px-sm py-xs text-body-md focus:border-light-primary focus:ring-0">${CATS.map(([c]) => `<option value="${c}" ${initCat === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
+          </div>
+          <div id="rnContentBox" class="${initType === 'attachment' ? 'hidden' : ''}"><label class="block"><span class="block text-label-md text-light-on-surface-variant mb-xs">Review note</span><textarea id="rnBody" rows="4" placeholder="Record legal advice, compliance checks, or sign-off rationale…" class="w-full rounded-sm border border-light-outline px-sm py-xs text-body-md focus:border-light-primary focus:ring-0">${esc(existing ? existing.body || '' : '')}</textarea></label></div>
+          <div id="rnAttBox" class="${initType === 'attachment' ? '' : 'hidden'}"><label class="block"><span class="block text-label-md text-light-on-surface-variant mb-xs">Attachment file</span><input id="rnFile" type="file" class="block w-full text-body-sm text-light-on-surface-variant file:mr-sm file:py-xs file:px-md file:rounded-sm file:border file:border-light-outline-subtle file:bg-light-surface-subtle file:text-label-md"></label><p class="text-body-sm text-light-on-surface-muted mt-xs">Supports PDF, DOCX, MSG/EML sign-off files.</p></div>
+        </div>`;
+        const dlg = KS.dialog({ title: existing ? 'Edit review note' : 'New review note', confirm: existing ? 'Save changes' : 'Create review', size: 'max-w-lg', body,
+          onConfirm: (b) => {
+            const title = (b.querySelector('#rnTitle').value || '').trim();
+            if (!title) { b.querySelector('#rnTitle').focus(); return false; }
+            const type = existing ? existing.type : (b.querySelector('input[name="rnType"]:checked')?.value || 'content');
+            const cat = b.querySelector('#rnCat').value;
+            const catIcon = (CATS.find(([c]) => c === cat) || CATS[3])[1];
+            const nowStr = '10 Dec 2026, ' + NOW();
+            if (existing) {
+              existing.title = title; existing.category = cat; existing.icon = catIcon; existing.body = (b.querySelector('#rnBody').value || '').trim(); existing.modifiedBy = ME; existing.modifiedAt = nowStr;
+              refresh(); KS.toast('Review note updated');
+            } else {
+              const f = b.querySelector('#rnFile')?.files?.[0];
+              const rec = { id: 'rn' + Date.now(), sec: curSecId, type, category: cat, icon: catIcon, title, createdBy: ME, createdAt: nowStr, modifiedBy: ME, modifiedAt: nowStr };
+              if (type === 'attachment') { rec.fileName = f ? f.name : title.replace(/\s+/g, '_') + '.pdf'; rec.fileSize = f ? Math.max(1, Math.round(f.size / 1024)) + ' KB' : '185 KB'; }
+              else { rec.body = (b.querySelector('#rnBody').value || '').trim() || 'Review recorded.'; }
+              S.reviewNotes.unshift(rec);
+              refresh(); KS.toast(`Review note “${title}” created`);
+            }
+          } });
+        dlg.addEventListener('change', (ev) => {
+          if (ev.target.name !== 'rnType') return;
+          const isAtt = ev.target.value === 'attachment';
+          dlg.querySelector('#rnContentBox')?.classList.toggle('hidden', isAtt);
+          dlg.querySelector('#rnAttBox')?.classList.toggle('hidden', !isAtt);
+        });
+        return;
+      }
       if (act === 'toggle-comment') { const c = S.comments.find((x) => x.id === a.dataset.id); c.open = !c.open; return refresh(); }
       if (act === 'post-comment') {
-        const t = ($('cmtText').value || '').trim(); if (!t) return KS.toast('Write a comment first.');
+        const t = ($('cmtText').value || '').trim(); if (!t) return KS.toast('Write a review note first.');
+        const kind = ($('cmtKind') && $('cmtKind').value) || 'General';
         const id = 'c' + (S.comments.length + 1) + Date.now() % 1000;
-        if (S.pendingRange && S.pendingQuote) { try { const mk = document.createElement('mark'); mk.className = 'ks-cmt'; mk.dataset.cid = id; S.pendingRange.surroundContents(mk); } catch (err) { /* spans blocks: keep the comment without a highlight */ } }
-        S.comments.unshift({ id, by: ME, when: 'now', quote: S.pendingQuote || '', text: t, open: true, replies: 0 }); S.pendingQuote = null; S.pendingRange = null; return refresh();
+        if (S.pendingRange && S.pendingQuote) { try { const mk = document.createElement('mark'); mk.className = 'ks-cmt'; mk.dataset.cid = id; S.pendingRange.surroundContents(mk); } catch (err) { /* spans blocks: keep the note without a highlight */ } }
+        S.comments.unshift({ id, by: ME, when: 'now', quote: S.pendingQuote || '', text: t, kind, sec: S.sel.secId || S.sel.id || '', open: true, replies: 0 }); S.pendingQuote = null; S.pendingRange = null; S.rnFilter = 'open'; return refresh();
       }
       if (act === 'edit-cond' || act === 'remove-cond') { const cs = S.sel.el.closest('.ks-sec'); if (!isEditing(cs)) return KS.toast(lockedByOther(cs) ? `${cs.dataset.lock} holds the lock on ${cs.dataset.title}.` : `Choose Edit on ${cs.dataset.title} first. Changing a condition is an edit, so it needs the lock.`); }
       if (act === 'edit-cond') return condDialog(S.sel.el);
