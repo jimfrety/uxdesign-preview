@@ -61,13 +61,20 @@
     const verified = docs.filter((d) => d.verif === 'Verified').length;
     const DOT = { request: KS.COLORS.info, failed: KS.COLORS.error, reset: KS.COLORS.warning, unverified: KS.COLORS.slate, renewal: KS.COLORS.neutral };
     const kinds = Object.entries(KINDS).map(([k, d]) => ({ k, d, n: all.filter((v) => v.kind === k).length })).filter((x) => x.n);
+    const stateCounts = ['Paused', 'Deactivated', 'Not set'].map((s) => ({
+      s, n: docs.filter((d) => (d.state || 'Not set') === s).length, c: KS.VERIF_COLORS[s] || '#9E9E9E',
+    }));
+    const stateStrip = `<div class="pt-sm border-t border-light-outline-subtle flex flex-wrap items-center justify-between gap-xs text-label-sm">
+      <span class="text-light-on-surface-muted">Verification state</span>
+      <div class="flex flex-wrap items-center gap-sm">${stateCounts.map((x) => `<span class="inline-flex items-center gap-1 text-light-on-surface-variant"><span class="w-2 h-2 rounded-full" style="background:${x.c}"></span>${x.s} <b class="tabular-nums text-light-on-surface">${x.n}</b></span>`).join('')}</div>
+    </div>`;
     /* A ring with the percentage, and a legend of what is outstanding. Each legend row opens the details at that kind. */
-    const glance = all.length ? `<div class="flex items-center gap-lg">
+    const glance = all.length ? `<div class="flex flex-col gap-md"><div class="flex items-center gap-lg">
         ${KS.gauge({ size: CFG.slim ? 'w-16 h-16' : 'w-20 h-20', pct, color: KS.COLORS.success, label: 'verified' })}
         <div class="flex-1 min-w-0">
           ${CFG.compact ? `<p class="text-body-sm text-light-on-surface-variant mb-xs">${verified} of ${docs.length} package items are verified. ${all.length} need you.</p>
           <div class="flex flex-wrap gap-xs">${kinds.map((x) => `<button type="button" data-vf-sum="${x.k}" class="inline-flex items-center gap-xs px-sm py-xs rounded-full border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle"><b class="tabular-nums">${x.n}</b> ${esc(x.d.label)}</button>`).join('')}</div>`
-          : `<ul class="flex flex-col gap-xs">${kinds.map((x) => `<li><button type="button" data-vf-sum="${x.k}" class="w-full flex items-center justify-between gap-sm text-body-sm rounded-sm hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"><span class="flex items-center gap-xs text-light-on-surface-variant"><span class="w-2 h-2 rounded-full shrink-0" style="background:${DOT[x.k]}" aria-hidden="true"></span>${esc(x.d.label)}</span><span class="font-mono text-mono-sm text-light-on-surface tabular-nums">${x.n}</span></button></li>`).join('')}</ul>`}</div></div>` : '';
+          : `<ul class="flex flex-col gap-xs">${kinds.map((x) => `<li><button type="button" data-vf-sum="${x.k}" class="w-full flex items-center justify-between gap-sm text-body-sm rounded-sm hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"><span class="flex items-center gap-xs text-light-on-surface-variant"><span class="w-2 h-2 rounded-full shrink-0" style="background:${DOT[x.k]}" aria-hidden="true"></span>${esc(x.d.label)}</span><span class="font-mono text-mono-sm text-light-on-surface tabular-nums">${x.n}</span></button></li>`).join('')}</ul>`}</div></div>${stateStrip}</div>` : '';
     const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'My Verifications', icon: 'verified_user', iconCls: 'text-light-primary', badge: all.length, chips, meta: CFG.compact ? '' : `${verified} of ${docs.length} verified`, summary: glance, body, footer, slim: CFG.slim, href: 'verifications.html#mine', hrefLabel: 'My Verifications' });
     if (!all.length) { el.innerHTML = card(`${summary()}<div class="px-lg pb-lg flex items-center gap-sm text-body-md text-light-on-surface-variant">${icon('check_circle', 20, 'text-light-success')}No verifications need you.</div>`); return; }
 

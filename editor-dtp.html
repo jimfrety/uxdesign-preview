@@ -535,11 +535,11 @@
     function renderRail() {
       const badge = { changes: changeEls().length, comments: openComments().length };
       const wide = KS.rightRailOpen();
-      $('rail').className = `${wide ? 'w-44 px-xs items-stretch' : 'w-11 items-center'} bg-light-surface border-l border-light-outline-subtle flex flex-col py-sm gap-xs shrink-0`;
+      $('rail').className = KS.railCls(wide);
       $('rail').innerHTML = TABS.map(([id, ic, l]) => {
         const on = S.panel === id;
-        const bdg = badge[id] ? (wide ? `<span class="ml-auto min-w-[18px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>` : `<span class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>`) : '';
-        return `<button type="button" data-tab="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="relative ${wide ? 'w-full px-sm justify-start gap-sm' : 'w-8 justify-center'} h-8 rounded-sm flex items-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 20)}${wide ? `<span class="text-label-md truncate">${l}</span>` : ''}${bdg}</button>`;
+        const bdg = badge[id] ? (wide ? `<span class="ml-auto min-w-[18px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>` : `<span class="absolute top-1.5 right-2 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>`) : '';
+        return `<button type="button" data-tab="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="${KS.railItemCls(on, wide)}">${icon(ic, 20)}${wide ? `<span class="text-[15px] truncate">${l}</span>` : ''}${bdg}</button>`;
       }).join('') + KS.railToggleBtn(wide);
     }
     const kv = (k, v) => `<div class="flex justify-between gap-md text-body-sm py-xs border-b border-light-outline-subtle"><dt class="text-light-on-surface-variant">${k}</dt><dd class="text-right min-w-0 break-words">${v}</dd></div>`;

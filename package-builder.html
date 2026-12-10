@@ -141,8 +141,8 @@
       const n = S.selected.size, has = S.items.length > 0;
       const wfs = ['PDS annual review', 'Regulatory change response', 'TMD refresh'];
       const lock = 'Run this from Process control once the package is created';
-      const enabled = { add: true, remove: n > 0, owners: n > 0, workflow: false, verify: false, batch: false, report: has, rules: true, tags: true,
-        'tpl:apply': has, 'tpl:analyse': has, 'tpl:compliance': has };
+      const enabled = { add: true, remove: n > 0, owners: n > 0, workflow: false, verify: has, batch: false, report: has, rules: true, tags: true,
+        'wf:analyse': has, 'tpl:analyse': has, 'tpl:compliance': has };
       wfs.forEach((w) => (enabled['wf:' + w] = false));
       const hints = { remove: 'Select items first', owners: 'Select items first', report: 'Add items first', workflow: lock, verify: lock, batch: lock };
       wfs.forEach((w) => (hints['wf:' + w] = lock));
@@ -201,7 +201,8 @@
           KS.toast(`State rules saved — ${n} ${n === 1 ? 'state' : 'states'}, ${rem} ${rem === 1 ? 'reminder' : 'reminders'} scheduled`);
         } });
       }
-      else if (id === 'tpl:apply') KSPackageReports.applyTemplate({ name: S.name || 'Untitled package', items: S.items, selected: S.items.filter((d) => S.selected.has(d.id)), onApply: () => { S.selected.clear(); renderContent(); renderInspector(); } });
+      else if (id === 'verify') KSPackageReports.applyTemplate({ name: S.name || 'Untitled package', items: S.items, selected: S.items.filter((d) => S.selected.has(d.id)), onApply: () => { S.selected.clear(); renderContent(); renderInspector(); } });
+      else if (id === 'wf:analyse') KSPackageReports.analyseWorkflow({ name: S.name || 'Untitled package', items: S.items, selected: S.items.filter((d) => S.selected.has(d.id)) });
       else if (id === 'tpl:analyse') KSPackageReports.analyse({ name: S.name || 'Untitled package', items: S.items });
       else if (id === 'tpl:compliance') KSPackageReports.certificate({ id: S.pkgId || 'draft', name: S.name || 'Untitled package', items: S.items });
     }

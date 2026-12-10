@@ -340,11 +340,11 @@
       const lv = KS.fmtDate(V.lastVerified(it)), vers = V.versions(it), acts = V.history(it).slice(0, 8), notes = it.notes || [], tasks = it.tasks || [], q = V.formFields(it);
       const badge = { history: vers.length, notes: notes.length, tasks: tasks.length };
       const wide = KS.rightRailOpen();
-      $('rvTabs').className = `${wide ? 'w-44 px-xs items-stretch' : 'w-11 items-center'} bg-light-surface border-l border-light-outline-subtle flex flex-col py-sm gap-xs shrink-0`;
+      $('rvTabs').className = KS.railCls(wide);
       $('rvTabs').innerHTML = RTABS.map(([id, ic, l]) => {
         const on = M.tab === id;
-        const bdg = badge[id] ? (wide ? `<span class="ml-auto min-w-[18px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>` : `<span class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>`) : '';
-        return `<button type="button" data-rtab="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="relative ${wide ? 'w-full px-sm justify-start gap-sm' : 'w-8 justify-center'} h-8 rounded-sm flex items-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'} ${FOCUS}">${icon(ic, 20)}${wide ? `<span class="text-label-md truncate">${l}</span>` : ''}${bdg}</button>`;
+        const bdg = badge[id] ? (wide ? `<span class="ml-auto min-w-[18px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>` : `<span class="absolute top-1.5 right-2 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>`) : '';
+        return `<button type="button" data-rtab="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="${KS.railItemCls(on, wide, FOCUS)}">${icon(ic, 20)}${wide ? `<span class="text-[15px] truncate">${l}</span>` : ''}${bdg}</button>`;
       }).join('') + KS.railToggleBtn(wide);
       const tabLabel = (RTABS.find((t) => t[0] === M.tab) || RTABS[0])[2];
       $('rvRailHead').innerHTML = `<h2 class="text-label-lg text-light-on-surface-variant uppercase tracking-wider">${tabLabel}</h2>`;

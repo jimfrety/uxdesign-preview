@@ -89,23 +89,46 @@
   KS.pkgs = { load, alerts, SEV, SEV_STYLE };
 
   /* ---------- Dashboard widget: Package alerts (across all packages) ---------- */
-  let CFG = { key: 'pkgalerts', compact: false, onOpen: null };
+  let CFG = { key: 'pkgalerts', compact: false, onOpen: null, getPkg: null };
   const st = { sev: 'all', pkg: 'all', showAll: false };
   function render(el) {
-    const pkgs = KS.pkgs.load(), LIMIT = 4;
+    const pkgs = CFG.getPkg ? [CFG.getPkg()].filter(Boolean) : KS.pkgs.load(), LIMIT = 4;
     const all = pkgs.flatMap((p) => alerts(p).items.map((it) => ({ ...it, pkg: p }))).sort((a, b) => SEV[a.sev] - SEV[b.sev]);
     const n = (k) => all.filter((a) => a.sev === k).length;
     const list = all.filter((a) => (st.sev === 'all' || a.sev === st.sev) && (st.pkg === 'all' || a.pkg.id === st.pkg));
     const shown = st.showAll ? list : list.slice(0, LIMIT);
     const top = all[0];
     const withAlerts = pkgs.map((p) => ({ p, c: all.filter((a) => a.pkg.id === p.id) })).filter((x) => x.c.length);
-    const summary = all.length ? `<div class="grid grid-cols-3 gap-sm">
+    const totalA = all.length || 1;
+    const prioRows = [['high', 'High priority', KS.COLORS.error], ['medium', 'Medium priority', KS.COLORS.warning], ['low', 'Low priority', KS.COLORS.slate]];
+    const compactSummary = all.length ? `<div class="flex flex-col gap-md">
+        <div class="flex flex-col gap-1.5">
+          <div class="flex h-2.5 w-full rounded-full overflow-hidden bg-light-surface-subtle" role="group" aria-label="Alerts by priority">
+            ${prioRows.filter(([k]) => n(k)).map(([k, l, col]) => `<button type="button" data-pa-sum="sev:${k}" title="${l}: ${n(k)}" style="width:${(n(k) / totalA) * 100}%;background:${col}" class="h-full hover:opacity-85 transition-opacity"></button>`).join('')}
+          </div>
+          <ul class="flex flex-col gap-0.5">
+            ${prioRows.map(([k, l, col]) => `<li><button type="button" data-pa-sum="sev:${k}" ${n(k) ? '' : 'disabled'} class="w-full text-left rounded-sm px-xs py-0.5 -mx-xs hover:bg-light-surface-subtle disabled:opacity-45 flex items-center justify-between gap-sm text-body-sm"><span class="flex items-center gap-xs text-light-on-surface-variant"><span class="w-2 h-2 rounded-full shrink-0" style="background:${col}"></span><span>${l}</span></span><span class="font-mono text-mono-sm tabular-nums text-light-on-surface">${n(k)}</span></button></li>`).join('')}
+          </ul>
+        </div>
+        <div class="pt-sm border-t border-light-outline-subtle flex items-center justify-between gap-sm">
+          <span class="text-body-sm text-light-on-surface-variant truncate" title="${esc(top.title)}"><b class="text-light-on-surface font-medium">Top:</b> ${esc(top.title)}</span>
+          <a data-pa-open="${top.pkg.id}" href="process-control.html?package=${encodeURIComponent(top.pkg.id)}&alerts=1" class="text-label-md text-light-primary hover:underline shrink-0 whitespace-nowrap">Filter alerts</a>
+        </div>
+      </div>` : '';
+    const summary = CFG.compact ? compactSummary : (all.length ? `<div class="grid grid-cols-3 gap-sm">
         ${[['high', 'High priority', 'error'], ['medium', 'Medium priority', 'warning'], ['low', 'Low priority', 'slate']].map(([k, l, tone]) => KS.kpi({ label: l, value: n(k), tone, attrs: `data-pa-sum="sev:${k}"` })).join('')}</div>
-      ${CFG.compact || withAlerts.length < 2 ? '' : `<div><p class="text-label-md text-light-on-surface-variant mb-xs">By package</p>
+      ${withAlerts.length < 2 ? '' : `<div><p class="text-label-md text-light-on-surface-variant mb-xs">By package</p>
       ${KS.barRows(withAlerts.map((x) => ({ label: x.p.name, n: x.c.length, color: x.c.some((a) => a.sev === 'high') ? KS.COLORS.error : KS.COLORS.warning, attrs: `data-pa-sum="pkg:${x.p.id}"` })))}</div>`}
-      ${KS.urgentRow({ title: `${esc(top.title)} in ${esc(top.pkg.name)}`, action: KS.urgentBtn(`data-pa-open="${top.pkg.id}"`, 'Open package', 'a', `process-control.html?package=${encodeURIComponent(top.pkg.id)}&alerts=1`) })}` : '';
-    const meta = withAlerts.length === 1 ? withAlerts[0].p.name : withAlerts.length ? `${withAlerts.length} packages` : '';
-    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Package alerts', icon: 'inventory_2', iconCls: 'text-light-warning', badge: all.length, meta, summary, body, footer, href: 'process-control.html', hrefLabel: 'Portfolio management' });
+      ${KS.urgentRow({ title: `${esc(top.title)} in ${esc(top.pkg.name)}`, action: KS.urgentBtn(`data-pa-open="${top.pkg.id}"`, 'Open package', 'a', `process-control.html?package=${encodeURIComponent(top.pkg.id)}&alerts=1`) })}` : '');
+    const meta = CFG.compact ? `${all.length} ${all.length === 1 ? 'alert' : 'alerts'}` : (withAlerts.length === 1 ? withAlerts[0].p.name : withAlerts.length ? `${withAlerts.length} packages` : '');
+    const card = (body, footer) => KS.widgetCard({
+      key: CFG.key, title: 'Package alerts', icon: 'notification_important',
+      iconCls: CFG.compact ? 'text-light-primary' : 'text-light-warning',
+      badge: CFG.compact ? undefined : all.length,
+      flat: CFG.compact,
+      meta, summary, body: CFG.compact ? `<div class="px-lg pb-lg">${compactSummary}</div>` : body, footer: CFG.compact ? '' : footer,
+      href: CFG.compact ? '' : 'process-control.html', hrefLabel: CFG.compact ? '' : 'Portfolio management',
+    });
     if (!all.length) { el.innerHTML = card(`<div class="px-lg pb-lg flex items-center gap-sm text-body-md text-light-on-surface-variant">${icon('check_circle', 20, 'text-light-success')}No package alerts. Nothing is overdue, blocked, failed or unverified.</div>`); return; }
     const sevBtn = (k, l, c) => `<button type="button" data-pa-sev="${k}" aria-pressed="${st.sev === k}" class="inline-flex items-center gap-xs px-sm py-xs rounded-full text-label-sm border ${st.sev === k ? 'bg-light-primary-container text-light-primary border-light-primary' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l} <span class="tabular-nums">${c}</span></button>`;
     const rows = shown.map((it) => {
@@ -136,7 +159,7 @@
   KS.packageAlerts = {
     blocked: blockedNow,
     mount(el, opts) {
-      CFG = Object.assign({ key: 'pkgalerts', compact: false, onOpen: null }, opts || {});
+      CFG = Object.assign({ key: 'pkgalerts', compact: false, onOpen: null, getPkg: null }, opts || {});
       render(el); KS.widgetBind(el, CFG.key, render);
       el.addEventListener('click', (e) => {
         const o = e.target.closest('[data-pa-open]');

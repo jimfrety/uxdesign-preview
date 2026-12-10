@@ -397,12 +397,12 @@
     function paintRail() {
       const n = cur ? counts(cur) : { owners: 0, usedby: 0 }, wide = KS.rightRailOpen();
       const wrap = railEl.parentElement;
-      if (wrap) wrap.className = `${wide ? 'w-44' : 'w-11'} shrink-0 border-l border-light-outline-subtle`;
-      railEl.className = `sticky top-0 h-[calc(100vh-152px)] py-sm flex flex-col ${wide ? 'px-xs items-stretch' : 'items-center'} gap-xs`;
+      if (wrap) wrap.className = `${wide ? 'w-60' : 'w-14'} shrink-0 border-l border-light-outline-subtle bg-light-surface`;
+      railEl.className = 'sticky top-0 h-[calc(100vh-152px)] py-sm flex flex-col items-stretch gap-1';
       railEl.innerHTML = visibleTabs().map(([id, ic, label]) => {
         const on = expanded && id === tab, badge = id === 'owners' ? n.owners : id === 'usedby' ? n.usedby : 0;
-        const bdg = badge ? (wide ? `<span class="ml-auto min-w-[18px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge}</span>` : `<span class="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge}</span>`) : '';
-        return `<button type="button" role="tab" id="bp-tab-${id}" data-ptab="${id}" aria-selected="${on}" aria-expanded="${on}" aria-controls="bp-body" aria-label="${label}" title="${label}" tabindex="${id === tab ? 0 : -1}" class="relative ${wide ? 'w-full px-sm justify-start gap-sm' : 'w-8 justify-center'} h-8 rounded-sm flex items-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic, 20)}${wide ? `<span class="text-label-md truncate">${label}</span>` : ''}${bdg}</button>`;
+        const bdg = badge ? (wide ? `<span class="ml-auto min-w-[18px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge}</span>` : `<span class="absolute top-1.5 right-2 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge}</span>`) : '';
+        return `<button type="button" role="tab" id="bp-tab-${id}" data-ptab="${id}" aria-selected="${on}" aria-expanded="${on}" aria-controls="bp-body" aria-label="${label}" title="${label}" tabindex="${id === tab ? 0 : -1}" class="${KS.railItemCls(on, wide, 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary')}">${icon(ic, 20)}${wide ? `<span class="text-[15px] truncate">${label}</span>` : ''}${bdg}</button>`;
       }).join('') + KS.railToggleBtn(wide);
     }
     let wasExpanded = false;

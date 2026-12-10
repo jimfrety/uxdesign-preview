@@ -58,7 +58,7 @@
           ${open ? '' : headExtra}${!open && meta ? `<span class="text-body-sm text-light-on-surface-variant tabular-nums">${esc(meta)}</span>` : ''}
           ${!slim && href ? `<a href="${href}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-primary hover:bg-light-primary-container" title="Go to ${esc(hrefLabel)}">${esc(hrefLabel)}${icon('arrow_forward', 16)}</a>` : ''}
           ${flat ? '' : `<button type="button" data-wexpand data-wkey="${key}" aria-expanded="${open}" aria-label="${open ? 'Show summary of' : 'Show details of'} ${esc(title)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-primary hover:bg-light-primary-container">${open ? 'Summary' : 'Details'}${icon(open ? 'unfold_less' : 'unfold_more', 18)}</button>`}
-          ${slim ? '' : `<button type="button" data-wmin data-wkey="${key}" aria-label="Minimise ${esc(title)}" title="Minimise. It waits under the bell at the top right." class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('remove', 20)}</button>`}</div>
+          ${slim ? '' : `<button type="button" data-wmin data-wkey="${key}" aria-label="Minimise ${esc(title)}" title="Minimise. It waits under the bell at the top right." class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close', 20)}</button>`}</div>
       </header>
       ${open || flat ? body + footer : `<div class="px-lg pb-lg flex-1 flex flex-col gap-md">${summary || `<div class="-mx-lg -mb-lg">${body}</div>`}</div>`}
     </section>`;
@@ -113,33 +113,172 @@
       <span class="absolute inset-0 flex flex-col items-center justify-center"><span class="text-title-sm tabular-nums">${pct}%</span></span></div>`;
   };
 
-  const SPAN = { 4: 'xl:col-span-4', 5: 'xl:col-span-5', 6: 'xl:col-span-6', 7: 'xl:col-span-7', 8: 'xl:col-span-8', 12: 'xl:col-span-12' };
+  const SPAN = { 3: 'xl:col-span-3', 4: 'xl:col-span-4', 5: 'xl:col-span-5', 6: 'xl:col-span-6', 7: 'xl:col-span-7', 8: 'xl:col-span-8', 12: 'xl:col-span-12' };
+  const SIZE_STEPS = [3, 4, 6, 8, 12];
+  const SIZE_LABEL = { 3: '1/4', 4: '1/3', 5: '5/12', 6: '1/2', 7: '7/12', 8: '2/3', 12: 'Full' };
   /* One column on narrow screens, twelve from 1280px. A widget open in Details takes the full width, below the rest.
-     Minimised widgets leave the grid. With { hideWhenEmpty: true } the whole grid goes when every widget is minimised;
-     otherwise a short note says where they went. */
+     Minimised widgets leave the grid and show an inline placeholder with Restore.
+     With { customizable: true }, widgets support drag-and-drop reordering and width resizing (header button + corner drag handle). */
   KS.widgetGrid = (el, widgets, opts = {}) => {
+    const custom = !!opts.customizable;
+    const sk = opts.storageKey || 'ks.grid';
+    const defOrder = widgets.map((w) => w.key);
+    const defSpans = Object.fromEntries(widgets.map((w) => [w.key, w.span || 6]));
+    const loadJson = (k, fb) => { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v || fb; } catch (e) { return fb; } };
+    const saveJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+    let order = custom ? loadJson(sk + '.order', [...defOrder]).filter((k) => defOrder.includes(k)) : [...defOrder];
+    defOrder.forEach((k) => { if (!order.includes(k)) order.push(k); });
+    let spans = custom ? Object.assign({}, defSpans, loadJson(sk + '.spans', {})) : Object.assign({}, defSpans);
+
     el.className = (opts.cls || '') + ' grid grid-cols-1 xl:grid-cols-12 gap-lg items-stretch';
-    el.innerHTML = widgets.map((w) => `<div id="${w.id}" class="min-w-0 flex"></div>`).join('') + '<div data-wnote class="hidden col-span-full flex-col gap-xs"></div>';
+    el.innerHTML = widgets.map((w) => `<div id="${w.id}" data-gkey="${w.key}" ${custom ? 'draggable="true"' : ''} class="min-w-0 flex relative group/wg"></div>`).join('') + '<div data-wnote class="hidden col-span-full flex-col gap-xs"></div>';
+    const byKey = Object.fromEntries(widgets.map((w) => [w.key, w]));
     const seen = new Set();
+
+    const decorateCustom = (w, node) => {
+      if (!custom) return;
+      const sec = node.querySelector('section[data-wkey]');
+      if (!sec) return;
+      const head = sec.querySelector('header');
+      if (head && !head.querySelector('[data-wdrag]')) {
+        const left = head.firstElementChild;
+        if (left) {
+          const grip = document.createElement('span');
+          grip.setAttribute('data-wdrag', w.key);
+          grip.title = 'Drag to reorder';
+          grip.className = 'cursor-grab active:cursor-grabbing text-light-on-surface-muted hover:text-light-on-surface -ml-1 select-none flex items-center';
+          grip.innerHTML = icon('drag_indicator', 18);
+          left.insertBefore(grip, left.firstChild);
+        }
+        const right = head.lastElementChild;
+        if (right && !right.querySelector('[data-wsize]')) {
+          const curSpan = spans[w.key] || w.span || 6;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute('data-wsize', w.key);
+          btn.title = `Widget width: ${SIZE_LABEL[curSpan] || curSpan + '/12'} — click to resize`;
+          btn.setAttribute('aria-label', `Resize widget (${SIZE_LABEL[curSpan] || curSpan + '/12'})`);
+          btn.className = 'px-xs h-7 rounded-sm text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-on-surface inline-flex items-center gap-0.5 tabular-nums';
+          btn.innerHTML = `${icon('width', 16)}<span>${SIZE_LABEL[curSpan] || curSpan + '/12'}</span>`;
+          right.insertBefore(btn, right.firstChild);
+        }
+      }
+      if (!node.querySelector('[data-wresize]')) {
+        const rh = document.createElement('button');
+        rh.type = 'button';
+        rh.setAttribute('data-wresize', w.key);
+        rh.title = 'Drag horizontally to resize width';
+        rh.setAttribute('aria-label', 'Drag to resize widget width');
+        rh.className = 'hidden xl:flex absolute bottom-1 right-1 w-5 h-5 items-center justify-center text-light-on-surface-muted/60 hover:text-light-primary cursor-ew-resize opacity-0 group-hover/wg:opacity-100 transition-opacity';
+        rh.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none"><path d="M9 1L1 9M9 5L5 9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>';
+        node.appendChild(rh);
+      }
+    };
+
     const place = () => {
       const isOpen = (w) => KS.widgetState(w.key).expanded;
       const isMin = (w) => KS.widgetState(w.key).min;
-      [...widgets.filter((w) => !isOpen(w)), ...widgets.filter(isOpen)].forEach((w) => {
+      const ordered = order.map((k) => byKey[k]).filter(Boolean);
+      [...ordered.filter((w) => !isOpen(w)), ...ordered.filter(isOpen)].forEach((w) => {
         const node = document.getElementById(w.id);
-        node.className = `min-w-0 ${isMin(w) ? 'hidden' : 'flex'} ${SPAN[isOpen(w) ? 12 : w.span] || SPAN[12]}`;
+        const sp = isOpen(w) ? 12 : (spans[w.key] || w.span || 6);
+        node.className = `min-w-0 relative group/wg ${isMin(w) ? 'hidden' : 'flex'} ${SPAN[sp] || SPAN[12]}`;
         el.insertBefore(node, el.querySelector('[data-wnote]'));
+        decorateCustom(w, node);
+        const sb = node.querySelector('[data-wsize]');
+        if (sb) {
+          sb.title = `Widget width: ${SIZE_LABEL[sp] || sp + '/12'} — click to resize`;
+          sb.innerHTML = `${icon('width', 16)}<span>${SIZE_LABEL[sp] || sp + '/12'}</span>`;
+        }
       });
-      const mins = widgets.filter(isMin), note = el.querySelector('[data-wnote]');
+      const mins = ordered.filter(isMin), note = el.querySelector('[data-wnote]');
       note.classList.toggle('hidden', !mins.length); note.classList.toggle('flex', !!mins.length);
       note.innerHTML = mins.map((w) => {
         const title = (KS._w[w.key] && KS._w[w.key].title) || 'Panel';
         return `<div class="flex items-center gap-sm text-body-sm text-light-on-surface-variant">${icon('notifications', 18)}<span>${esc(title)} is minimised. It waits under the bell at the top right.</span><button type="button" data-wrestore="${w.key}" class="text-label-md text-light-primary hover:underline">Restore</button></div>`;
       }).join('');
     };
+
     widgets.forEach((w) => w.mount(document.getElementById(w.id)));
     place();
     widgets.forEach((w) => { if (KS.widgetState(w.key).expanded) seen.add(w.key); });
+
+    /* Drag-and-drop reorder & horizontal edge drag resize */
+    if (custom) {
+      let dragKey = null;
+      el.addEventListener('dragstart', (e) => {
+        if (e.target.closest('button, a, input, select, [data-wresize]')) { e.preventDefault(); return; }
+        const cell = e.target.closest('[data-gkey]'); if (!cell) return;
+        dragKey = cell.dataset.gkey;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', dragKey);
+        setTimeout(() => cell.classList.add('opacity-50'), 0);
+      });
+      el.addEventListener('dragend', () => {
+        dragKey = null;
+        el.querySelectorAll('[data-gkey]').forEach((n) => n.classList.remove('opacity-50', 'ring-2', 'ring-light-primary', 'rounded-md'));
+      });
+      el.addEventListener('dragover', (e) => {
+        if (!dragKey) return;
+        const cell = e.target.closest('[data-gkey]');
+        if (!cell || cell.dataset.gkey === dragKey) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'move';
+        el.querySelectorAll('[data-gkey]').forEach((n) => n.classList.remove('ring-2', 'ring-light-primary', 'rounded-md'));
+        cell.classList.add('ring-2', 'ring-light-primary', 'rounded-md');
+      });
+      el.addEventListener('drop', (e) => {
+        if (!dragKey) return;
+        const cell = e.target.closest('[data-gkey]');
+        if (!cell || cell.dataset.gkey === dragKey) return;
+        e.preventDefault();
+        const from = order.indexOf(dragKey), to = order.indexOf(cell.dataset.gkey);
+        if (from !== -1 && to !== -1) {
+          order.splice(from, 1);
+          order.splice(to, 0, dragKey);
+          saveJson(sk + '.order', order);
+          place();
+          KS.toast('Dashboard layout updated');
+        }
+      });
+
+      /* Corner drag-to-resize */
+      el.addEventListener('mousedown', (e) => {
+        const rh = e.target.closest('[data-wresize]'); if (!rh) return;
+        e.preventDefault(); e.stopPropagation();
+        const key = rh.dataset.wresize;
+        const cell = document.getElementById(byKey[key].id);
+        const startX = e.clientX, startW = cell.getBoundingClientRect().width;
+        const gridW = el.getBoundingClientRect().width || 1200;
+        const allowed = [3, 4, 5, 6, 7, 8, 12];
+        const onMove = (ev) => {
+          const nextW = Math.max(240, startW + (ev.clientX - startX));
+          const rawCols = (nextW / gridW) * 12;
+          let best = allowed[0], bestD = Infinity;
+          allowed.forEach((c) => { const d = Math.abs(c - rawCols); if (d < bestD) { bestD = d; best = c; } });
+          if (spans[key] !== best) { spans[key] = best; place(); }
+        };
+        const onUp = () => {
+          document.removeEventListener('mousemove', onMove);
+          document.removeEventListener('mouseup', onUp);
+          saveJson(sk + '.spans', spans);
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+      });
+    }
+
     el.addEventListener('click', (e) => {
+      const sz = e.target.closest('[data-wsize]');
+      if (sz && custom) {
+        const k = sz.dataset.wsize;
+        const cur = spans[k] || byKey[k].span || 6;
+        const idx = SIZE_STEPS.findIndex((s) => s > cur);
+        spans[k] = idx === -1 ? SIZE_STEPS[0] : SIZE_STEPS[idx];
+        saveJson(sk + '.spans', spans);
+        place();
+        return;
+      }
       const r = e.target.closest('[data-wrestore]'); if (r) { KS.widgetRestore(r.dataset.wrestore); return; }
       if (e.target.closest('[data-wrestore-all]')) { widgets.forEach((w) => KS.widgetRestore(w.key)); return; }
       place();
@@ -148,5 +287,17 @@
       if (opened) document.getElementById(opened.id).scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     });
     document.addEventListener('ks:widgets', place);
+
+    return {
+      place,
+      resetLayout() {
+        order = [...defOrder];
+        spans = Object.assign({}, defSpans);
+        try { localStorage.removeItem(sk + '.order'); localStorage.removeItem(sk + '.spans'); } catch (e) {}
+        widgets.forEach((w) => { KS.widgetState(w.key).setMin(false); KS.widgetState(w.key).set(false); if (KS._w[w.key] && KS._w[w.key].render) KS._w[w.key].render(KS._w[w.key].el); });
+        place();
+        if (KS.paintBell) KS.paintBell();
+      },
+    };
   };
 })();

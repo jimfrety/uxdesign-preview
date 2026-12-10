@@ -22,34 +22,383 @@
   <script src="shared/my-work.js"></script>
   <script src="shared/recent-docs.js"></script>
   <script src="shared/verifications.js"></script>
+  <script src="shared/evidence-data.js"></script>
   <script>
   (function () {
     'use strict';
+    const esc = KS.esc, icon = KS.icon;
     KS.mountShell('Dashboard', { bare: true });
+
+    /* Greeting & date (matching Keystone dashboard header) */
+    const now = new Date();
+    const hour = now.getHours();
+    const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    const dateStr = now.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const firstName = ((KS.session && KS.session.user && KS.session.user().name) || 'Jennifer Park').split(' ')[0];
+
+    /* Scope state: defaults to "Me", supports "All" or multi-selecting Groups and/or Individuals */
+    const GROUPS = [
+      { id: 'grp-pds', name: 'Product Disclosure', members: ['Jennifer Park', 'Sarah Chen'] },
+      { id: 'grp-comp', name: 'Compliance & Risk', members: ['Sarah Chen', 'Priya Nair'] },
+      { id: 'grp-legal', name: 'Legal & Governance', members: ['Michael Torres', 'Jennifer Park'] },
+      { id: 'grp-act', name: 'Actuarial', members: ['Priya Nair', 'Michael Torres'] },
+    ];
+    const PEOPLE = KS.owners.map((o) => o.name);
+    const SCOPE = (() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem('ks.dash.scope') || 'null');
+        if (saved) return { mode: saved.mode || 'me', groups: new Set(saved.groups || []), people: new Set(saved.people || []) };
+      } catch (e) {}
+      return { mode: 'me', groups: new Set(), people: new Set() };
+    })();
+    const saveScope = () => {
+      try { localStorage.setItem('ks.dash.scope', JSON.stringify({ mode: SCOPE.mode, groups: [...SCOPE.groups], people: [...SCOPE.people] })); } catch (e) {}
+    };
+    const scopeSummary = () => {
+      if (SCOPE.mode === 'me') return 'Me';
+      if (SCOPE.mode === 'all') return 'All';
+      const labels = [
+        ...[...SCOPE.groups].map((id) => (GROUPS.find((g) => g.id === id) || {}).name).filter(Boolean),
+        ...[...SCOPE.people],
+      ];
+      if (!labels.length) return 'Me';
+      if (labels.length === 1) return labels[0];
+      if (labels.length === 2) return `${labels[0]}, ${labels[1]}`;
+      return `${labels[0]} +${labels.length - 1}`;
+    };
+    const scopeFactor = () => {
+      if (SCOPE.mode === 'me') return 1;
+      if (SCOPE.mode === 'all') return 3;
+      const members = new Set([...SCOPE.people]);
+      SCOPE.groups.forEach((gid) => {
+        const g = GROUPS.find((x) => x.id === gid);
+        if (g) g.members.forEach((m) => members.add(m));
+      });
+      return Math.max(1, Math.min(3, members.size));
+    };
+
+    const SEARCH = { cat: 'Document', q: '' };
+    const SEARCH_CATS = ['Document', 'Packages', 'Verifications', 'Evidence', 'All'];
+
     document.getElementById('bareMain').innerHTML = `
       <div class="flex-1 min-h-0 overflow-y-auto bg-light-surface-wave">
-        <div class="px-xl py-lg bg-light-surface border-b border-light-outline-subtle">
-          <h1 class="font-headline text-headline-lg">Dashboard</h1>
-          <p class="text-body-sm text-light-on-surface-variant mt-xs">What needs your attention, and where you were working.</p>
-        </div>
-        <div class="p-lg flex flex-col gap-lg">
+        <div class="w-full px-xl pt-xl pb-2xl flex flex-col gap-lg">
+          <!-- Top header: greeting + integrated search bar -->
+          <div class="flex flex-wrap items-start justify-between gap-lg">
+            <div>
+              <h1 class="font-headline text-[26px] leading-tight font-semibold text-light-on-surface">${esc(greeting)}, ${esc(firstName)}</h1>
+              <p class="text-body-sm text-light-on-surface-variant mt-1">${esc(dateStr)}</p>
+            </div>
+            <form id="dashSearchForm" class="flex items-stretch gap-xs w-full sm:w-auto">
+              <div class="flex items-stretch rounded-sm border border-light-outline-input bg-light-surface focus-within:border-light-primary overflow-hidden flex-1 sm:w-[400px]">
+                <select id="dashSearchCat" aria-label="Search category" class="border-0 border-r border-light-outline-subtle bg-light-surface-subtle/60 pl-sm pr-lg py-xs text-body-sm text-light-on-surface focus:ring-0 cursor-pointer">
+                  ${SEARCH_CATS.map((c) => `<option value="${c}">${c}</option>`).join('')}
+                </select>
+                <div class="relative flex-1 flex items-center">
+                  <span class="pl-sm text-light-on-surface-muted pointer-events-none flex items-center">${icon('search', 18)}</span>
+                  <input id="dashSearchInput" type="search" placeholder="Search…" class="w-full border-0 bg-transparent px-sm py-xs text-body-sm text-light-on-surface placeholder:text-light-on-surface-muted focus:ring-0">
+                </div>
+              </div>
+              <button type="submit" class="px-lg py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0">Search</button>
+            </form>
+          </div>
+
+          <!-- Inline quick-search results (shown when user searches) -->
+          <div id="dashSearchResults" class="hidden"></div>
+
+          <!-- Scope & layout toolbar -->
+          <div class="relative z-20 flex flex-wrap items-center justify-between gap-md pt-xs border-t border-light-outline-subtle">
+            <div id="scopeBar" class="flex flex-wrap items-center gap-xs"></div>
+            <div class="flex items-center gap-sm">
+              <span class="hidden md:inline-flex items-center gap-1 text-label-sm text-light-on-surface-muted">${icon('drag_indicator', 15)}Drag cards to reorder · resize width</span>
+              <button type="button" id="dashResetLayout" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface hover:text-light-on-surface">${icon('restart_alt', 17)}Reset layout</button>
+            </div>
+          </div>
+
+          <!-- Urgent triage banner -->
           <section id="triage" aria-label="Urgent triage" class="hidden"></section>
+
+          <!-- Customizable 12-column widget grid -->
           <div id="widgets"></div>
         </div>
       </div>`;
-    /* Widgets share one frame (shared/widgets.js) and sit in a 12-column grid, 7 and 5 wide as in the Stitch design.
-       Add a widget by adding a line here. */
-    KS.widgetGrid(document.getElementById('widgets'), [
+
+    /* Render Scope dropdown */
+    function renderScope(keepOpen) {
+      const label = scopeSummary();
+      const isDefault = SCOPE.mode === 'me';
+      const bar = document.getElementById('scopeBar');
+      bar.innerHTML = `
+        <details id="ddScope" class="relative" ${keepOpen ? 'open' : ''}>
+          <summary class="list-none cursor-pointer inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md ${isDefault ? 'text-light-on-surface hover:bg-light-surface' : 'text-light-primary bg-light-primary-container/60'}">
+            <span class="text-light-on-surface-variant font-normal">Scope:</span>
+            <span class="font-medium">${esc(label)}</span>
+            ${icon('keyboard_arrow_down', 18)}
+          </summary>
+          <div class="absolute left-0 mt-1 w-72 rounded-md border border-light-outline-subtle bg-light-surface shadow-lg py-xs z-30">
+            <div class="px-md py-xs text-label-sm text-light-on-surface-muted uppercase tracking-wider">Quick scope</div>
+            <button type="button" data-scope-mode="me" class="w-full text-left px-md py-xs text-body-sm flex items-center justify-between hover:bg-light-surface-subtle ${SCOPE.mode === 'me' ? 'text-light-primary font-medium bg-light-primary-container/30' : 'text-light-on-surface'}">
+              <span class="flex items-center gap-sm">${icon('person', 16)}Me <span class="text-light-on-surface-muted font-normal">(${esc(firstName)})</span></span>
+              ${SCOPE.mode === 'me' ? icon('check', 16) : ''}
+            </button>
+            <button type="button" data-scope-mode="all" class="w-full text-left px-md py-xs text-body-sm flex items-center justify-between hover:bg-light-surface-subtle ${SCOPE.mode === 'all' ? 'text-light-primary font-medium bg-light-primary-container/30' : 'text-light-on-surface'}">
+              <span class="flex items-center gap-sm">${icon('public', 16)}All <span class="text-light-on-surface-muted font-normal">(Everyone)</span></span>
+              ${SCOPE.mode === 'all' ? icon('check', 16) : ''}
+            </button>
+
+            <div class="border-t border-light-outline-subtle my-xs"></div>
+            <div class="px-md py-xs text-label-sm text-light-on-surface-muted uppercase tracking-wider">Groups</div>
+            ${GROUPS.map((g) => {
+              const on = SCOPE.mode === 'custom' && SCOPE.groups.has(g.id);
+              return `<button type="button" data-scope-group="${g.id}" class="w-full text-left px-md py-xs text-body-sm flex items-center gap-sm hover:bg-light-surface-subtle ${on ? 'text-light-primary font-medium' : 'text-light-on-surface'}">
+                <span class="w-4 h-4 rounded-xs border flex items-center justify-center shrink-0 ${on ? 'bg-light-primary border-light-primary text-light-on-primary' : 'border-light-outline-input bg-light-surface'}">${on ? icon('check', 13) : ''}</span>
+                <span class="flex-1 truncate">${esc(g.name)}</span>
+                <span class="text-label-sm text-light-on-surface-muted">${g.members.length}</span>
+              </button>`;
+            }).join('')}
+
+            <div class="border-t border-light-outline-subtle my-xs"></div>
+            <div class="px-md py-xs text-label-sm text-light-on-surface-muted uppercase tracking-wider">Individuals</div>
+            ${PEOPLE.map((name) => {
+              const on = SCOPE.mode === 'custom' && SCOPE.people.has(name);
+              return `<button type="button" data-scope-person="${esc(name)}" class="w-full text-left px-md py-xs text-body-sm flex items-center gap-sm hover:bg-light-surface-subtle ${on ? 'text-light-primary font-medium' : 'text-light-on-surface'}">
+                <span class="w-4 h-4 rounded-xs border flex items-center justify-center shrink-0 ${on ? 'bg-light-primary border-light-primary text-light-on-primary' : 'border-light-outline-input bg-light-surface'}">${on ? icon('check', 13) : ''}</span>
+                ${KS.avatar(name, 'w-5 h-5')}
+                <span class="flex-1 truncate">${esc(name)}${name.startsWith(firstName) ? ' (Me)' : ''}</span>
+              </button>`;
+            }).join('')}
+
+            ${!isDefault ? `<div class="border-t border-light-outline-subtle mt-xs pt-xs px-md py-xs flex justify-between items-center">
+              <button type="button" data-scope-clear class="text-label-sm text-light-primary hover:underline">Reset to Me</button>
+              <button type="button" data-scope-done class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">Done</button>
+            </div>` : ''}
+          </div>
+        </details>
+        ${!isDefault ? `<button type="button" data-scope-clear title="Reset scope to Me" aria-label="Clear Scope filter" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface hover:text-light-on-surface">${icon('close', 16)}</button>` : ''}`;
+    }
+
+    document.getElementById('scopeBar').addEventListener('click', (e) => {
+      const m = e.target.closest('[data-scope-mode]');
+      if (m) {
+        SCOPE.mode = m.dataset.scopeMode;
+        SCOPE.groups.clear(); SCOPE.people.clear();
+        saveScope(); renderScope(false); paintTriage();
+        KS.toast(`Dashboard scope: ${scopeSummary()}`);
+        return;
+      }
+      const g = e.target.closest('[data-scope-group]');
+      if (g) {
+        SCOPE.mode = 'custom';
+        const id = g.dataset.scopeGroup;
+        if (SCOPE.groups.has(id)) SCOPE.groups.delete(id); else SCOPE.groups.add(id);
+        if (!SCOPE.groups.size && !SCOPE.people.size) SCOPE.mode = 'me';
+        saveScope(); renderScope(true); paintTriage();
+        return;
+      }
+      const p = e.target.closest('[data-scope-person]');
+      if (p) {
+        SCOPE.mode = 'custom';
+        const name = p.dataset.scopePerson;
+        if (SCOPE.people.has(name)) SCOPE.people.delete(name); else SCOPE.people.add(name);
+        if (!SCOPE.groups.size && !SCOPE.people.size) SCOPE.mode = 'me';
+        saveScope(); renderScope(true); paintTriage();
+        return;
+      }
+      if (e.target.closest('[data-scope-clear]')) {
+        SCOPE.mode = 'me'; SCOPE.groups.clear(); SCOPE.people.clear();
+        saveScope(); renderScope(false); paintTriage();
+        return;
+      }
+      if (e.target.closest('[data-scope-done]')) {
+        renderScope(false);
+      }
+    });
+    document.addEventListener('click', (e) => {
+      const dd = document.getElementById('ddScope');
+      if (dd && dd.open && e.target.isConnected && !e.target.closest('#ddScope')) dd.open = false;
+    });
+
+    /* Search handler */
+    function renderSearchResults() {
+      const box = document.getElementById('dashSearchResults');
+      const q = SEARCH.q.trim().toLowerCase();
+      if (!q) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+      const hits = [];
+      const pkgs = (KS.pkgs && KS.pkgs.all) ? KS.pkgs.all() : [];
+      pkgs.forEach((pk) => {
+        if ((SEARCH.cat === 'Packages' || SEARCH.cat === 'All') && pk.name.toLowerCase().includes(q)) {
+          hits.push({ kind: 'Package', title: pk.name, sub: pk.status || 'Active', href: `process-control.html?package=${encodeURIComponent(pk.id)}` });
+        }
+        (pk.docs || []).forEach((d) => {
+          if ((SEARCH.cat === 'Document' || SEARCH.cat === 'All') && (d.title + ' ' + (d.owner || '')).toLowerCase().includes(q)) {
+            hits.push({ kind: 'Document', title: d.title, sub: `${pk.name} · ${d.owner || ''}`, href: 'editor.html' });
+          }
+        });
+      });
+      const destMap = { Document: 'browse.html', Packages: 'process-control.html', Verifications: 'verifications.html', Evidence: 'evidence-library.html', All: 'browse.html' };
+      const dest = destMap[SEARCH.cat] || 'browse.html';
+      box.classList.remove('hidden');
+      box.className = 'bg-light-surface border border-light-outline-subtle rounded-md p-md flex flex-col gap-sm shadow-xs';
+      box.innerHTML = `<div class="flex items-center justify-between gap-md">
+          <div class="text-body-sm text-light-on-surface-variant">Showing <b class="text-light-on-surface">${hits.length}</b> ${esc(SEARCH.cat.toLowerCase())} ${hits.length === 1 ? 'result' : 'results'} for "<b class="text-light-on-surface">${esc(SEARCH.q)}</b>"</div>
+          <div class="flex items-center gap-md">
+            <a href="${dest}" class="text-label-md text-light-primary hover:underline">Open in ${esc(SEARCH.cat === 'Document' || SEARCH.cat === 'All' ? 'Browse' : SEARCH.cat)}</a>
+            <button type="button" id="dashSearchClear" class="text-label-sm text-light-on-surface-variant hover:text-light-on-surface">Dismiss</button>
+          </div>
+        </div>
+        ${hits.length ? `<ul class="divide-y divide-light-outline-subtle">${hits.slice(0, 5).map((h) => `<li class="py-xs flex items-center justify-between gap-md">
+          <div class="min-w-0"><span class="text-label-sm text-light-primary mr-sm">${h.kind}</span><a href="${h.href}" class="text-body-sm font-medium text-light-on-surface hover:text-light-primary">${esc(h.title)}</a><span class="text-body-sm text-light-on-surface-variant ml-sm">${esc(h.sub)}</span></div>
+          <a href="${h.href}" class="text-label-sm text-light-primary hover:underline shrink-0">Open</a>
+        </li>`).join('')}</ul>` : `<p class="text-body-sm text-light-on-surface-muted">No quick matches in dashboard items — try <a href="${dest}" class="text-light-primary hover:underline">full search in ${esc(SEARCH.cat === 'Document' || SEARCH.cat === 'All' ? 'Browse' : SEARCH.cat)}</a>.</p>`}`;
+      document.getElementById('dashSearchClear')?.addEventListener('click', () => {
+        SEARCH.q = '';
+        document.getElementById('dashSearchInput').value = '';
+        renderSearchResults();
+      });
+    }
+    document.getElementById('dashSearchForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      SEARCH.cat = document.getElementById('dashSearchCat').value;
+      SEARCH.q = document.getElementById('dashSearchInput').value;
+      renderSearchResults();
+    });
+    document.getElementById('dashSearchInput').addEventListener('input', (e) => {
+      if (!e.target.value) { SEARCH.q = ''; renderSearchResults(); }
+    });
+
+    /* Favourites widget (items from Browse Favourites folder) */
+    const FAV_ITEMS = [
+      { id: '2749165', name: 'MyOrg Monthly Fact Sheet Foundation Document', sub: 'Foundation document · v0.11', type: 'Document', status: 'Draft', owner: 'Jennifer Park', folder: 'Documents', href: 'editor.html' },
+      { id: '9801592', name: 'Amendment C49arat', sub: 'Planning scheme amendment · v0.5', type: 'Document', status: 'Draft', owner: 'Jennifer Park', folder: 'Documents', href: 'editor-dtp.html' },
+      { id: 'd1', name: 'PDS — Growth Fund (2026 Q2)', sub: 'Investment · Current', type: 'PDF', status: 'Approved', owner: 'Priya Naidoo', folder: 'Documents', href: 'browse.html' },
+      { id: 'd3', name: 'TMD — Growth Fund (2026 Q2)', sub: 'TMD · Current', type: 'PDF', status: 'Approved', owner: 'Marcus Chen', folder: 'Documents', href: 'browse.html', issue: 'Verification failed: 2 of 14 checks' },
+      { id: 'c2', name: 'Risk profile clause set', sub: 'Risk · Cross-product', type: 'Document', status: 'Approved', owner: 'Elaine Poh', folder: 'Clause banks', href: 'browse.html' },
+      { id: 'm1', name: 'Investment master shell', sub: 'PDS shell · 2026', type: 'Document', status: 'Locked', owner: 'Joe Bishop', folder: 'Master shells', href: 'browse.html' },
+      { id: 'm2', name: 'Super short-form shell (draft)', sub: 'PDS shell · 2026', type: 'Document', status: 'Draft', owner: 'Elaine Poh', folder: 'Master shells', href: 'browse.html' },
+      { id: 'n5', name: 'Risk profile descriptions', sub: 'Cross-product reference', type: 'Document', status: 'Approved', owner: 'Priya Naidoo', folder: 'Content', href: 'browse.html' },
+      { id: 'n6', name: 'Investment strategy — Growth', sub: 'KS-CON-1244', type: 'Document', status: 'Approved', owner: 'Aisha Patel', folder: 'Content', href: 'browse.html' },
+      { id: 'f1', name: 'Distributor onboarding form (2026)', sub: 'TMD · Distributor controls', type: 'FORM', status: 'Approved', owner: 'Marcus Chen', folder: 'Forms', href: 'browse.html' },
+      { id: 't1', name: 'PDS publication template', sub: 'Approved · Q2 cycle', type: 'Document', status: 'Approved', owner: 'Sarah Chen', folder: 'Templates', href: 'browse.html' },
+    ];
+    function mountFavourites(el) {
+      let folderFilter = '';
+      const statusTone = (st) => st === 'Approved' ? 'success' : st === 'Locked' ? 'warning' : 'info';
+      const rowHtml = (it) => `<li class="py-sm flex items-center justify-between gap-md">
+        <div class="flex items-start gap-sm min-w-0">
+          <span class="material-symbols-outlined text-[#F5A524] mt-0.5 shrink-0" style="font-size:18px;font-variation-settings:'FILL' 1" aria-hidden="true">star</span>
+          <div class="min-w-0">
+            <a href="${it.href}" class="text-body-sm font-medium text-light-on-surface hover:text-light-primary block truncate">${esc(it.name)}</a>
+            <p class="text-label-sm text-light-on-surface-variant truncate">${esc(it.sub)} · ${esc(it.folder)}${it.issue ? ` · <span class="text-light-error">${esc(it.issue)}</span>` : ''}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-xs shrink-0">
+          ${KS.chip(it.status, statusTone(it.status))}
+          <a href="${it.href}" class="p-1 rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-primary" title="Open ${esc(it.name)}" aria-label="Open ${esc(it.name)}">${icon('open_in_new', 16)}</a>
+        </div>
+      </li>`;
+      function render() {
+        const list = folderFilter ? FAV_ITEMS.filter((x) => x.folder === folderFilter) : FAV_ITEMS;
+        const folders = [...new Set(FAV_ITEMS.map((x) => x.folder))];
+        const summary = `<ul class="divide-y divide-light-outline-subtle">${FAV_ITEMS.slice(0, 5).map(rowHtml).join('')}</ul>`;
+        const body = `<div class="px-lg pb-lg flex flex-col gap-md">
+          <div class="flex flex-wrap items-center gap-xs">
+            <button type="button" data-fav-f="" class="px-sm py-xs rounded-sm text-label-sm ${!folderFilter ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-subtle text-light-on-surface-variant hover:text-light-on-surface'}">All (${FAV_ITEMS.length})</button>
+            ${folders.map((f) => `<button type="button" data-fav-f="${esc(f)}" class="px-sm py-xs rounded-sm text-label-sm ${folderFilter === f ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-subtle text-light-on-surface-variant hover:text-light-on-surface'}">${esc(f)}</button>`).join('')}
+          </div>
+          <ul class="divide-y divide-light-outline-subtle max-h-[340px] overflow-y-auto">${list.map(rowHtml).join('')}</ul>
+        </div>`;
+        el.innerHTML = KS.widgetCard({
+          key: 'favs', title: 'Favourites', icon: 'star', iconCls: 'text-[#F5A524]',
+          badge: FAV_ITEMS.length, sub: 'Starred items from Browse',
+          href: 'browse.html', hrefLabel: 'Browse',
+          summary, body,
+        });
+      }
+      el.addEventListener('click', (e) => {
+        const fb = e.target.closest('[data-fav-f]');
+        if (fb) { folderFilter = fb.dataset.favF; render(); }
+      });
+      render();
+      KS.widgetBind(el, 'favs', render);
+    }
+
+    /* Evidence library widget (library dashboard operations items) */
+    function mountEvidenceLib(el) {
+      const EV = window.KSEvidence;
+      function render() {
+        const st = EV.stats();
+        const libs = EV.libraries();
+        const t = st.totalLibs || 1;
+        const pct = (n) => Math.round((n / t) * 100);
+        const summary = `<div class="flex flex-col gap-md">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-sm">
+            ${KS.kpi({ label: 'Active libraries', value: `${st.liveLibs}/${st.totalLibs}`, tone: 'success', hint: 'Live & editable', attrs: 'data-ev-go="evidence-library.html"' })}
+            ${KS.kpi({ label: 'Evidence volume', value: st.total, tone: 'info', hint: `${st.totalLinks} linked usages`, attrs: 'data-ev-go="evidence-library.html"' })}
+            ${KS.kpi({ label: 'Publicly hosted', value: st.pubItems, tone: 'purple', hint: `Across ${st.pubLibs} ${st.pubLibs === 1 ? 'library' : 'libraries'}`, attrs: 'data-ev-go="evidence-library.html"' })}
+            ${KS.kpi({ label: 'Maintenance alerts', value: st.stale, tone: st.stale ? 'warning' : 'neutral', hint: 'Source changed / review', attrs: 'data-ev-go="evidence-library.html"' })}
+          </div>
+          <div class="rounded-sm bg-light-surface-subtle/60 border border-light-outline-subtle px-md py-sm">
+            <div class="flex items-center justify-between text-label-sm mb-xs">
+              <span class="font-medium text-light-on-surface">Library health</span>
+              <span class="text-light-on-surface-variant tabular-nums">${st.totalLibs} libraries · ${st.aiLibs}/${st.totalLibs} AI indexed · ${st.pubLibs} public URLs</span>
+            </div>
+            <div class="h-2 rounded-full overflow-hidden flex bg-light-surface">
+              <span style="width:${pct(st.liveLibs)}%" class="bg-light-success" title="Live: ${st.liveLibs}"></span>
+              <span style="width:${pct(st.roLibs)}%" class="bg-light-warning" title="Read-only: ${st.roLibs}"></span>
+              <span style="width:${pct(st.archLibs)}%" class="bg-light-outline" title="Archived: ${st.archLibs}"></span>
+            </div>
+            <div class="flex flex-wrap items-center gap-md mt-xs text-label-sm text-light-on-surface-variant">
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-light-success"></span>Live <b class="text-light-on-surface tabular-nums">${st.liveLibs}</b></span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-light-warning"></span>Read-only <b class="text-light-on-surface tabular-nums">${st.roLibs}</b></span>
+              <span class="inline-flex items-center gap-1"><span class="w-2 h-2 rounded-xs bg-light-outline"></span>Archived <b class="text-light-on-surface tabular-nums">${st.archLibs}</b></span>
+            </div>
+          </div>
+        </div>`;
+        const body = `<div class="px-lg pb-lg flex flex-col gap-md">
+          ${summary}
+          <ul class="divide-y divide-light-outline-subtle border-t border-light-outline-subtle">
+            ${libs.map((l) => `<li class="py-sm flex items-center justify-between gap-md">
+              <div class="min-w-0">
+                <a href="evidence-library.html" class="text-body-sm font-medium text-light-on-surface hover:text-light-primary block truncate">${esc(l.name)}</a>
+                <p class="text-label-sm text-light-on-surface-variant truncate">${esc(l.owner)} · ${EV.itemsIn(l.id).length} items${l.publicHosting ? ' · Public URL' : ''}</p>
+              </div>
+              <div class="flex items-center gap-xs shrink-0">
+                ${KS.chip(l.state || 'Live', l.state === 'Live' ? 'success' : l.state === 'Read-only' ? 'warning' : 'neutral')}
+                ${KS.chip(l.classification, l.classification === 'Confidential' ? 'warning' : l.classification === 'Public' ? 'success' : 'info')}
+              </div>
+            </li>`).join('')}
+          </ul>
+        </div>`;
+        el.innerHTML = KS.widgetCard({
+          key: 'evlib', title: 'Evidence library', icon: 'inventory_2', iconCls: 'text-light-primary',
+          badge: st.totalLibs, sub: 'Library operations & health',
+          href: 'evidence-library.html', hrefLabel: 'Evidence library',
+          summary, body,
+        });
+      }
+      el.addEventListener('click', (e) => {
+        const go = e.target.closest('[data-ev-go]');
+        if (go) window.location.href = go.dataset.evGo;
+      });
+      render();
+      KS.widgetBind(el, 'evlib', render);
+    }
+
+    /* Customizable 12-column widget grid (drag & drop reorder + adjustable widths) */
+    const gridCtrl = KS.widgetGrid(document.getElementById('widgets'), [
       { key: 'attn', id: 'w-mywork', span: 7, mount: KS.myWork.mount },
       { key: 'recent', id: 'w-recent', span: 5, mount: KS.recentDocs.mount },
       { key: 'pkgalerts', id: 'w-pkgalerts', span: 7, mount: KS.packageAlerts.mount },
       { key: 'verifs', id: 'w-verifs', span: 5, mount: KS.verifications.mount },
-    ]);
+      { key: 'favs', id: 'w-favs', span: 6, mount: mountFavourites },
+      { key: 'evlib', id: 'w-evlib', span: 6, mount: mountEvidenceLib },
+    ], { customizable: true, storageKey: 'ks.dash' });
 
-    /* Triage bar: the few things that cannot wait, with a button for each. Built from the same sample data as the widgets below. */
-    const esc = KS.esc, tri = document.getElementById('triage');
+    /* Triage bar: reflects active Scope */
+    const tri = document.getElementById('triage');
     function paintTriage() {
-      const u = KS.myWork.urgent(), b = KS.packageAlerts.blocked(), n = u.overdue + b.blocked;
+      const u = KS.myWork.urgent(), b = KS.packageAlerts.blocked(), f = scopeFactor();
+      const n = (u.overdue + b.blocked) * f;
       KS._w.triage = { title: 'Urgent blockers', icon: 'notification_important', iconCls: 'text-light-error', badge: n, el: tri, render: paintTriage };
       const min = KS.widgetState('triage').min;
       tri.classList.toggle('hidden', !n); tri.classList.toggle('flex', !!n);
@@ -57,27 +406,36 @@
       if (!n) return;
       if (min) {
         tri.className = 'flex items-center gap-sm text-body-sm text-light-on-surface-variant';
-        tri.innerHTML = `${KS.icon('notifications', 18)}<span>Urgent blockers is minimised. It waits under the bell at the top right.</span><button type="button" data-wrestore="triage" class="text-label-md text-light-primary hover:underline">Restore</button>`;
+        tri.innerHTML = `${icon('notifications', 18)}<span>Urgent blockers is minimised. It waits under the bell at the top right.</span><button type="button" data-wrestore="triage" class="text-label-md text-light-primary hover:underline">Restore</button>`;
         return;
       }
       const parts = [];
-      if (u.top) parts.push(`${esc(u.top.title)} (overdue ${u.days} ${u.days === 1 ? 'day' : 'days'})${u.overdue > 1 ? `, +${u.overdue - 1} more overdue` : ''}`);
-      if (b.top) parts.push(`${b.blocked} blocked ${b.blocked === 1 ? 'item' : 'items'} in ${esc(b.top.pkg.name)}`);
+      if (u.top) parts.push(`${esc(u.top.title)} (overdue ${u.days} ${u.days === 1 ? 'day' : 'days'})${u.overdue * f > 1 ? `, +${u.overdue * f - 1} more overdue` : ''}`);
+      if (b.top) parts.push(`${b.blocked * f} blocked ${b.blocked * f === 1 ? 'item' : 'items'} in ${esc(b.top.pkg.name)}`);
+      const scopeTag = SCOPE.mode === 'me' ? '' : `<span class="ml-sm px-2 py-0.5 rounded-sm bg-light-primary-container text-light-primary text-label-sm font-medium">${esc(scopeSummary())}</span>`;
       tri.className = 'bg-light-surface border border-light-outline-subtle border-l-4 border-l-light-error rounded-md px-lg py-md flex flex-wrap items-center justify-between gap-md';
-      tri.innerHTML = `<div class="flex items-center gap-md min-w-0">${KS.icon('notification_important', 20, 'text-light-error shrink-0')}
-          <div class="min-w-0"><p class="text-title-sm text-light-on-surface">${n} urgent ${n === 1 ? 'blocker needs' : 'blockers need'} action today</p>
+      tri.innerHTML = `<div class="flex items-center gap-md min-w-0">${icon('notification_important', 20, 'text-light-error shrink-0')}
+          <div class="min-w-0"><p class="text-title-sm text-light-on-surface flex items-center flex-wrap">${n} urgent ${n === 1 ? 'blocker needs' : 'blockers need'} action today${scopeTag}</p>
             <p class="text-body-sm text-light-on-surface-variant">${parts.join(' · ')}</p></div></div>
         <div class="flex items-center gap-sm shrink-0">
           ${u.top ? `<button type="button" data-tri-task="${u.top.id}" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Review task</button>` : ''}
           ${b.top ? `<a href="process-control.html?package=${encodeURIComponent(b.top.pkg.id)}&alerts=1" class="px-md py-xs rounded-sm border border-light-outline bg-light-surface text-light-on-surface text-label-md hover:bg-light-surface-subtle">Open blocked package</a>` : ''}
-          <button type="button" data-wmin data-wkey="triage" aria-label="Minimise Urgent blockers" title="Minimise. It waits under the bell at the top right." class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('remove', 20)}</button></div>`;
+          <button type="button" data-wmin data-wkey="triage" aria-label="Minimise Urgent blockers" title="Minimise. It waits under the bell at the top right." class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close', 20)}</button></div>`;
     }
     tri.addEventListener('click', (e) => {
       if (e.target.closest('[data-wmin]')) return KS.widgetMinimise('triage');
       if (e.target.closest('[data-wrestore]')) return KS.widgetRestore('triage');
       const t = e.target.closest('[data-tri-task]'); if (t) KS.myWork.openTask(t.dataset.triTask);
     });
+    document.getElementById('dashResetLayout').addEventListener('click', () => {
+      KS.widgetState('triage').setMin(false);
+      gridCtrl.resetLayout();
+      paintTriage();
+      KS.toast('Dashboard layout reset to default');
+    });
     document.getElementById('widgets').addEventListener('click', () => setTimeout(paintTriage, 0));
+
+    renderScope(false);
     paintTriage();
   })();
   </script>

@@ -79,32 +79,79 @@
       $('toolbar').innerHTML = KS.toolbarShell(left, right);
     }
 
-    function summary() {
-      const counts = VERIF_STATUS.map((v) => ({ v, n: cur.docs.filter((d) => d.verif === v).length, color: KS.VERIF_COLORS[v] }));
-      const card = (ic, title, meta, body) => `<article class="bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col justify-start gap-md min-w-0">
-        <div class="flex items-center justify-between"><div class="flex items-center gap-sm">${icon(ic, 18, 'text-light-on-surface-variant')}<h2 class="text-title-sm">${title}</h2></div>${meta}</div>${body}</article>`;
-      /* Overview rows are filters on the package grid below. Click one to filter, click it again to clear. */
-      const fbtn = (key, val, label, inner, cls = '') => { const on = S.f[key] === val; return `<button type="button" data-ovf="${key}" data-val="${esc(val)}" aria-pressed="${on}" title="${on ? 'Clear this filter' : `Filter the package grid: ${esc(label)}`}" class="w-full text-left rounded-sm px-xs py-0.5 -mx-xs transition-colors ${on ? 'bg-light-primary-container ring-1 ring-light-primary' : 'hover:bg-light-surface-subtle'} ${cls}">${inner}</button>`; };
-      const legend = (rows) => `<dl class="flex-1 basis-40 flex flex-col gap-xs min-w-0">${rows.map(([l, n, c, key, val]) => { const inner = `<span class="flex items-center justify-between gap-sm text-body-sm"><span class="flex items-center gap-xs text-light-on-surface-variant min-w-0"><span class="w-2 h-2 rounded-full shrink-0" style="background:${c}"></span><span class="truncate" title="${l}">${l}</span></span><span class="font-mono text-mono-sm tabular-nums">${n}</span></span>`;
-        return `<div>${key ? fbtn(key, val, l, inner) : `<div class="px-xs py-0.5 -mx-xs opacity-60 cursor-default" title="${l} is content inside items, so there is nothing to filter the grid by">${inner}</div>`}</div>`; }).join('')}</dl>`;
-      /* Large ring with the total in the middle, so the chart reads at a glance next to its legend */
-      const ring = (parts, label, total, unit) => `<div class="relative w-36 h-36 shrink-0">${donut(parts, label, 'w-full h-full')}<span class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none"><span class="text-title-lg tabular-nums leading-none">${total}</span><span class="text-label-sm text-light-on-surface-muted mt-xs">${unit}</span></span></div>`;
-      const mono = (t) => `<span class="font-mono text-mono-sm text-light-on-surface-muted tabular-nums">${t}</span>`;
-      const owners = KS.owners.map((o) => ({ ...o, n: cur.docs.filter((d) => d.owner === o.name).length })).filter((o) => o.n);
-      const bTotal = cur.breakdown.reduce((a, b) => a + b[1], 0);
-      const shownRuns = cur.runs.slice(0, 3), more = cur.moreRuns + Math.max(0, cur.runs.length - 3);
-      const runs = shownRuns.length ? shownRuns.map((r) => { const pct = Math.round(((r.items - r.running - r.left) / r.items) * 100);
-        return `<div>${fbtn('wf', r.name, r.name, `<span class="flex items-center justify-between gap-sm text-body-sm"><span class="text-title-sm">${esc(r.name)}</span><span class="text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">${r.items} items</span></span>
-          <span class="block w-full h-1.5 bg-light-surface-subtle rounded-full overflow-hidden my-xs" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span class="block h-full bg-light-primary rounded-full" style="width:${pct}%"></span></span>
-          <span class="block text-label-sm text-light-on-surface-muted tabular-nums">${r.running} running · ${r.left} left · ${r.min} min</span>`)}</div>`; }).join('')
-        : `<p class="text-body-sm text-light-on-surface-variant">No workflows running. Select items and choose “Run workflow”.</p>`;
-      return `<section aria-label="Overview cards" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-md items-stretch">
-        ${card('verified_user', 'Verification', mono(`${cur.docs.length} total`), `<div class="flex flex-wrap items-center gap-lg">${ring(counts, 'Verification breakdown', cur.docs.length, 'total')}${legend(counts.map((c) => [c.v, c.n, c.color, 'verif', c.v]))}</div>`)}
-        ${card('group', 'Owners', mono(`${owners.length} users`), `<ul class="flex flex-col gap-sm">${owners.map((o) => `<li>${fbtn('owner', o.name, o.name, `<span class="flex items-center justify-between"><span class="flex items-center gap-sm min-w-0">${avatar(o.name)}<span class="text-body-sm truncate">${o.name}</span></span><span class="text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">${o.n} docs</span></span>`)}</li>`).join('')}</ul>`)}
-        ${card('description', 'Breakdown', mono(`${bTotal} items`), `<div class="flex flex-wrap items-center gap-lg">${ring(cur.breakdown.map(([, n, color]) => ({ n, color })), 'Content breakdown', bTotal, 'items')}${legend(cur.breakdown.map(([l, n, c]) => [l, n, c, ['Reusable content', 'Docs'].includes(l) ? 'kind' : '', l]))}</div>`)}
-        ${card('alt_route', 'Workflow', more ? `<span class="text-body-sm text-light-primary">+${more} more</span>` : '', `<div class="flex flex-col gap-sm">${runs}</div>`)}
-      </section>`;
+    /* Overview filter helpers shared by the 4 resizable/removable overview widgets */
+    const ovFbtn = (key, val, label, inner, cls = '') => { const on = S.f[key] === val; return `<button type="button" data-ovf="${key}" data-val="${esc(val)}" aria-pressed="${on}" title="${on ? 'Clear this filter' : `Filter the package grid: ${esc(label)}`}" class="w-full text-left rounded-sm px-xs py-0.5 -mx-xs transition-colors ${on ? 'bg-light-primary-container ring-1 ring-light-primary' : 'hover:bg-light-surface-subtle'} ${cls}">${inner}</button>`; };
+    const ovLegend = (rows) => `<dl class="flex-1 basis-32 flex flex-col gap-xs min-w-0">${rows.map(([l, n, c, key, val]) => { const inner = `<span class="flex items-center justify-between gap-sm text-body-sm"><span class="flex items-center gap-xs text-light-on-surface-variant min-w-0"><span class="w-2 h-2 rounded-full shrink-0" style="background:${c}"></span><span class="truncate" title="${l}">${l}</span></span><span class="font-mono text-mono-sm tabular-nums">${n}</span></span>`;
+      return `<div>${key ? ovFbtn(key, val, l, inner) : `<div class="px-xs py-0.5 -mx-xs opacity-60 cursor-default" title="${l} is content inside items, so there is nothing to filter the grid by">${inner}</div>`}</div>`; }).join('')}</dl>`;
+    const ovRing = (parts, label, total, unit) => `<div class="relative w-28 h-28 shrink-0">${donut(parts, label, 'w-full h-full')}<span class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none"><span class="text-title-md tabular-nums leading-none">${total}</span><span class="text-label-sm text-light-on-surface-muted mt-xs">${unit}</span></span></div>`;
+
+    const ovRenderers = {};
+    function mountOvVerif(el) {
+      function render() {
+        const total = cur.docs.length || 1;
+        const counts = VERIF_STATUS.map((v) => ({ label: v, n: cur.docs.filter((d) => d.verif === v).length, color: KS.VERIF_COLORS[v] }));
+        const stCounts = ITEM_STATE.map((st) => ({ label: st, n: cur.docs.filter((d) => (d.state || 'Not set') === st).length, color: KS.VERIF_COLORS[st] || '#9E9E9E' }));
+        const verPct = cur.docs.length ? Math.round((counts[0].n / cur.docs.length) * 100) : 0;
+        const barGraph = (key, title, right, rows) => {
+          const segs = rows.filter((r) => r.n).map((r) => {
+            const on = S.f[key] === r.label;
+            return `<button type="button" data-ovf="${key}" data-val="${esc(r.label)}" aria-pressed="${on}" title="Filter by ${esc(r.label)} (${r.n})" style="width:${(r.n / total) * 100}%;background:${r.color}" class="h-full transition-opacity ${S.f[key] && !on ? 'opacity-35' : 'hover:opacity-85'}"></button>`;
+          }).join('');
+          const chips = rows.map((r) => {
+            const on = S.f[key] === r.label;
+            return `<button type="button" data-ovf="${key}" data-val="${esc(r.label)}" aria-pressed="${on}" title="${on ? 'Clear filter' : `Filter by ${esc(r.label)}`}" class="inline-flex items-center gap-1 px-xs py-0.5 rounded-sm text-label-sm transition-colors ${on ? 'bg-light-primary-container ring-1 ring-light-primary text-light-primary font-medium' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}"><span class="w-2 h-2 rounded-full shrink-0" style="background:${r.color}"></span><span>${esc(r.label)}</span><b class="font-mono text-mono-sm tabular-nums text-light-on-surface">${r.n}</b></button>`;
+          }).join('');
+          return `<div class="flex flex-col gap-1.5">
+            <div class="flex items-baseline justify-between gap-sm text-label-sm"><span class="text-light-on-surface-muted">${esc(title)}</span>${right ? `<span class="tabular-nums text-light-on-surface-variant font-medium">${esc(right)}</span>` : ''}</div>
+            <div class="flex h-2.5 w-full rounded-full overflow-hidden bg-light-surface-subtle" role="group" aria-label="${esc(title)} chart">${segs}</div>
+            <div class="flex flex-wrap items-center gap-x-xs gap-y-0.5">${chips}</div>
+          </div>`;
+        };
+        const body = `<div class="px-lg pb-lg flex flex-col gap-md">
+          ${barGraph('verif', 'Verification status', `${verPct}% verified`, counts)}
+          <div class="pt-sm border-t border-light-outline-subtle">${barGraph('state', 'Verification state', '', stCounts)}</div>
+        </div>`;
+        el.innerHTML = KS.widgetCard({ key: 'pc-verif', title: 'Verification', icon: 'verified_user', flat: true, meta: `${cur.docs.length} total`, body });
+      }
+      ovRenderers.verif = render;
+      render();
+      KS.widgetBind(el, 'pc-verif', render);
     }
+    function mountOvOwners(el) {
+      function render() {
+        const owners = KS.owners.map((o) => ({ ...o, n: cur.docs.filter((d) => d.owner === o.name).length })).filter((o) => o.n);
+        const body = `<div class="px-lg pb-lg"><ul class="flex flex-col gap-sm">${owners.map((o) => `<li>${ovFbtn('owner', o.name, o.name, `<span class="flex items-center justify-between"><span class="flex items-center gap-sm min-w-0">${avatar(o.name)}<span class="text-body-sm truncate">${o.name}</span></span><span class="text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">${o.n} docs</span></span>`)}</li>`).join('')}</ul></div>`;
+        el.innerHTML = KS.widgetCard({ key: 'pc-owners', title: 'Owners', icon: 'group', flat: true, meta: `${owners.length} users`, body });
+      }
+      ovRenderers.owners = render;
+      render();
+      KS.widgetBind(el, 'pc-owners', render);
+    }
+    function mountOvBreak(el) {
+      function render() {
+        const bTotal = cur.breakdown.reduce((a, b) => a + b[1], 0);
+        const body = `<div class="px-lg pb-lg flex flex-wrap items-center gap-md">${ovRing(cur.breakdown.map(([, n, color]) => ({ n, color })), 'Content breakdown', bTotal, 'items')}${ovLegend(cur.breakdown.map(([l, n, c]) => [l, n, c, ['Reusable content', 'Docs'].includes(l) ? 'kind' : '', l]))}</div>`;
+        el.innerHTML = KS.widgetCard({ key: 'pc-break', title: 'Breakdown', icon: 'description', flat: true, meta: `${bTotal} items`, body });
+      }
+      ovRenderers.break = render;
+      render();
+      KS.widgetBind(el, 'pc-break', render);
+    }
+    function mountOvWorkflow(el) {
+      function render() {
+        const shownRuns = cur.runs.slice(0, 3), more = cur.moreRuns + Math.max(0, cur.runs.length - 3);
+        const runs = shownRuns.length ? shownRuns.map((r) => { const pct = Math.round(((r.items - r.running - r.left) / r.items) * 100);
+          return `<div>${ovFbtn('wf', r.name, r.name, `<span class="flex items-center justify-between gap-sm text-body-sm"><span class="text-title-sm">${esc(r.name)}</span><span class="text-body-sm text-light-on-surface-variant tabular-nums whitespace-nowrap">${r.items} items</span></span>
+            <span class="block w-full h-1.5 bg-light-surface-subtle rounded-full overflow-hidden my-xs" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><span class="block h-full bg-light-primary rounded-full" style="width:${pct}%"></span></span>
+            <span class="block text-label-sm text-light-on-surface-muted tabular-nums">${r.running} running · ${r.left} left · ${r.min} min</span>`)}</div>`; }).join('')
+          : `<p class="text-body-sm text-light-on-surface-variant">No workflows running. Select items and choose “Run workflow”.</p>`;
+        el.innerHTML = KS.widgetCard({ key: 'pc-wf', title: 'Workflow', icon: 'alt_route', flat: true, meta: more ? `+${more} more` : '', body: `<div class="px-lg pb-lg flex flex-col gap-sm">${runs}</div>` });
+      }
+      ovRenderers.wf = render;
+      render();
+      KS.widgetBind(el, 'pc-wf', render);
+    }
+    let ovGridCtrl = null;
 
     function filterBar() {
       const sel = (key, label, opts) => `<select data-filter="${key}" aria-label="${label}" class="rounded-sm border-0 bg-transparent text-body-sm text-light-on-surface-variant py-xs pl-sm pr-8 hover:bg-light-surface-subtle focus:ring-1 focus:ring-light-primary ${S.f[key] ? 'font-semibold text-light-primary' : ''}">
@@ -172,29 +219,49 @@
 
     function renderContent(focusId) {
       ATT = KS.pkgs.alerts(cur);
-      /* The four overview cards are a widget like Package alerts: minimise it and it waits under the bell.
-         The filters and the board below it are the working area and always stay on screen. */
-      const key = 'pkgoverview-pc', n = cur.docs.length;
-      const overview = KS.widgetCard({ key, title: 'Package overview', icon: 'dashboard', flat: true, meta: `${cur.name} · ${n} ${n === 1 ? 'item' : 'items'}`,
-        body: `<div class="px-lg pb-lg">${summary()}</div>` })
-        || `<div class="flex items-center gap-sm text-body-sm text-light-on-surface-variant">${icon('notifications', 18)}<span>Package overview is minimised. It waits under the bell at the top right.</span>
-        <button type="button" data-pcrestore class="text-label-md text-light-primary hover:underline">Restore</button></div>`;
-      $('content').innerHTML = `<div class="flex flex-col gap-lg">${overview}
-        <section aria-label="Package status" class="flex flex-col gap-md"><h2 class="text-title-md">Package status</h2>${filterBar()}${board()}</section></div>`;
+      const n = cur.docs.length;
+      if (!$('pcOverviewGrid')) {
+        $('content').innerHTML = `<div class="flex flex-col gap-lg">
+          <section aria-label="Package overview" class="flex flex-col gap-sm">
+            <div class="flex flex-wrap items-center justify-between gap-sm">
+              <div class="flex items-baseline gap-sm">
+                <h2 class="text-title-md">Package overview</h2>
+                <span id="pcOvMeta" class="text-body-sm text-light-on-surface-variant tabular-nums"></span>
+              </div>
+              <button type="button" id="pcOvReset" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface hover:text-light-on-surface">${icon('restart_alt', 17)}Reset overview layout</button>
+            </div>
+            <div id="pcOverviewGrid"></div>
+          </section>
+          <section id="pcStatusSec" aria-label="Package status" class="flex flex-col gap-md"></section>
+        </div>`;
+        ovGridCtrl = KS.widgetGrid($('pcOverviewGrid'), [
+          { key: 'pkgalerts-pc', id: 'w-pc-alerts', span: 4, mount: (el) => {
+            KS.packageAlerts.mount(el, { key: 'pkgalerts-pc', compact: true, getPkg: () => cur, onOpen: () => {
+              S.onlyAttn = true; S.selected.clear(); render(); $('pcStatusSec').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            } });
+            ovRenderers.alerts = () => { if (KS._w['pkgalerts-pc'] && KS._w['pkgalerts-pc'].render) KS._w['pkgalerts-pc'].render(el); };
+          } },
+          { key: 'pc-verif', id: 'w-pc-verif', span: 4, mount: mountOvVerif },
+          { key: 'pc-wf', id: 'w-pc-wf', span: 4, mount: mountOvWorkflow },
+          { key: 'pc-owners', id: 'w-pc-owners', span: 6, mount: mountOvOwners },
+          { key: 'pc-break', id: 'w-pc-break', span: 6, mount: mountOvBreak },
+        ], { customizable: true, storageKey: 'ks.pc.ov' });
+      } else {
+        Object.values(ovRenderers).forEach((fn) => fn());
+        if (ovGridCtrl) ovGridCtrl.place();
+      }
+      if ($('pcOvMeta')) $('pcOvMeta').textContent = `${cur.name} · ${n} ${n === 1 ? 'item' : 'items'}`;
+      $('pcStatusSec').innerHTML = `<h2 class="text-title-md">Package status</h2>${filterBar()}${board()}`;
       if (focusId) { const el = document.querySelector(`[data-doc="${focusId}"]`); if (el) el.focus(); }
     }
     function renderInspector() {
-      const n = S.selected.size, has = n > 0, wfs = ['PDS annual review', 'Regulatory change response', 'TMD refresh'];
-      const enabled = { add: true, remove: has, owners: has, workflow: has, verify: has, batch: has, report: true, rules: true, tags: true, 'tpl:apply': true, 'tpl:analyse': true, 'tpl:compliance': true };
-      wfs.forEach((w) => (enabled['wf:' + w] = has));
-      const hints = { remove: 'Select cards first', owners: 'Select cards first', workflow: 'Select cards first', verify: 'Select cards first', batch: 'Select cards first' };
-      wfs.forEach((w) => (hints['wf:' + w] = 'Select cards first'));
+      const n = S.selected.size, has = n > 0, hasDocs = cur.docs.length > 0;
+      const enabled = { add: true, remove: has, owners: has, workflow: hasDocs, verify: hasDocs, batch: hasDocs, report: true, rules: true, tags: true, 'wf:analyse': hasDocs, 'tpl:analyse': hasDocs, 'tpl:compliance': hasDocs };
+      const hints = { remove: 'Select cards first', owners: 'Select cards first', workflow: 'Add items to the package first', verify: 'Add items to the package first', batch: 'Add items to the package first', 'wf:analyse': 'Add items to the package first' };
       const acting = has
         ? `Acting on: <strong class="font-semibold text-light-on-surface">${n} selected ${n === 1 ? 'item' : 'items'}</strong> in ${esc(cur.name)} <button type="button" data-clearsel class="text-light-primary underline ml-xs">Clear</button>`
         : `Acting on: <strong class="font-semibold text-light-on-surface">${esc(cur.name)}</strong> — select cards to target them`;
-      /* How many items each workflow is running on in this package */
-      const workflowItems = {}; wfs.forEach((w) => { const r = cur.runs.find((x) => x.name === w); workflowItems[w] = { items: r ? r.items : 0, detail: r ? `${w}: running on ${r.items} ${r.items === 1 ? 'item' : 'items'} (${r.running} running, ${r.left} left)` : '' }; });
-      KS.renderInspector({ acting, enabled, hints, workflows: wfs, workflowItems, onAction, ai: aiApi(), props: () => ({ id: cur.id, name: cur.name, status: cur.status, created: cur.created, createdBy: 'Jennifer Park', items: cur.docs, runs: cur.runs, states: cur.states, tagCatalog: cur.tagCatalog }) });
+      KS.renderInspector({ acting, enabled, hints, onAction, ai: aiApi(), props: () => ({ id: cur.id, name: cur.name, status: cur.status, created: cur.created, createdBy: 'Jennifer Park', items: cur.docs, runs: cur.runs, states: cur.states, tagCatalog: cur.tagCatalog }) });
     }
     function render() { renderToolbar(); renderContent(); renderInspector(); }
 
@@ -249,12 +316,37 @@
         KS.dialog({ title: `Update owners (${sel.length})`, body: KS.selectField('ownerSel', 'New owner', KS.owners.map((o) => o.name), sel[0].owner) + '<div class="mt-md">' + KS.selectField('ownerType', 'Owner type', ['Not set', ...KSO.TYPES.map((t) => t.name)], 'Approver') + '</div><p class="mt-sm text-body-sm text-light-on-surface-variant">Workflow uses the owner type to route tasks, for example approval tasks go to the Approver.</p>',
           onConfirm: (b) => { const o = b.querySelector('#ownerSel').value, t = b.querySelector('#ownerType').value; sel.forEach((d) => (d.owner = o)); render(); KS.toast(`${o} is now ${t === 'Not set' ? 'an owner' : 'the ' + t} on ${sel.length} ${sel.length === 1 ? 'item' : 'items'}`); } });
       } else if (id === 'workflow') {
-        KS.dialog({ title: `Run workflow (${sel.length})`, confirm: 'Start workflow', body: KS.selectField('wfSel', 'Workflow', ['PDS annual review', 'Regulatory change response', 'TMD refresh']) + '<p class="mt-sm text-body-sm text-light-on-surface-variant">Selected items move to “In process”.</p>',
-          onConfirm: (b) => startWorkflow(b.querySelector('#wfSel').value, sel) });
-      } else if (id === 'verify') runVerification(sel.filter((d) => d.verif !== 'Verified'));
-      else if (id === 'batch') {
-        KS.dialog({ title: `Run batch on ${sel.length} ${sel.length === 1 ? 'item' : 'items'}?`, confirm: 'Run batch', body: 'Paused and deactivated items are skipped.',
-          onConfirm: () => { const ok = sel.filter((d) => !['Paused', 'Deactivated'].includes(d.state)); ok.forEach((d) => (d.stage = stageFor('in-process'))); render(); KS.toast(`Batch queued for ${ok.length} items${ok.length < sel.length ? ` (${sel.length - ok.length} skipped)` : ''}`); } });
+        const hasSel = sel.length > 0;
+        const scopeHtml = `<fieldset class="mt-md"><legend class="text-label-md text-light-on-surface-variant mb-xs">Apply to</legend>
+          <div class="flex flex-col gap-xs">
+            <label class="flex items-center gap-sm text-body-md ${hasSel ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}"><input type="radio" name="wfScope" value="sel" ${hasSel ? 'checked' : 'disabled'} class="text-light-primary focus:ring-0"><span>Selected items (${sel.length})</span></label>
+            <label class="flex items-center gap-sm text-body-md cursor-pointer"><input type="radio" name="wfScope" value="all" ${hasSel ? '' : 'checked'} class="text-light-primary focus:ring-0"><span>All items in ${esc(cur.name)} (${cur.docs.length})</span></label>
+          </div></fieldset>`;
+        KS.dialog({ title: 'Run workflow', confirm: 'Start workflow', body: KS.selectField('wfSel', 'Workflow', ['PDS annual review', 'Regulatory change response', 'TMD refresh']) + scopeHtml + '<p class="mt-sm text-body-sm text-light-on-surface-variant">Target items move to “In process”.</p>',
+          onConfirm: (b) => {
+            const useAll = b.querySelector('input[name="wfScope"]:checked')?.value === 'all';
+            startWorkflow(b.querySelector('#wfSel').value, useAll ? cur.docs : sel);
+          } });
+      } else if (id === 'verify') {
+        KSPackageReports.applyTemplate({ name: cur.name, items: cur.docs, selected: sel, onApply: () => { S.selected.clear(); renderContent(); renderInspector(); } });
+      } else if (id === 'batch') {
+        const hasSel = sel.length > 0;
+        const BATCHES = ['Publish to PDF & Web', 'Export regulatory bundle (ZIP)', 'Refresh shared content links', 'Recalculate dynamic data views', 'Archive snapshot'];
+        const scopeHtml = `<fieldset class="mt-md"><legend class="text-label-md text-light-on-surface-variant mb-xs">Apply to</legend>
+          <div class="flex flex-col gap-xs">
+            <label class="flex items-center gap-sm text-body-md ${hasSel ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}"><input type="radio" name="btScope" value="sel" ${hasSel ? 'checked' : 'disabled'} class="text-light-primary focus:ring-0"><span>Selected items (${sel.length})</span></label>
+            <label class="flex items-center gap-sm text-body-md cursor-pointer"><input type="radio" name="btScope" value="all" ${hasSel ? '' : 'checked'} class="text-light-primary focus:ring-0"><span>All items in ${esc(cur.name)} (${cur.docs.length})</span></label>
+          </div></fieldset>`;
+        KS.dialog({ title: 'Run batch', confirm: 'Run batch', body: KS.selectField('btSel', 'Batch', BATCHES) + scopeHtml + '<p class="mt-sm text-body-sm text-light-on-surface-variant">Paused and deactivated items are skipped.</p>',
+          onConfirm: (b) => {
+            const name = b.querySelector('#btSel').value;
+            const useAll = b.querySelector('input[name="btScope"]:checked')?.value === 'all';
+            const targets = useAll ? cur.docs : sel;
+            const ok = targets.filter((d) => !['Paused', 'Deactivated'].includes(d.state));
+            ok.forEach((d) => (d.stage = stageFor('in-process')));
+            render();
+            KS.toast(`Queued “${name}” for ${ok.length} ${ok.length === 1 ? 'item' : 'items'}${ok.length < targets.length ? ` (${targets.length - ok.length} skipped)` : ''}`);
+          } });
       } else if (id === 'report') KS.toast(`Report generated: ${cur.name}.pdf`);
       else if (id === 'rules') {
         const counts = {}; cur.docs.forEach((d) => (counts[d.stage] = (counts[d.stage] || 0) + 1));
@@ -280,9 +372,8 @@
           render();
           KS.toast(`Tags saved — ${catalog.length} ${catalog.length === 1 ? 'tag' : 'tags'}`);
         } });
-      } else if (id.startsWith('wf:')) startWorkflow(id.slice(3), sel);
-      else if (id === 'tpl:apply') KSPackageReports.applyTemplate({ name: cur.name, items: cur.docs, selected: cur.docs.filter((d) => S.selected.has(d.id)), onApply: () => { S.selected.clear(); renderContent(); renderInspector(); } });
-      else if (id === 'tpl:analyse') KSPackageReports.analyse({ name: cur.name, items: cur.docs });
+      } else if (id === 'wf:analyse') KSPackageReports.analyseWorkflow({ name: cur.name, items: cur.docs, selected: sel, runs: cur.runs });
+      else if (id === 'tpl:analyse') KSPackageReports.analyse({ name: cur.name, items: cur.docs, runs: cur.runs });
       else if (id === 'tpl:compliance') KSPackageReports.certificate({ id: cur.id, name: cur.name, items: cur.docs });
     }
 
@@ -306,7 +397,7 @@
         const b = document.querySelector(`[data-ovf="${k}"][data-val="${CSS.escape(v)}"]`); if (b) b.focus({ preventScroll: true });
       }
       else if (t('[data-onlyattn]')) { S.onlyAttn = !S.onlyAttn; renderContent(); }
-      else if (t('[data-pcrestore]')) KS.widgetRestore('pkgoverview-pc');
+      else if (t('#pcOvReset')) { if (ovGridCtrl) { ovGridCtrl.resetLayout(); KS.toast('Overview layout reset'); } }
       else if (t('[data-clearsel]')) { S.selected.clear(); renderContent(); renderInspector(); }
       else if (t('#newBtn')) location.href = 'package-builder.html';
       else if (t('#saveBtn')) KS.toast(`Saved “${cur.name}”`);
@@ -324,12 +415,6 @@
     });
 
     render();
-    KS.widgetBind($('content'), 'pkgoverview-pc', () => renderContent());
-    /* Package alerts belong here. Minimise it and it waits under the bell. */
-    $('content').insertAdjacentHTML('beforebegin', '<div id="pkgWidgets" class="px-lg pt-lg bg-light-surface-wave"></div>');
-    KS.widgetGrid($('pkgWidgets'), [{ key: 'pkgalerts-pc', id: 'w-pc-alerts', span: 12, mount: (el) => KS.packageAlerts.mount(el, { key: 'pkgalerts-pc', compact: true, onOpen: (id) => {
-      cur = pkgs.find((p) => p.id === id) || cur; S.onlyAttn = true; S.selected.clear(); render(); $('content').scrollIntoView({ behavior: 'smooth', block: 'start' });
-    } }) }], { hideWhenEmpty: true });
     if (new URLSearchParams(location.search).get('package') && cur.id !== 'roll') KS.toast(`Showing “${cur.name}”`);
   })();
   </script>
