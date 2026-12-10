@@ -679,7 +679,14 @@
       if (e.target.closest('[data-session-toggle]')) { KS.session.menu = !KS.session.menu; return KS.session.paint(); }
       if (e.target.closest('[data-session-signout]')) return KS.session.signOut();
       const tp = e.target.closest('[data-theme-pick]'); if (tp) { KS.applyTheme(tp.dataset.themePick); return KS.session.paint(); }
-      if (e.target.closest('[data-role]')) { KS.session.menu = false; setTimeout(() => KS.session.paint(), 0); }
+      const roleBtn = e.target.closest('[data-role]');
+      if (roleBtn) {
+        try { localStorage.setItem('ks.verif.role', roleBtn.dataset.role); } catch (err) {}
+        KS.session.menu = false;
+        setTimeout(() => KS.session.paint(), 0);
+        window.dispatchEvent(new CustomEvent('ks-role-change', { detail: { role: roleBtn.dataset.role } }));
+        return;
+      }
       if (KS.session.menu && !e.target.closest('#sessionArea')) { KS.session.menu = false; KS.session.paint(); }
       const stub = e.target.closest('[data-stub]');
       const href = e.target.closest('[data-href]');

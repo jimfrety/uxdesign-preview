@@ -80,9 +80,10 @@
     { name: 'Risk & Assurance', kind: 'group', members: 7, role: 'Group · 7 members' },
   ];
 
+  const isAdmin = () => { try { return (localStorage.getItem('ks.verif.role') || 'admin') === 'admin'; } catch (e) { return true; } };
+
   const S = {
     tab: 'tasks',           // 'tasks' | 'manager'
-    adminMode: true,        // Demonstrates Administrator tab access
     // My Tasks state
     taskFilter: 'all',      // 'all' | 'pending' | 'in_progress' | 'paused' | 'completed'
     taskType: 'all',        // 'all' | 'document' | 'content'
@@ -98,6 +99,7 @@
     relatedDocIdx: 0,
     queueOpen: true,
     detailsOpen: true,
+    rightTab: 'details',    // 'details' | 'progress' | 'activity'
     queueW: Number(localStorage.getItem('kswf.wL')) || 340,
     detailsW: Number(localStorage.getItem('kswf.wR')) || 320,
     // Workflow Manager state
@@ -450,16 +452,10 @@
             <h1 class="font-headline text-title-lg text-light-on-surface whitespace-nowrap">My tasks &amp; workflows</h1>
             <p class="text-body-sm text-light-on-surface-variant truncate">Review assigned document and content tasks, or manage workflow templates.</p>
           </div>
-          <div class="flex items-center gap-sm shrink-0">
-            <label class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline-subtle bg-light-surface-subtle text-label-sm text-light-on-surface-variant cursor-pointer" title="Toggle Administrator access to preview role-gated Workflow Manager tab">
-              <input type="checkbox" id="wfAdminToggle" ${S.adminMode ? 'checked' : ''} class="rounded-sm border-light-outline text-light-primary focus:ring-0">
-              ${icon('admin_panel_settings', 15, 'text-light-primary')}<span>Admin access</span>
-            </label>
-          </div>
         </div>
         <div role="tablist" aria-label="Workflow sections" class="flex items-end gap-xl mt-sm">
           ${tabBtn('tasks', 'My tasks', 'task_alt', `<span class="ml-1 px-1.5 py-0.5 rounded-full text-label-sm tabular-nums ${S.tab === 'tasks' ? 'bg-light-primary-container text-light-primary' : 'bg-light-surface-subtle text-light-on-surface-muted'}">${openCount}</span>`)}
-          ${S.adminMode ? tabBtn('manager', 'Workflow manager', 'account_tree', `<span class="ml-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-[#F0E4FD] text-[#5B1E96]">${icon('shield_person', 12)}Admin</span>`) : ''}
+          ${isAdmin() ? tabBtn('manager', 'Workflow manager', 'account_tree', `<span class="ml-1 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-[#F0E4FD] text-[#5B1E96]">${icon('shield_person', 12)}Admin</span>`) : ''}
         </div>
       </div>`;
   }
@@ -616,33 +612,117 @@
     const hasNext = tIdx >= 0 && tIdx < filtered.length - 1;
     const tpl = S.templates.find((x) => x.id === t.templateId);
     const steps = tpl ? tpl.nodes.filter((n) => n.type !== 'start') : [];
-    const curNode = steps[t.stepIndex - 1] || null;
-    const nextNode = curNode && curNode.onComplete ? steps.find((n) => n.id === curNode.onComplete) : null;
-    const rejNode = curNode && curNode.onReject ? steps.find((n) => n.id === curNode.onReject) : null;
+    const wide = KS.rightRailOpen();
+    const RTABS = [
+      ['details', 'info', 'Details'],
+      ['progress', 'account_tree', 'Progress'],
+      ['activity', 'history', 'Activity'],
+    ];
+    const rTabLabel = (RTABS.find((x) => x[0] === S.rightTab) || RTABS[0])[2];
 
-    const stepperHtml = steps.length ? `
-      <div class="px-lg py-xs border-t border-light-outline-subtle bg-light-surface-subtle/40 flex flex-wrap items-center justify-between gap-sm">
-        <ol class="flex items-center gap-xs overflow-x-auto">
+    const flowConnector = (passed, label = 'Success') => `
+      <div class="flex flex-col items-center py-0.5" aria-hidden="true">
+        <div class="w-0.5 h-3 ${passed ? 'bg-[#15803D]' : 'bg-light-outline-subtle'}"></div>
+        <span class="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-full ${passed ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]' : 'bg-light-surface-subtle text-light-on-surface-muted border border-light-outline-subtle'}">${label}</span>
+        <div class="w-0.5 h-3 ${passed ? 'bg-[#15803D]' : 'bg-light-outline-subtle'}"></div>
+      </div>`;
+
+    const progressHtml = steps.length ? `
+      <div class="flex flex-col gap-sm">
+        <div class="flex items-center justify-between text-label-sm">
+          <span class="text-light-on-surface-muted">Workflow progress</span>
+          <span class="font-semibold text-light-on-surface tabular-nums">${Math.min(t.stepIndex, steps.length)} / ${steps.length}</span>
+        </div>
+        <div class="flex items-center gap-3 text-[10px] text-light-on-surface-muted">
+          <span class="inline-flex items-center gap-1"><span class="w-3 border-t-2 border-[#15803D]"></span>Success</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 border-t-2 border-dashed border-[#DC2626]"></span>Reject</span>
+        </div>
+        <div class="flex flex-col items-stretch">
+          <div class="mx-auto px-md py-1 rounded-full bg-[#0B66C3] text-white text-[11px] font-semibold inline-flex items-center gap-1 shadow-sm">
+            ${icon('play_circle', 14)}Start
+          </div>
+          ${flowConnector(t.stepIndex > 1 || t.status === 'completed' || t.stepIndex === 1)}
           ${steps.map((st, idx) => {
             const stepNo = idx + 1;
             const done = t.status === 'completed' || stepNo < t.stepIndex;
             const active = t.status !== 'completed' && stepNo === t.stepIndex;
             const isSys = st.type === 'system';
+            const rejTarget = st.onReject ? steps.find((x) => x.id === st.onReject) : null;
+            const edgePassed = done;
             return `
-              <li class="flex items-center gap-xs shrink-0">
-                <div class="flex items-center gap-1 px-xs py-0.5 rounded-sm border text-[11px] ${done ? 'bg-light-success-container/60 border-light-success/30 text-light-on-success-container' : active ? 'bg-light-primary-container border-light-primary text-light-primary font-semibold' : 'bg-light-surface border-light-outline-subtle text-light-on-surface-muted'}">
-                  ${done ? icon('check_circle', 13, 'text-light-success') : isSys ? icon('settings', 13) : icon('person', 13)}
-                  <span>${esc(st.name)}</span>
+              <div class="relative">
+                <div class="rounded-md border px-sm py-sm ${
+                  done ? 'bg-[#F0FDF4] border-[#15803D]/40' :
+                  active ? 'bg-light-primary-container/70 border-light-primary ring-2 ring-light-primary/25' :
+                  'bg-light-surface border-light-outline-subtle opacity-80'
+                }">
+                  <div class="flex items-start gap-sm">
+                    <span class="mt-0.5 shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold ${
+                      done ? 'bg-[#15803D] text-white' :
+                      active ? 'bg-light-primary text-white' :
+                      'bg-light-surface-subtle text-light-on-surface-muted border border-light-outline-subtle'
+                    }">${done ? icon('check', 14, 'text-white') : stepNo}</span>
+                    <div class="min-w-0 flex-1">
+                      <div class="text-label-md leading-snug ${active ? 'font-semibold text-light-primary' : done ? 'font-medium text-[#166534]' : 'text-light-on-surface'}">${esc(st.name)}</div>
+                      <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-light-on-surface-muted">
+                        <span class="inline-flex items-center gap-0.5">${isSys ? icon('settings', 12) : icon('person', 12)}${isSys ? 'System' : 'Human'}</span>
+                        ${done ? '<span class="text-[#15803D] font-medium">Completed</span>' : active ? '<span class="text-light-primary font-semibold">You are here</span>' : '<span>Upcoming</span>'}
+                      </div>
+                    </div>
+                  </div>
+                  ${rejTarget ? `
+                    <div class="mt-1.5 ml-8 pl-sm border-l-2 border-dashed border-[#FECACA]">
+                      <div class="text-[10px] font-semibold uppercase tracking-wide text-[#DC2626] mb-0.5">Reject / Failure</div>
+                      <div class="text-[11px] text-light-on-surface-variant flex items-center gap-1">
+                        ${icon('undo', 12, 'text-[#DC2626]')}
+                        <span>Routes to <b class="text-light-on-surface">${esc(rejTarget.name)}</b></span>
+                      </div>
+                    </div>` : ''}
                 </div>
-                ${idx < steps.length - 1 ? icon('chevron_right', 14, 'text-light-on-surface-muted') : ''}
-              </li>`;
+                ${idx < steps.length - 1 ? flowConnector(edgePassed) : ''}
+              </div>`;
           }).join('')}
-        </ol>
-        <div class="hidden xl:flex items-center gap-md text-[11px] text-light-on-surface-muted shrink-0">
-          ${nextNode ? `<span>Next: <b class="text-light-on-surface">${esc(nextNode.name)}</b></span>` : '<span class="text-light-success font-medium">Final step</span>'}
-          ${rejNode ? `<span>Reject → <b class="text-light-on-surface">${esc(rejNode.name)}</b></span>` : ''}
+          ${flowConnector(t.status === 'completed')}
+          <div class="mx-auto px-md py-1 rounded-full ${t.status === 'completed' ? 'bg-[#E6F4EA] text-[#137333] border border-[#15803D]/40' : 'bg-light-surface-subtle text-light-on-surface-muted border border-light-outline-subtle'} text-[11px] font-semibold inline-flex items-center gap-1">
+            ${icon('flag', 14)}${t.status === 'completed' ? 'Workflow complete' : 'Workflow complete'}
+          </div>
         </div>
-      </div>` : '';
+      </div>` : `<p class="text-body-sm text-light-on-surface-muted">No workflow steps configured for this task.</p>`;
+
+    const detailsBodyHtml = `
+      <div class="rounded-sm bg-light-surface-subtle border border-light-outline-subtle p-sm">
+        <h3 class="text-label-md font-semibold text-light-on-surface mb-1 flex items-center gap-xs">${icon('info', 16, 'text-light-primary')}Instructions</h3>
+        <p class="text-body-sm text-light-on-surface-variant leading-relaxed">${esc(t.instructions)}</p>
+      </div>
+      <div>
+        <h3 class="text-label-md font-semibold text-light-on-surface mb-xs flex items-center gap-xs">${icon('group', 16, 'text-light-on-surface-variant')}Assigned to this task</h3>
+        <ul class="flex flex-col gap-xs">
+          ${t.assignees.map((a) => {
+            const am = STATUS_META[a.status] || STATUS_META.pending;
+            return `<li class="flex items-center justify-between gap-xs p-xs rounded-sm border border-light-outline-subtle bg-light-surface-subtle/40">
+              <span class="flex items-center gap-xs min-w-0">${avatar(a.name, 'w-6 h-6')}<span class="text-body-sm font-medium truncate">${esc(a.name)}</span></span>
+              ${chip(am.label, am.chip)}
+            </li>`;
+          }).join('')}
+        </ul>
+      </div>
+      <dl class="border-t border-light-outline-subtle pt-sm grid grid-cols-2 gap-y-xs text-body-sm">
+        <dt class="text-light-on-surface-muted">Content type</dt><dd class="text-light-on-surface text-right capitalize">${esc(t.itemType)}</dd>
+        <dt class="text-light-on-surface-muted">Version</dt><dd class="text-light-on-surface text-right">${esc(t.version)}</dd>
+        <dt class="text-light-on-surface-muted">Created</dt><dd class="text-light-on-surface text-right">${esc(t.createdOn)}</dd>
+        <dt class="text-light-on-surface-muted">Workflow</dt><dd class="text-light-on-surface text-right truncate" title="${esc(t.templateTitle)}">${esc(t.templateTitle)}</dd>
+      </dl>`;
+
+    const rightPanelBody = S.rightTab === 'progress' ? progressHtml : S.rightTab === 'activity' ? renderTaskActivity(t) : detailsBodyHtml;
+
+    const railTabsHtml = RTABS.map(([id, ic, label]) => {
+      const on = S.detailsOpen && S.rightTab === id;
+      const count = id === 'activity' ? t.activity.length : id === 'progress' ? steps.length : 0;
+      const bdg = count ? (wide
+        ? `<span class="ml-auto min-w-[18px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${count}</span>`
+        : `<span class="absolute top-1.5 right-2 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${count}</span>`) : '';
+      return `<button type="button" data-t-rtab="${id}" title="${label}" aria-label="${label}" aria-pressed="${on}" class="${KS.railItemCls(on, wide)}">${icon(ic, 20)}${wide ? `<span class="text-[15px] truncate">${label}</span>` : ''}${bdg}</button>`;
+    }).join('') + KS.railToggleBtn(wide);
 
     return `
       <!-- Center workspace (pinned header + scrollable preview) alongside full-height right context rail -->
@@ -675,7 +755,6 @@
                 </div>
               </div>
             </div>
-            ${stepperHtml}
           </div>
 
           <!-- My Verifications-style preview toolbar: This item / In document · Document · Preview as -->
@@ -720,34 +799,15 @@
         </div>
 
         ${S.detailsOpen ? `
-        <aside id="tDetails" aria-label="Task instructions and assignees" style="width:${S.detailsW}px" class="shrink-0 border-l border-light-outline-subtle bg-light-surface overflow-y-auto p-md flex flex-col gap-md">
-          <div class="rounded-sm bg-light-surface-subtle border border-light-outline-subtle p-sm">
-            <h3 class="text-label-md font-semibold text-light-on-surface mb-1 flex items-center gap-xs">${icon('info', 16, 'text-light-primary')}Instructions</h3>
-            <p class="text-body-sm text-light-on-surface-variant leading-relaxed">${esc(t.instructions)}</p>
+        <aside id="tDetails" aria-label="Task context panel" style="width:${S.detailsW}px" class="shrink-0 min-h-0 border-l border-light-outline-subtle bg-light-surface flex flex-col">
+          <div class="px-md py-sm border-b border-light-outline-subtle shrink-0">
+            <h2 class="text-label-lg text-light-on-surface-variant uppercase tracking-wider">${esc(rTabLabel)}</h2>
           </div>
-          <div>
-            <h3 class="text-label-md font-semibold text-light-on-surface mb-xs flex items-center gap-xs">${icon('group', 16, 'text-light-on-surface-variant')}Assigned to this task</h3>
-            <ul class="flex flex-col gap-xs">
-              ${t.assignees.map((a) => {
-                const am = STATUS_META[a.status] || STATUS_META.pending;
-                return `<li class="flex items-center justify-between gap-xs p-xs rounded-sm border border-light-outline-subtle bg-light-surface-subtle/40">
-                  <span class="flex items-center gap-xs min-w-0">${avatar(a.name, 'w-6 h-6')}<span class="text-body-sm font-medium truncate">${esc(a.name)}</span></span>
-                  ${chip(am.label, am.chip)}
-                </li>`;
-              }).join('')}
-            </ul>
-          </div>
-          <dl class="border-t border-light-outline-subtle pt-sm grid grid-cols-2 gap-y-xs text-body-sm">
-            <dt class="text-light-on-surface-muted">Content type</dt><dd class="text-light-on-surface text-right capitalize">${esc(t.itemType)}</dd>
-            <dt class="text-light-on-surface-muted">Version</dt><dd class="text-light-on-surface text-right">${esc(t.version)}</dd>
-            <dt class="text-light-on-surface-muted">Created</dt><dd class="text-light-on-surface text-right">${esc(t.createdOn)}</dd>
-            <dt class="text-light-on-surface-muted">Workflow</dt><dd class="text-light-on-surface text-right truncate" title="${esc(t.templateTitle)}">${esc(t.templateTitle)}</dd>
-          </dl>
-          <div class="border-t border-light-outline-subtle pt-sm flex flex-col gap-sm">
-            <h3 class="text-label-md font-semibold text-light-on-surface flex items-center gap-xs">${icon('history', 16, 'text-light-on-surface-variant')}Activity &amp; notes <span class="text-label-sm font-normal text-light-on-surface-muted">(${t.activity.length})</span></h3>
-            ${renderTaskActivity(t)}
+          <div class="flex-1 min-h-0 overflow-y-auto p-md flex flex-col gap-md">
+            ${rightPanelBody}
           </div>
         </aside>` : ''}
+        <aside id="tRailTabs" aria-label="Panel tabs" class="${KS.railCls(wide)}">${railTabsHtml}</aside>
       </div>`;
   }
 
@@ -1175,12 +1235,29 @@
             <span class="block text-label-md text-light-on-surface-variant mb-xs">Assignees &amp; teams</span>
             <div class="flex flex-col gap-xs">
               ${(node.assignees && node.assignees.length) ? `
-                <div class="flex flex-wrap gap-1">
-                  ${node.assignees.map((r) => `
-                    <span class="inline-flex items-center gap-1 px-xs py-0.5 rounded-sm bg-light-primary-container border border-light-primary/40 text-light-primary text-label-sm font-medium">
-                      ${esc(r)}
+                <div class="flex flex-wrap gap-1.5">
+                  ${node.assignees.map((r) => {
+                    const grp = ASSIGNEE_DIRECTORY.find((d) => d.kind === 'group' && d.name === r);
+                    if (grp) {
+                      const qVal = (node.groupQuorums && node.groupQuorums[r]) || '1';
+                      const opts = Array.from({ length: grp.members }, (_, i) => {
+                        const n = i + 1;
+                        const lbl = n === 1 ? `1/${grp.members}` : n === grp.members ? `${n}/${grp.members} (All)` : `${n}/${grp.members}`;
+                        return `<option value="${n}" ${String(qVal) === String(n) ? 'selected' : ''}>${lbl}</option>`;
+                      }).join('');
+                      return `<span class="inline-flex items-center gap-1 pl-xs pr-1 py-0.5 rounded-sm bg-[#F0FDFA] border border-[#0F766E]/40 text-[#0F766E] text-label-sm font-medium">
+                        ${icon('group', 13, 'shrink-0')}
+                        <span>${esc(r)}</span>
+                        <select data-quorum-val="${esc(r)}" title="Required quorum for ${esc(r)}" aria-label="Quorum for ${esc(r)}" class="ml-0.5 rounded bg-white/90 border border-[#0F766E]/30 px-1 py-0 text-[11px] font-semibold text-[#0F766E] focus:border-[#0F766E] focus:ring-0 cursor-pointer">${opts}</select>
+                        <button type="button" data-toggle-assignee="${esc(r)}" aria-label="Remove ${esc(r)}" class="ml-0.5 hover:text-light-error leading-none">×</button>
+                      </span>`;
+                    }
+                    return `<span class="inline-flex items-center gap-1 px-xs py-0.5 rounded-sm bg-light-primary-container border border-light-primary/40 text-light-primary text-label-sm font-medium">
+                      ${icon('person', 13, 'shrink-0')}
+                      <span>${esc(r)}</span>
                       <button type="button" data-toggle-assignee="${esc(r)}" aria-label="Remove ${esc(r)}" class="hover:text-light-error leading-none">×</button>
-                    </span>`).join('')}
+                    </span>`;
+                  }).join('')}
                 </div>` : `<p class="text-label-sm text-light-on-surface-muted">No users or groups assigned yet.</p>`}
               <div class="relative">
                 <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 16)}</span>
@@ -1206,30 +1283,6 @@
                   }).join('');
                 })()}
               </div>
-              ${(() => {
-                const selectedGroups = (node.assignees || [])
-                  .map((name) => ASSIGNEE_DIRECTORY.find((d) => d.kind === 'group' && d.name === name))
-                  .filter(Boolean);
-                if (!selectedGroups.length) return '';
-                return `<div class="mt-xs p-sm rounded-sm bg-light-surface-subtle border border-light-outline-subtle flex flex-col gap-xs">
-                  <span class="text-label-sm font-semibold text-light-on-surface flex items-center gap-1">${icon('how_to_vote', 15, 'text-[#0F766E]')}Group quorum</span>
-                  ${selectedGroups.map((g) => {
-                    const qCfg = (node.groupQuorums && node.groupQuorums[g.name]) || { mode: 'any', count: 1 };
-                    return `<div class="flex flex-col gap-1 pt-1 border-t border-light-outline-subtle/70 first:border-t-0 first:pt-0">
-                      <span class="text-label-sm text-light-on-surface font-medium">${esc(g.name)} <span class="text-light-on-surface-muted font-normal">(${g.members} members)</span></span>
-                      <div class="flex items-center gap-xs">
-                        <select data-quorum-mode="${esc(g.name)}" aria-label="Quorum rule for ${esc(g.name)}" class="flex-1 min-w-0 rounded-sm border border-light-outline-subtle bg-light-surface px-xs py-1 text-body-sm focus:border-light-primary focus:ring-0">
-                          <option value="any" ${qCfg.mode === 'any' ? 'selected' : ''}>Any 1 member</option>
-                          <option value="majority" ${qCfg.mode === 'majority' ? 'selected' : ''}>Majority (&gt;50%)</option>
-                          <option value="all" ${qCfg.mode === 'all' ? 'selected' : ''}>All members (${g.members})</option>
-                          <option value="custom" ${qCfg.mode === 'custom' ? 'selected' : ''}>Specific number…</option>
-                        </select>
-                        ${qCfg.mode === 'custom' ? `<input type="number" data-quorum-count="${esc(g.name)}" min="1" max="${g.members}" value="${qCfg.count || 2}" aria-label="Required approvals for ${esc(g.name)}" class="w-16 rounded-sm border border-light-outline-subtle bg-light-surface px-xs py-1 text-body-sm focus:border-light-primary focus:ring-0">` : ''}
-                      </div>
-                    </div>`;
-                  }).join('')}
-                </div>`;
-              })()}
             </div>
           </div>
 
@@ -1267,6 +1320,11 @@
   }
 
   function render() {
+    if (!isAdmin() && S.tab === 'manager') {
+      S.tab = 'tasks';
+      S.editingTplId = null;
+      if (window.KSFlowCanvas) window.KSFlowCanvas.unmount();
+    }
     const main = document.getElementById('bareMain');
     if (!main) return;
     main.className = 'flex-1 min-w-0 flex flex-col min-h-0 bg-light-surface';
@@ -1277,15 +1335,6 @@
   function bindEvents() {
     const main = document.getElementById('bareMain');
     if (!main) return;
-
-    const adminToggle = document.getElementById('wfAdminToggle');
-    if (adminToggle) {
-      adminToggle.addEventListener('change', (e) => {
-        S.adminMode = e.target.checked;
-        if (!S.adminMode && S.tab === 'manager') S.tab = 'tasks';
-        render();
-      });
-    }
 
     main.querySelectorAll('[data-wf-tab]').forEach((b) => {
       b.addEventListener('click', () => { S.tab = b.dataset.wfTab; render(); });
@@ -1316,6 +1365,17 @@
         render();
       });
     });
+
+    main.querySelectorAll('[data-t-rtab]').forEach((b) => {
+      b.addEventListener('click', () => {
+        S.rightTab = b.dataset.tRtab;
+        if (!S.detailsOpen) S.detailsOpen = true;
+        render();
+      });
+    });
+
+    const railToggle = main.querySelector('#tRailTabs [data-rail-toggle]');
+    if (railToggle) railToggle.addEventListener('click', () => { KS.toggleRightRail(); render(); });
 
     // Drag-resizable side panels (left queue & right details rail)
     const wireSplitter = (splitId, paneId, prop, lsKey, dir, minW, maxW, defW) => {
@@ -1676,22 +1736,10 @@
           });
         });
 
-        aside.querySelectorAll('[data-quorum-mode]').forEach((sel) => {
+        aside.querySelectorAll('[data-quorum-val]').forEach((sel) => {
           sel.addEventListener('change', () => {
-            const g = sel.dataset.quorumMode;
             node.groupQuorums = node.groupQuorums || {};
-            const prev = node.groupQuorums[g] || { mode: 'any', count: 2 };
-            node.groupQuorums[g] = { ...prev, mode: sel.value };
-            refreshInspector();
-          });
-        });
-
-        aside.querySelectorAll('[data-quorum-count]').forEach((inp) => {
-          inp.addEventListener('input', () => {
-            const g = inp.dataset.quorumCount;
-            node.groupQuorums = node.groupQuorums || {};
-            const prev = node.groupQuorums[g] || { mode: 'custom', count: 2 };
-            node.groupQuorums[g] = { ...prev, count: Math.max(1, Number(inp.value) || 1) };
+            node.groupQuorums[sel.dataset.quorumVal] = Number(sel.value);
           });
         });
 
@@ -1758,6 +1806,7 @@
   window.KSWorkflows = {
     mount() {
       KS.mountShell('My tasks', { bare: true });
+      window.addEventListener('ks-role-change', () => render());
       render();
     },
   };
