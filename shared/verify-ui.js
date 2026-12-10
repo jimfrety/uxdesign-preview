@@ -57,15 +57,112 @@
   const evSub = (e, extra = '') => `${esc(e.type)} · ${KS.fmtDate(e.added, true)}${e.size ? ' · ' + evSize(e.size) : ''}${extra}`;
   const evRow = (e, sub, btns) => `<li class="flex items-center gap-sm py-xs"><span class="shrink-0">${icon(V.EVICON[e.type], 18, 'text-light-on-surface-variant')}</span><span class="flex-1 min-w-0"><span class="block text-body-md truncate" title="${esc(e.title)}">${esc(e.title)}</span><span class="block text-body-sm text-light-on-surface-muted truncate">${sub}</span></span>${btns}</li>`;
   const smallBtn = 'px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface hover:bg-light-surface-subtle';
+
+  /* Prototype AI assessment of item content against attached evidence items */
+  const aiMode = new Map(); /* itemId -> 'pass' | 'fail' (optional override for prototyping both scenarios) */
+  function aiAssessEvidence(it) {
+    const att = (it.evidence || []).map((a) => ({ meta: a, ev: V.E(a.id) })).filter((x) => x.ev);
+    if (!att.length) return null;
+    const hash = (s) => [...String(s)].reduce((h, c) => ((h * 31 + c.charCodeAt(0)) | 0), 7);
+    const override = aiMode.get(it.id);
+    const hasFailedCheck = (it.failed && it.failed.length > 0);
+    const forceFail = override === 'fail';
+    const forcePass = override === 'pass';
+    const perEvidence = att.map(({ meta, ev }, idx) => {
+      const h = Math.abs(hash(it.id + '|' + ev.id));
+      const stale = !!meta.carried && it.reason === 'reset';
+      const autoMismatch = (hasFailedCheck && idx === 0) || (!hasFailedCheck && stale) || (!hasFailedCheck && !stale && idx === 0 && (h % 3 === 0));
+      const mismatch = forcePass ? false : (forceFail ? idx === 0 : autoMismatch);
+      const pass = !mismatch;
+      const conf = pass ? 89 + (h % 10) : 76 + (h % 13);
+      const finding = pass
+        ? `Key figures, dates, and terminology in “${it.title}” align with ${ev.title}.`
+        : stale && !forceFail
+          ? `“${ev.title}” was carried over from an earlier verification and does not reflect the latest content changes.`
+          : `Discrepancy detected between “${it.title}” and “${ev.title}”: fee/date figures in the draft do not match the source document.`;
+      const detail = pass
+        ? `Cross-checked ${ev.type.toLowerCase()} metadata and extracted statements against the current draft. No material contradictions found.`
+        : stale && !forceFail
+          ? `Content was modified after ${KS.fmtDate(ev.added, true)}. Attach an updated version of this evidence or confirm the change is editorial only.`
+          : `Draft states an updated rate/effective date that is not supported by ${ev.title} (added ${KS.fmtDate(ev.added, true)}). Review the highlighted discrepancy or attach updated evidence.`;
+      return { ev, carried: !!meta.carried, pass, conf, finding, detail };
+    });
+    const failedEv = perEvidence.filter((x) => !x.pass);
+    const pass = failedEv.length === 0;
+    const checks = [
+      { name: 'Figures & dates corroborated', pass: pass || (!forceFail && !hasFailedCheck && perEvidence.some((x) => !x.pass && x.carried)), note: pass ? 'All numeric values and effective dates in the content match the attached evidence.' : 'One or more numeric or date statements in the draft conflict with the attached evidence.' },
+      { name: 'Evidence currency & scope', pass: pass || (!perEvidence.some((x) => !x.pass && x.carried) && !forceFail), note: pass ? `Attached evidence (${att.length} ${att.length === 1 ? 'item' : 'items'}) is current for ${it.pkg}.` : 'Attached evidence predates or does not cover the latest revision of this content.' },
+      { name: 'Regulatory wording alignment', pass: true, note: 'Required disclosure phrasing is consistent with the supporting documentation.' },
+    ];
+    const passedChecks = checks.filter((c) => c.pass).length;
+    const summary = pass
+      ? `All ${checks.length} checks passed across ${plural(att.length, 'evidence item', 'evidence items')}.`
+      : `${passedChecks} of ${checks.length} checks passed · ${plural(failedEv.length, 'discrepancy', 'discrepancies')} found.`;
+    return { pass, summary, checks, perEvidence, conf: Math.round(perEvidence.reduce((s, x) => s + x.conf, 0) / perEvidence.length) };
+  }
+  function openAiEvidenceDialog(it, after) {
+    const renderBody = () => {
+      const res = aiAssessEvidence(it);
+      if (!res) return '';
+      const bannerCls = res.pass ? 'bg-light-success-container text-light-on-success-container border-light-success/30' : 'bg-light-error-container text-light-on-error-container border-light-error/30';
+      return `<div class="flex flex-col gap-md">
+        <div class="rounded-md border p-md flex items-start gap-sm ${bannerCls}">
+          ${icon(res.pass ? 'check_circle' : 'error', 22, 'shrink-0 mt-0.5')}
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-sm flex-wrap"><span class="text-title-sm font-semibold">AI assessment: ${res.pass ? 'Pass' : 'Fail'}</span>${chip(`${res.conf}% confidence`, res.pass ? 'success' : 'error')}
+              <span class="ml-auto inline-flex rounded-sm border border-light-outline-subtle bg-light-surface p-0.5 text-label-sm">
+                <button type="button" data-ai-sim="pass" class="px-sm py-0.5 rounded-sm ${res.pass ? 'bg-light-success-container text-light-on-success-container font-semibold' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">Pass</button>
+                <button type="button" data-ai-sim="fail" class="px-sm py-0.5 rounded-sm ${!res.pass ? 'bg-light-error-container text-light-on-error-container font-semibold' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">Fail</button>
+              </span>
+            </div>
+            <p class="text-body-md mt-xs">${esc(res.summary)}</p>
+          </div>
+        </div>
+        <section aria-label="Assessment checks">
+          <h4 class="text-label-lg text-light-on-surface-variant uppercase tracking-wider mb-xs">Content checks</h4>
+          <ul class="border border-light-outline-subtle rounded-sm divide-y divide-light-outline-subtle">
+            ${res.checks.map((c) => `<li class="flex items-start gap-sm px-md py-sm">${icon(c.pass ? 'check_circle' : 'cancel', 18, c.pass ? 'text-light-success shrink-0 mt-0.5' : 'text-light-error shrink-0 mt-0.5')}<div class="flex-1 min-w-0"><p class="text-body-md font-medium">${esc(c.name)}</p><p class="text-body-sm text-light-on-surface-variant">${esc(c.note)}</p></div>${chip(c.pass ? 'Pass' : 'Fail', c.pass ? 'success' : 'error')}</li>`).join('')}
+          </ul>
+        </section>
+        <section aria-label="Evidence comparison">
+          <h4 class="text-label-lg text-light-on-surface-variant uppercase tracking-wider mb-xs">Assessed evidence (${res.perEvidence.length})</h4>
+          <ul class="flex flex-col gap-sm">
+            ${res.perEvidence.map((x) => `<li class="rounded-sm border ${x.pass ? 'border-light-outline-subtle' : 'border-light-error/50 bg-light-error-container/20'} p-sm bg-light-surface">
+              <div class="flex items-center gap-sm">${icon(V.EVICON[x.ev.type], 18, 'text-light-on-surface-variant shrink-0')}<span class="text-body-md font-semibold flex-1 min-w-0 truncate">${esc(x.ev.title)}</span>${chip(x.pass ? 'Pass' : 'Fail', x.pass ? 'success' : 'error')}</div>
+              <p class="text-body-sm text-light-on-surface mt-xs">${esc(x.finding)}</p>
+              <p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(x.detail)}</p>
+            </li>`).join('')}
+          </ul>
+        </section>
+        <p class="text-body-sm text-light-on-surface-muted flex items-center gap-xs">${icon('auto_awesome', 14)}Prototype AI assessment — switch Pass/Fail above to preview both scenarios.</p>
+      </div>`;
+    };
+    const box = KS.dialog({ title: `AI evidence assessment · ${it.title}`, confirm: null, size: 'max-w-2xl', body: `<div id="aiDlgRoot">${renderBody()}</div>` });
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ai-sim]');
+      if (!b) return;
+      aiMode.set(it.id, b.dataset.aiSim);
+      box.querySelector('#aiDlgRoot').innerHTML = renderBody();
+      if (after) after();
+    });
+  }
   function evidenceHtml(it, suggestions = true, links = true) {
     const att = it.evidence, miss = V.needsEvidence(it), lib = V.libName(it.lib);
     if (it.evReq === 'none' && !att.length) return `<section aria-label="Evidence" data-drop><h3 class="text-title-sm">Evidence</h3><p class="text-body-md text-light-on-surface-variant mt-xs">Not needed for this template. <button type="button" data-ev="lib" class="text-light-primary hover:underline">Add anyway</button></p></section>`;
     const sug = suggestions ? V.suggest(it, att.length ? 2 : 3, dismissed) : [];
     const rm = (e) => `<button type="button" data-ev="rm" data-evid="${e.id}" aria-label="Remove ${esc(e.title)}" title="Remove" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close', 16)}</button>`;
+    const ai = att.length ? aiAssessEvidence(it) : null;
+    const aiByEv = new Map(ai ? ai.perEvidence.map((x) => [x.ev.id, x]) : []);
+    const aiToken = (e) => {
+      const r = aiByEv.get(e.id);
+      if (!r) return '';
+      const cls = r.pass ? 'bg-light-success-container text-light-on-success-container hover:opacity-85' : 'bg-light-error-container text-light-on-error-container hover:opacity-85';
+      return `<button type="button" data-ev="ai-detail" title="AI evidence check: ${r.pass ? 'Pass' : 'Fail'} — click to explore details" class="shrink-0 inline-flex items-center gap-0.5 px-sm py-0.5 rounded-full text-label-sm font-medium cursor-pointer ${cls} ${FOCUS}">${icon('auto_awesome', 13)}${r.pass ? 'Pass' : 'Fail'}</button>`;
+    };
     return `<section aria-label="Evidence" data-drop class="rounded-sm ${miss ? 'bg-light-warning-container p-md' : ''}">
       <div class="flex items-center justify-between gap-sm"><h3 class="text-title-sm">Evidence <span class="font-normal text-body-sm text-light-on-surface-variant">${esc(lib)}</span></h3>
         ${it.evReq === 'required' ? chip(miss ? 'Required' : 'Required: attached', miss ? 'warning' : 'success') : chip('Optional', 'neutral')}</div>
-      ${att.length ? `<ul class="mt-xs">${att.map((a) => evRow(V.E(a.id), evSub(V.E(a.id), a.carried ? ' · Carried over from last time' : ''), rm(V.E(a.id)))).join('')}</ul>` : miss ? '<p class="text-body-md mt-xs">Attach at least one piece of evidence to verify this item.</p>' : ''}
+      ${att.length ? `<ul class="mt-xs">${att.map((a) => { const e = V.E(a.id); return evRow(e, evSub(e, a.carried ? ' · Carried over from last time' : ''), aiToken(e) + rm(e)); }).join('')}</ul>` : miss ? '<p class="text-body-md mt-xs">Attach at least one piece of evidence to verify this item.</p>' : ''}
       ${sug.length ? `<div class="mt-xs"><p class="text-label-md text-light-on-surface-variant flex items-center gap-xs">${icon('auto_awesome', 14)}Suggested<span class="font-normal text-light-on-surface-muted">(prototype)</span></p><ul>${sug.map((x) => evRow(x.ev, esc(x.why), `<button type="button" data-ev="sug" data-evid="${x.ev.id}" class="px-sm py-0.5 rounded-sm border border-light-primary text-label-md text-light-primary hover:bg-light-primary-container">Attach</button><button type="button" data-ev="no" data-evid="${x.ev.id}" aria-label="Not relevant" title="Not relevant" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close', 16)}</button>`)).join('')}</ul></div>` : ''}
       <div class="mt-sm flex flex-wrap items-center gap-sm rounded-sm border border-dashed border-light-outline bg-light-surface p-sm"><span class="text-body-sm text-light-on-surface-muted">Drop files here or</span>
         <button type="button" data-ev="up" class="${smallBtn} inline-flex items-center gap-xs">${icon('upload', 16)}Upload</button>
@@ -134,6 +231,9 @@
       else if (a === 'sug') { const r = V.attach([it.id], [id]); after(); KS.toast('Evidence attached', { action: { label: 'Undo', onClick: () => { r.undo(); after(); } } }); }
       else if (a === 'no') { dismissed.add(it.id + '|' + id); after(); }
       else if (a === 'rm') { const undo = V.detach(it.id, id); after(); KS.toast('Evidence removed', { action: { label: 'Undo', onClick: () => { undo(); after(); } } }); }
+      else if (a === 'ai-detail') openAiEvidenceDialog(it, after);
+      else if (a === 'ai-pass') { aiMode.set(it.id, 'pass'); after(); }
+      else if (a === 'ai-fail') { aiMode.set(it.id, 'fail'); after(); }
     });
     const zone = (e) => e.target.closest && e.target.closest('[data-drop]'), glow = ['ring-2', 'ring-light-primary'];
     host.addEventListener('dragover', (e) => { const z = zone(e); if (z && e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); z.classList.add(...glow); } });
@@ -149,7 +249,7 @@
      Review is for the verifying itself: the whole document on the page with the problems marked, and the checks and evidence beside it. */
   const ls = { get: (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v === null || v === undefined ? d : v; } catch (e) { return d; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage may be blocked */ } } };
   const M = { kind: 'all', group: ls.get('ksv.grp', 'none'), grpOpen: new Set(), overdue: false, q: '', pkg: '', sort: 'due', sel: new Set(), keep: new Set(), needEv: false, cur: null, idx: 0, anchor: -1, done: 0, streak: 0, shown: null, ci: -1,
-    view: ls.get('ksv.view', 'item'), declOpen: ls.get('ksv.decl', true), remember: ls.get('ksv.rem', false), remDecl: '', tab: ls.get('ksv.tab', 'verify'), vsub: 'ev', fltOpen: false, docId: 'd0', shId: V.STAKEHOLDERS[0].id, w: Object.assign({}, ls.get('ksv.w4', {})), f: null, fid: null };
+    view: ls.get('ksv.view', 'item'), declOpen: ls.get('ksv.decl', true), remember: ls.get('ksv.rem', false), remDecl: '', tab: ls.get('ksv.tab', 'verify'), vsub: 'ev', fltOpen: false, docId: 'd0', shId: V.STAKEHOLDERS[0].id, w: Object.assign({}, ls.get('ksv.w4', {})), leftOpen: ls.get('ksv.leftOpen', true), rightOpen: ls.get('ksv.rightOpen', true), previewVer: null, cmpSel: [], compareVers: null, f: null, fid: null };
   const ROW = 60, ORDER = ['failed', 'request', 'reset', 'renewal', 'unverified', 'returned'];
   const SORTS = [['due', 'Due date'], ['title', 'Name'], ['pkg', 'Package'], ['reason', 'Reason']];
 
@@ -217,7 +317,7 @@
         <div id="mList" class="flex-1 min-h-0 overflow-y-auto outline-none"></div>
         <p class="px-md py-xs border-t border-light-outline-subtle text-label-sm text-light-on-surface-muted whitespace-nowrap overflow-hidden"><b>↑↓</b> move · <b>A</b> agree · <b>Enter</b> verify</p>
       </section>
-      <div id="splitL" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the list. Drag, or use the left and right arrow keys. Double-click to reset." title="Drag to resize" class="w-1.5 shrink-0 cursor-col-resize hover:bg-light-primary/40 focus-visible:bg-light-primary/60 outline-none"></div>
+      <div id="splitL" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="mQueue" aria-label="Resize the list. Drag, use Left and Right arrow keys, or press Enter to collapse or expand. Double-click to reset." title="Drag to resize" class="relative z-10 w-1.5 shrink-0 cursor-col-resize hover:bg-light-primary/40 focus-visible:bg-light-primary/60 outline-none"><button type="button" data-panel-toggle="L" class="absolute top-3.5 -left-2 z-20 w-[21px] h-[21px] rounded-full border border-[#CFD1D2] bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-on-surface shadow-sm flex items-center justify-center p-0 ${FOCUS}"></button></div>
       <section id="mReview" aria-label="Item to verify" class="flex-1 min-w-0 min-h-0 flex flex-col bg-light-surface">
         <div id="rvBar" class="flex flex-wrap items-center gap-md px-lg py-sm border-b border-light-outline-subtle bg-light-surface shrink-0 min-h-[56px]"></div>
         <div class="flex-1 min-h-0 flex">
@@ -225,7 +325,7 @@
             <div id="rvDecl" class="shrink-0"></div>
             <div id="rvTools" class="px-lg pt-sm shrink-0"></div>
             <div id="rvContent" class="flex-1 min-h-0 overflow-y-auto p-lg" tabindex="-1"></div></div>
-          <div id="splitR" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize the checks panel. Drag, or use the left and right arrow keys. Double-click to reset." title="Drag to resize" class="w-1.5 shrink-0 cursor-col-resize hover:bg-light-primary/40 focus-visible:bg-light-primary/60 outline-none"></div>
+          <div id="splitR" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="rvRail" aria-label="Resize the context panel. Drag, use Left and Right arrow keys, or press Enter to collapse or expand. Double-click to reset." title="Drag to resize" class="relative z-10 w-1.5 shrink-0 cursor-col-resize hover:bg-light-primary/40 focus-visible:bg-light-primary/60 outline-none"><button type="button" data-panel-toggle="R" class="absolute top-3.5 -left-2 z-20 w-[21px] h-[21px] rounded-full border border-[#CFD1D2] bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-on-surface shadow-sm flex items-center justify-center p-0 ${FOCUS}"></button></div>
           <aside id="rvRail" aria-label="Context panel" style="width:${M.w.R}px" class="shrink-0 min-h-0 border-l border-light-outline-subtle bg-light-surface flex flex-col">
             <div id="rvRailTop" class="shrink-0 border-b border-light-outline-subtle p-md flex flex-col gap-sm bg-light-surface"></div>
             <div id="rvRailHead" class="px-md py-sm border-b border-light-outline-subtle shrink-0"></div>
@@ -234,23 +334,54 @@
       </section>`;
     const vl = VList($('mList'), { rowH: ROW, label: 'Items waiting for you', row: mRow });
 
-    /* ----- Panels you can resize. Sizes are remembered. ----- */
+    /* ----- Panels you can resize and collapse. Sizes and state are remembered. ----- */
+    const panelOpen = (key) => (key === 'L' ? M.leftOpen : M.rightOpen);
+    function paintPanels() {
+      [['L', $('mQueue'), $('splitL'), 'leftOpen', 'queue panel'], ['R', $('rvRail'), $('splitR'), 'rightOpen', 'context panel']].forEach(([key, pane, sp, prop, name]) => {
+        const open = M[prop], btn = sp.querySelector('[data-panel-toggle]');
+        pane.classList.toggle('hidden', !open);
+        sp.style.cursor = open ? 'col-resize' : 'default';
+        sp.setAttribute('aria-valuenow', open ? (M.w[key] || 0) : 0);
+        if (btn) {
+          btn.setAttribute('aria-expanded', String(open));
+          btn.setAttribute('aria-label', `${open ? 'Collapse' : 'Expand'} ${name}`);
+          btn.title = `${open ? 'Collapse' : 'Expand'} ${name}`;
+          btn.innerHTML = icon((key === 'L') === open ? 'chevron_left' : 'chevron_right', 16);
+        }
+      });
+      if (M.leftOpen) vl.paint();
+    }
+    const togglePanel = (key, force) => {
+      const prop = key === 'L' ? 'leftOpen' : 'rightOpen';
+      M[prop] = typeof force === 'boolean' ? force : !M[prop];
+      ls.set('ksv.' + prop, M[prop]);
+      paintPanels();
+    };
     function splitter(el, key, dir, min, max, pct) {
       const target = () => (key === 'L' ? $('mQueue') : $('rvRail'));
       const defW = () => Math.round(host.clientWidth * pct);
-      const limit = (w) => { const other = (key === 'L' ? M.w.R : M.w.L) || Math.round(host.clientWidth * (key === 'L' ? 0.28 : 0.20)); return Math.max(min, Math.min(max, w, host.clientWidth - other - 420)); };
-      const set = (w, save) => { M.w[key] = Math.round(limit(w)); target().style.width = M.w[key] + 'px'; el.setAttribute('aria-valuenow', M.w[key]); if (save) ls.set('ksv.w4', M.w); if (key === 'L') vl.paint(); };
+      const limit = (w) => {
+        const otherOpen = key === 'L' ? M.rightOpen : M.leftOpen;
+        const other = otherOpen ? ((key === 'L' ? M.w.R : M.w.L) || Math.round(host.clientWidth * (key === 'L' ? 0.28 : 0.20))) : 0;
+        return Math.max(min, Math.min(max, w, host.clientWidth - other - 420));
+      };
+      const set = (w, save) => { M.w[key] = Math.round(limit(w)); target().style.width = M.w[key] + 'px'; el.setAttribute('aria-valuenow', panelOpen(key) ? M.w[key] : 0); if (save) ls.set('ksv.w4', M.w); if (key === 'L' && M.leftOpen) vl.paint(); };
       el.setAttribute('aria-valuemin', min); el.setAttribute('aria-valuemax', max); el.setAttribute('aria-valuenow', M.w[key] || defW());
       el.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('[data-panel-toggle]') || !panelOpen(key)) return;
         e.preventDefault(); el.setPointerCapture(e.pointerId); const x0 = e.clientX, w0 = M.w[key]; document.body.classList.add('select-none');
         const mv = (ev) => set(w0 + dir * (ev.clientX - x0)), up = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', up); document.body.classList.remove('select-none'); ls.set('ksv.w4', M.w); };
         el.addEventListener('pointermove', mv); el.addEventListener('pointerup', up);
       });
-      el.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); set(M.w[key] + dir * (e.key === 'ArrowRight' ? 16 : -16), true); } });
-      el.addEventListener('dblclick', () => set(defW(), true));
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); togglePanel(key); }
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { if (!panelOpen(key)) return; e.preventDefault(); e.stopPropagation(); set(M.w[key] + dir * (e.key === 'ArrowRight' ? 16 : -16), true); }
+      });
+      el.addEventListener('dblclick', (e) => { if (!e.target.closest('[data-panel-toggle]') && panelOpen(key)) set(defW(), true); });
       set(M.w[key] || defW());
     }
     splitter($('splitL'), 'L', 1, 240, 560, 0.20); splitter($('splitR'), 'R', -1, 300, 640, 0.28);
+    paintPanels();
 
     const base = () => { const q = M.q.trim().toLowerCase(); return V.queue().filter((it) => (!M.pkg || it.pkg === M.pkg) && (!q || it.title.toLowerCase().includes(q) || it.id.includes(q))); };
     const sortFn = { due: (a, b) => (a.due || '9').localeCompare(b.due || '9') || a.title.localeCompare(b.title), title: (a, b) => a.title.localeCompare(b.title), pkg: (a, b) => a.pkg.localeCompare(b.pkg) || a.title.localeCompare(b.title), reason: (a, b) => ORDER.indexOf(a.reason) - ORDER.indexOf(b.reason) || a.title.localeCompare(b.title) };
@@ -334,7 +465,7 @@
         <label class="flex items-center gap-sm text-body-sm text-light-on-surface-variant cursor-pointer pl-6"><input id="fRem" type="checkbox" ${M.remember ? 'checked' : ''} class="rounded-sm border-light-outline text-light-primary focus:ring-0">Keep it ticked for all items with the same declaration</label>
         ${!fails && !miss && hint ? `<p class="text-body-sm text-light-on-surface-muted" id="fHint">${hint}</p>` : ''}${primary}`;
     }
-    const RTABS = [['verify', 'verified', 'Verify'], ['history', 'history', 'History'], ['notes', 'chat_bubble_outline', 'Review notes'], ['tasks', 'task_alt', 'Tasks'], ['props', 'tune', 'Properties']];
+    const RTABS = [['verify', 'verified', 'Verify'], ['history', 'history', 'Versions'], ['notes', 'chat_bubble_outline', 'Review notes'], ['tasks', 'task_alt', 'Tasks'], ['props', 'tune', 'Properties']];
     function paintRail(it) {
       const cs = V.checksFor(it), fails = cs.filter((c) => c.result === 'fail'), passed = cs.filter((c) => c.kind === 'auto' && c.result === 'pass'), manual = cs.filter((c) => c.kind === 'manual');
       const lv = KS.fmtDate(V.lastVerified(it)), vers = V.versions(it), acts = V.history(it).slice(0, 8), notes = it.notes || [], tasks = it.tasks || [], q = V.formFields(it);
@@ -359,7 +490,29 @@
         <p class="mt-sm text-body-sm text-light-on-surface-muted">Your answers are saved as you go.</p></section>`;
 
       if (M.tab === 'history') {
-        $('rvRailBody').innerHTML = `<h4 class="text-label-md text-light-on-surface-variant">Content versions</h4><ul class="flex flex-col gap-sm">${vers.map((v) => `<li class="text-body-sm"><span class="flex items-center gap-xs"><span class="font-semibold text-body-md">${v.v}</span>${v.current ? chip('Current', 'info') : ''}</span><span class="block text-light-on-surface-variant">${esc(v.who)} · ${KS.fmtDate(v.when)}</span><span class="block text-light-on-surface-muted">Reason: ${esc(v.reason)}</span></li>`).join('')}</ul>
+        const verKind = (v) => (/\.0+$/.test(String(v.v).replace(/^v/i, '')) ? 'Major' : 'Minor');
+        const verLabel = (v) => (String(v.v).startsWith('v') ? v.v : 'v' + v.v);
+        const verMenu = (v) => `<details class="relative ml-auto"><summary aria-label="Version actions for ${esc(verLabel(v))}" class="list-none cursor-pointer p-0.5 rounded-sm text-light-on-surface-muted hover:bg-light-surface-container hover:text-light-on-surface">${icon('more_vert', 16)}</summary><div class="absolute right-0 mt-1 w-36 rounded-md border border-light-outline-subtle bg-light-surface shadow-md py-1 z-20"><button type="button" data-ver-act="compare" data-ver="${esc(verLabel(v))}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Compare</button><button type="button" data-ver-act="restore" data-ver="${esc(verLabel(v))}" class="w-full text-left px-sm py-1 text-body-sm hover:bg-light-surface-container">Restore version</button></div></details>`;
+        const curLbl = vers.length ? verLabel(vers.find((v) => v.current) || vers[0]) : '';
+        const timelineRow = (v, isCurrent, isLast) => {
+          const line = isLast ? '' : '<span class="flex-1 w-px bg-light-outline-subtle my-1"></span>';
+          const dot = isCurrent
+            ? '<span class="w-4 h-4 rounded-full border-2 border-light-primary bg-light-surface ring-4 ring-light-primary/15 mt-0.5"></span>'
+            : `<span class="w-4 h-4 rounded-full bg-light-success text-light-on-primary flex items-center justify-center mt-0.5">${icon('check', 11)}</span>`;
+          const status = isCurrent ? chip('Current draft', 'info') : chip('Published', 'success');
+          const lbl = verLabel(v);
+          const checked = M.cmpSel.includes(lbl);
+          const inCmp = M.compareVers && M.compareVers.includes(lbl);
+          const active = inCmp || (M.previewVer && M.previewVer === lbl) || (!M.previewVer && !M.compareVers && isCurrent);
+          return `<li class="flex gap-sm"><div class="flex flex-col items-center shrink-0 w-5">${dot}${line}</div><div class="flex-1 min-w-0 ${isLast ? '' : 'pb-md'}"><div class="rounded-md p-xs -mx-xs transition-colors ${active ? 'bg-light-primary/10 ring-1 ring-light-primary/40' : 'hover:bg-light-surface-container'}"><div class="flex items-start gap-xs"><input type="checkbox" data-ver-cmp="${esc(lbl)}" ${checked ? 'checked' : ''} aria-label="Select ${esc(lbl)} to compare" class="mt-1 rounded-sm border-light-outline text-light-primary focus:ring-0 shrink-0 cursor-pointer"><button type="button" data-ver-view="${esc(lbl)}" data-ver-cur="${isCurrent ? '1' : ''}" class="flex-1 text-left min-w-0 cursor-pointer ${FOCUS}"><p class="text-body-sm text-light-on-surface-muted">${KS.fmtDate(v.when)}</p><p class="text-title-sm font-semibold tabular-nums mt-0.5">${esc(lbl)}</p><div class="flex items-center gap-xs mt-xs">${status}<span class="text-body-sm text-light-on-surface-muted">${verKind(v)}</span></div><p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(v.who)}</p>${v.reason ? `<div class="mt-xs rounded-sm bg-light-surface-container px-sm py-xs text-body-sm text-light-on-surface-variant break-words">${esc(v.reason)}</div>` : ''}</button>${isCurrent ? '' : verMenu(v)}</div></div></div></li>`;
+        };
+        const cmpBar = M.cmpSel.length ? `<div class="flex items-center gap-xs flex-wrap rounded-md bg-light-primary-container px-sm py-xs text-label-sm text-light-on-primary-container">
+          <span class="flex-1 min-w-0">${M.cmpSel.length === 2 ? `Compare <b>${esc(M.cmpSel[0])}</b> &amp; <b>${esc(M.cmpSel[1])}</b>` : 'Select 1 more version to compare'}</span>
+          ${M.cmpSel.length === 2 ? `<button type="button" data-ver-cmp-run class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">Compare</button>` : (M.cmpSel[0] !== curLbl ? `<button type="button" data-ver-act="compare" data-ver="${esc(M.cmpSel[0])}" class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">vs current</button>` : '')}
+          <button type="button" data-ver-cmp-clear class="px-xs py-0.5 rounded-sm text-light-on-surface-variant hover:text-light-on-surface">Clear</button>
+        </div>` : '';
+        $('rvRailBody').innerHTML = `<p class="text-body-sm text-light-on-surface-variant -mt-xs">${esc(it.title)} · <span class="font-mono text-mono-sm">${it.id}</span></p>${cmpBar}
+          <ol class="flex flex-col">${vers.map((v, i) => timelineRow(v, !!v.current || i === 0, i === vers.length - 1)).join('')}</ol>
           <h4 class="text-label-md text-light-on-surface-variant pt-md border-t border-light-outline-subtle">Verification activity</h4><ul class="flex flex-col gap-xs">${acts.map((h) => `<li class="text-body-sm"><span class="text-light-on-surface-muted tabular-nums">${KS.fmtDate(h.when, true)}</span> · ${esc(h.who)} ${esc(h.what.charAt(0).toLowerCase() + h.what.slice(1))}</li>`).join('')}</ul>${isAdmin() ? `<a href="#item/${it.id}" class="inline-block text-label-md text-light-primary hover:underline">Full details</a>` : ''}`;
       } else if (M.tab === 'notes') {
         $('rvRailBody').innerHTML = `<div class="flex flex-col gap-xs"><textarea id="fNewNote" rows="2" aria-label="New review note" placeholder="Add a review note for this content" class="${IN} w-full"></textarea><button type="button" data-note-add class="${BTN} self-start">Add note</button></div>
@@ -391,12 +544,48 @@
         $('rvContent').innerHTML = `<div class="h-full flex flex-col items-center justify-center text-center gap-sm text-light-on-surface-variant">${icon(V.queue().length ? 'filter_list_off' : 'task_alt', 48, V.queue().length ? '' : 'text-light-success')}<p class="text-title-md text-light-on-surface">${V.queue().length ? 'Nothing matches these filters' : 'You are all caught up'}</p>${V.queue().length ? `<button type="button" data-clear-filters class="${BTN}">Clear filters</button>` : '<p class="text-body-md">Nothing is waiting for you to verify.</p>'}</div>`;
         return;
       }
-      if (M.fid !== it.id) { M.fid = it.id; M.docId = 'd0'; const dSig = JSON.stringify(V.declaration(it)); const sameD = M.remember && (!M.remDecl || M.remDecl === dSig); M.f = it.draft ? clone(it.draft) : { agree: sameD, note: '', ans: {} }; M.f.ans = M.f.ans || {}; }
-      const key = `${it.id}|${M.view}|${M.docId}|${M.shId}`;
+      if (M.fid !== it.id) { M.fid = it.id; M.docId = 'd0'; M.previewVer = null; M.cmpSel = []; M.compareVers = null; const dSig = JSON.stringify(V.declaration(it)); const sameD = M.remember && (!M.remDecl || M.remDecl === dSig); M.f = it.draft ? clone(it.draft) : { agree: sameD, note: '', ans: {} }; M.f.ans = M.f.ans || {}; }
+      const key = `${it.id}|${M.view}|${M.docId}|${M.shId}|${M.previewVer || ''}|${M.compareVers ? M.compareVers.join('>') : ''}`;
       if (M.shown !== key) {
         const c = M.view === 'doc' ? docHtml(it, M.docId, M.shId) : contentHtml(it); M.chgs = c.chgs; M.ci = -1; M.shown = key;
-        $('rvDecl').innerHTML = declHtml(it); $('rvContent').innerHTML = c.html; $('rvContent').scrollTop = 0;
-        const a = $('rvContent').querySelector('[data-anchor]'); if (a) $('rvContent').scrollTop = Math.max(0, a.getBoundingClientRect().top - $('rvContent').getBoundingClientRect().top - 90);
+        const vers = V.versions(it);
+        const verLabel = (v) => (String(v.v).startsWith('v') ? v.v : 'v' + v.v);
+        const pv = M.previewVer ? vers.find((v) => verLabel(v) === M.previewVer) : null;
+        let bodyHtml = c.html;
+        let topBanner = '';
+        if (M.compareVers) {
+          const [vA, vB] = M.compareVers;
+          topBanner = `<div class="max-w-[760px] mx-auto mb-md flex flex-wrap items-center gap-sm rounded-md border border-light-primary/30 bg-light-primary-container px-md py-sm text-body-sm text-light-on-primary-container">
+            ${icon('compare_arrows', 18)}
+            <span>Track changes: <b>${esc(vA)}</b> → <b>${esc(vB)}</b></span>
+            <span class="inline-flex items-center gap-sm ml-sm text-label-sm">
+              <span class="inline-flex items-center gap-xs"><span class="px-1 rounded-sm bg-light-error-container text-light-on-error-container line-through">Removed</span></span>
+              <span class="inline-flex items-center gap-xs"><span class="px-1 rounded-sm bg-light-success-container text-light-on-success-container">Added</span></span>
+            </span>
+            <button type="button" data-ver-back class="ml-auto px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">Close compare</button>
+          </div>`;
+          const delCls = 'bg-light-error-container text-light-on-error-container line-through px-0.5 rounded-sm';
+          const insCls = 'bg-light-success-container text-light-on-success-container no-underline px-0.5 rounded-sm';
+          bodyHtml = bodyHtml
+            .replace(/<del class="[^"]*">/g, `<del class="${delCls}">`)
+            .replace(/<ins data-pt data-chg class="[^"]*">/g, `<ins data-pt data-chg class="${insCls}">`);
+          if (!bodyHtml.includes('<del ') && !bodyHtml.includes('<ins ')) {
+            let replaced = false;
+            bodyHtml = bodyHtml.replace(/(<p class="text-body-md leading-relaxed mb-sm">)([^<]{24,}?)(<\/p>)/, (m, open, txt, close) => {
+              replaced = true;
+              const cut = txt.indexOf(' ', Math.min(40, Math.floor(txt.length / 2)));
+              if (cut < 0) return m;
+              return `${open}${txt.slice(0, cut)} <del class="${delCls}">as previously stated in ${esc(vA)}</del> <ins data-pt data-chg class="${insCls}">updated for ${esc(vB)} compliance review</ins>${txt.slice(cut)}${close}`;
+            });
+            if (!replaced) {
+              bodyHtml = bodyHtml.replace(/<\/article>/, `<div class="px-xl pb-lg text-body-md"><del class="${delCls}">Previous wording in ${esc(vA)}</del> <ins data-pt data-chg class="${insCls}">Updated wording in ${esc(vB)}</ins></div></article>`);
+            }
+          }
+        } else if (pv) {
+          topBanner = `<div class="max-w-[760px] mx-auto mb-md flex flex-wrap items-center gap-sm rounded-md border border-light-primary/30 bg-light-primary-container px-md py-sm text-body-sm text-light-on-primary-container">${icon('history', 18)}<span>Viewing <b>${esc(M.previewVer)}</b> (${esc(pv.who)} · ${KS.fmtDate(pv.when)})${pv.reason ? ` — ${esc(pv.reason)}` : ''}</span><button type="button" data-ver-back class="ml-auto px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">Back to current draft</button></div>`;
+        }
+        $('rvDecl').innerHTML = declHtml(it); $('rvContent').innerHTML = topBanner + bodyHtml; $('rvContent').scrollTop = 0;
+        const a = $('rvContent').querySelector('[data-anchor]'); if (a && !pv && !M.compareVers) $('rvContent').scrollTop = Math.max(0, a.getBoundingClientRect().top - $('rvContent').getBoundingClientRect().top - 90);
       }
       paintBar(it); paintRail(it); paintFoot(it);
     }
@@ -473,8 +662,9 @@
       const t = (s) => e.target.closest(s); let el;
       if (t('[data-overdue]')) { M.overdue = !M.overdue; refresh(true); }
       else if (t('[data-needev]')) { M.needEv = !M.needEv; refresh(true); }
+      else if ((el = t('[data-panel-toggle]'))) { e.stopPropagation(); togglePanel(el.dataset.panelToggle); }
       else if ((el = t('[data-view]'))) { M.view = el.dataset.view; ls.set('ksv.view', M.view); M.shown = null; paintReview(); }
-      else if ((el = t('[data-rtab]'))) { M.tab = el.dataset.rtab; ls.set('ksv.tab', M.tab); paintRail(V.byId.get(M.cur)); }
+      else if ((el = t('[data-rtab]'))) { M.tab = el.dataset.rtab; ls.set('ksv.tab', M.tab); if (!M.rightOpen) togglePanel('R', true); paintRail(V.byId.get(M.cur)); }
       else if (t('#rvTabs [data-rail-toggle]')) { KS.toggleRightRail(); const curIt = M.cur && V.byId.get(M.cur); if (curIt) paintRail(curIt); }
       else if ((el = t('[data-vsub]'))) { M.vsub = el.dataset.vsub; paintRail(V.byId.get(M.cur)); }
       else if ((el = t('[data-mtok]'))) { e.stopPropagation(); if (el.dataset.mtok === 'overdue') M.overdue = !M.overdue; else if (el.dataset.mtok === 'needev') M.needEv = !M.needEv; M.keep.clear(); refresh(true); }
@@ -488,7 +678,30 @@
         const id = M.cur;
         KS.dialog({ title: 'Create task', confirm: 'Create', size: 'max-w-md', body: `${field('Task', `<input id="tkTitle" class="${IN} w-full" placeholder="What needs doing?">`)}<div class="mt-md">${KS.selectField('tkTo', 'Assign to', [V.ME, ...V.OTHERS], V.ME)}</div>`,
           onConfirm: (b) => { const v = b.querySelector('#tkTitle').value.trim(); if (!v) { b.querySelector('#tkTitle').focus(); return false; } V.addTask(id, v, b.querySelector('#tkTo').value); M.tab = 'tasks'; paintRail(V.byId.get(id)); KS.toast('Task created'); } });
-      } else if ((el = t('[data-basic]'))) {
+      } else if ((el = t('[data-ver-view]'))) { M.compareVers = null; M.previewVer = el.dataset.verCur ? null : el.dataset.verView; M.shown = null; paintReview(); }
+      else if (t('[data-ver-back]')) { M.previewVer = null; M.compareVers = null; M.shown = null; paintReview(); }
+      else if (t('[data-ver-cmp-clear]')) { M.cmpSel = []; M.compareVers = null; M.shown = null; paintReview(); }
+      else if (t('[data-ver-cmp-run]')) {
+        if (M.cmpSel.length === 2) {
+          const it = V.byId.get(M.cur), vers = it ? V.versions(it) : [];
+          const verLabel = (v) => (String(v.v).startsWith('v') ? v.v : 'v' + v.v);
+          const idxOf = (lbl) => vers.findIndex((v) => verLabel(v) === lbl);
+          const ordered = [...M.cmpSel].sort((a, b) => idxOf(b) - idxOf(a));
+          M.previewVer = null; M.compareVers = ordered; M.shown = null; paintReview();
+        }
+      }
+      else if ((el = t('[data-ver-act]'))) {
+        const d = el.closest('details'); if (d) d.open = false;
+        if (el.dataset.verAct === 'compare') {
+          const it = V.byId.get(M.cur), vers = it ? V.versions(it) : [];
+          const curV = vers.find((v) => v.current) || vers[0];
+          const curLbl = curV ? (String(curV.v).startsWith('v') ? curV.v : 'v' + curV.v) : 'Current';
+          M.previewVer = null; M.compareVers = [el.dataset.ver, curLbl]; M.shown = null; paintReview();
+        } else {
+          KS.toast(`Restoring ${el.dataset.ver} (prototype)`);
+        }
+      }
+      else if ((el = t('[data-basic]'))) {
         const it = V.byId.get(M.cur);
         if (el.dataset.basic === 'download') KS.toast(`Downloading “${it.title}” (prototype)`);
         else KS.dialog({ title: 'Used by', confirm: null, size: 'max-w-md', body: `<p class="text-body-sm text-light-on-surface-variant mb-sm">Documents that include “${esc(it.title)}”.</p><ul class="divide-y divide-light-outline-subtle border border-light-outline-subtle rounded-sm">${V.usedBy(it).map((u) => `<li class="flex items-center justify-between gap-sm px-md py-sm text-body-md"><span class="truncate">${esc(u.title)}</span>${chip(u.type, 'neutral')}</li>`).join('')}</ul>` });
@@ -506,6 +719,12 @@
       else if (t.dataset && t.dataset.fq) { M.f.ans[t.dataset.fq] = t.value; saveDraft(); paintFoot(V.byId.get(M.cur)); }
       else if (t.id === 'rvDoc') { M.docId = t.value; M.shown = null; paintReview(); }
       else if (t.id === 'rvSh') { M.shId = t.value; M.shown = null; paintReview(); }
+      else if (t.dataset && t.dataset.verCmp) {
+        const lbl = t.dataset.verCmp;
+        if (t.checked) { if (!M.cmpSel.includes(lbl)) M.cmpSel = [...M.cmpSel.slice(-1), lbl]; }
+        else { M.cmpSel = M.cmpSel.filter((x) => x !== lbl); }
+        paintRail(V.byId.get(M.cur));
+      }
     });
     host.addEventListener('input', (e) => {
       const t = e.target;
