@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Tasks &amp; Workflows · Objective Keystone (prototype)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <link href="https://esm.sh/@xyflow/react@12/dist/style.css" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }
+    .line-clamp-2 { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .wf-grid-bg {
+      background-color: #F6F8FB;
+      background-image: radial-gradient(#CBD5E1 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="shared/ks.js"></script>
+  <script type="module" src="shared/wf-flow.mjs"></script>
+  <script src="shared/workflows-ui.js"></script>
+  <script>KSWorkflows.mount();</script>
+</body>
+</html>

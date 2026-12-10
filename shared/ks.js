@@ -588,8 +588,8 @@
     document.body.className = 'bg-light-surface text-light-on-surface font-body antialiased';
     const nav = [['dashboard', 'Dashboard'], ['folder_open', 'Browse & find'], ['verified_user', 'Verifications'], ['inventory_2', 'Evidence library'], ['library_books', 'Clause banks'],
       ['task_alt', 'My tasks'], ['work_outline', 'Portfolio management'], ['edit_document', 'Editor'], ['edit_note', 'DTP editor'], ['publish', 'Publishing'], ['group', 'Users & teams'], ['tune', 'Settings']];
-    const hrefs = { Dashboard: 'dashboard.html', 'Browse & find': 'browse.html', Verifications: 'verifications.html', 'Evidence library': 'evidence-library.html', 'Portfolio management': 'process-control.html', Editor: 'editor.html', 'DTP editor': 'editor-dtp.html' };
-    const activeNav = ['Editor', 'DTP editor', 'Dashboard', 'Browse & find', 'Verifications', 'Evidence library'].includes(active) ? active : 'Portfolio management';
+    const hrefs = { Dashboard: 'dashboard.html', 'Browse & find': 'browse.html', Verifications: 'verifications.html', 'Evidence library': 'evidence-library.html', 'My tasks': 'my-tasks.html', 'Portfolio management': 'process-control.html', Editor: 'editor.html', 'DTP editor': 'editor-dtp.html' };
+    const activeNav = ['Editor', 'DTP editor', 'Dashboard', 'Browse & find', 'Verifications', 'Evidence library', 'My tasks'].includes(active) ? active : 'Portfolio management';
     const navOpen = (() => { try { return localStorage.getItem('ks.nav.open') === '1'; } catch (e) { return false; } })();
     const navItemCls = (on, wide) => KS.railItemCls(on, wide);
     const navHtml = nav.map(([ic, t]) => {

@@ -308,8 +308,11 @@
           </div>
           <div id="mFltBox" class="${M.fltOpen ? 'flex' : 'hidden'} flex-col gap-xs pt-xs border-t border-light-outline-subtle">
             <select id="mKind" aria-label="Item type" class="${IN} pr-8 w-full"></select>
-            <div class="flex gap-xs"><select id="mPkg" aria-label="Package" class="${IN} pr-8 flex-1 min-w-0">${opts([...V.PKGS, V.NO_PKG], M.pkg, 'All packages')}</select>
-              <select id="mSort" aria-label="Sort by" class="${IN} pr-8 w-[104px]">${opts(SORTS.map(([v, l]) => [v, l]), M.sort)}</select></div>
+            <select id="mPkg" aria-label="Package" class="${IN} pr-8 w-full">${opts([...V.PKGS, V.NO_PKG], M.pkg, 'All packages')}</select>
+            <div class="flex items-center gap-xs pt-xs border-t border-light-outline-subtle/70">
+              <label for="mSort" class="inline-flex items-center gap-1 text-label-sm text-light-on-surface-muted shrink-0">${icon('swap_vert', 15)}Sort by</label>
+              <select id="mSort" aria-label="Sort by" class="${IN} pr-8 flex-1 min-w-0">${opts(SORTS.map(([v, l]) => [v, l]), M.sort)}</select>
+            </div>
             <select id="mGroup" aria-label="Group list" class="${IN} pr-8 w-full">${opts([['none', 'No grouping'], ['pkg', 'Group by package'], ['doc', 'Group by document (content)']], M.group)}</select>
           </div>
         </div>
@@ -318,19 +321,19 @@
         <p class="px-md py-xs border-t border-light-outline-subtle text-label-sm text-light-on-surface-muted whitespace-nowrap overflow-hidden"><b>↑↓</b> move · <b>A</b> agree · <b>Enter</b> verify</p>
       </section>
       <div id="splitL" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="mQueue" aria-label="Resize the list. Drag, use Left and Right arrow keys, or press Enter to collapse or expand. Double-click to reset." title="Drag to resize" class="relative z-10 w-1.5 shrink-0 cursor-col-resize hover:bg-light-primary/40 focus-visible:bg-light-primary/60 outline-none"><button type="button" data-panel-toggle="L" class="absolute top-3.5 -left-2 z-20 w-[21px] h-[21px] rounded-full border border-[#CFD1D2] bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-on-surface shadow-sm flex items-center justify-center p-0 ${FOCUS}"></button></div>
-      <section id="mReview" aria-label="Item to verify" class="flex-1 min-w-0 min-h-0 flex flex-col bg-light-surface">
-        <div id="rvBar" class="flex flex-wrap items-center gap-md px-lg py-sm border-b border-light-outline-subtle bg-light-surface shrink-0 min-h-[56px]"></div>
-        <div class="flex-1 min-h-0 flex">
-          <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-light-surface-wave">
-            <div id="rvDecl" class="shrink-0"></div>
-            <div id="rvTools" class="px-lg pt-sm shrink-0"></div>
-            <div id="rvContent" class="flex-1 min-h-0 overflow-y-auto p-lg" tabindex="-1"></div></div>
-          <div id="splitR" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="rvRail" aria-label="Resize the context panel. Drag, use Left and Right arrow keys, or press Enter to collapse or expand. Double-click to reset." title="Drag to resize" class="relative z-10 w-1.5 shrink-0 cursor-col-resize hover:bg-light-primary/40 focus-visible:bg-light-primary/60 outline-none"><button type="button" data-panel-toggle="R" class="absolute top-3.5 -left-2 z-20 w-[21px] h-[21px] rounded-full border border-[#CFD1D2] bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-on-surface shadow-sm flex items-center justify-center p-0 ${FOCUS}"></button></div>
-          <aside id="rvRail" aria-label="Context panel" style="width:${M.w.R}px" class="shrink-0 min-h-0 border-l border-light-outline-subtle bg-light-surface flex flex-col">
+      <section id="mReview" aria-label="Item to verify" class="flex-1 min-w-0 min-h-0 flex bg-light-surface">
+        <div class="flex-1 min-w-0 min-h-0 flex flex-col bg-light-surface-wave">
+          <div id="rvBar" class="flex flex-wrap items-center gap-md px-lg py-sm border-b border-light-outline-subtle bg-light-surface shrink-0 min-h-[56px]"></div>
+          <div id="rvDecl" class="shrink-0"></div>
+          <div id="rvTools" class="px-lg pt-sm shrink-0"></div>
+          <div id="rvContent" class="flex-1 min-h-0 overflow-y-auto p-lg" tabindex="-1"></div>
+        </div>
+        <div id="splitR" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="rvRail" aria-label="Resize the context panel. Drag, use Left and Right arrow keys, or press Enter to collapse or expand. Double-click to reset." title="Drag to resize" class="relative z-10 w-1.5 shrink-0 cursor-col-resize hover:bg-light-primary/40 focus-visible:bg-light-primary/60 outline-none"><button type="button" data-panel-toggle="R" class="absolute top-3.5 -left-2 z-20 w-[21px] h-[21px] rounded-full border border-[#CFD1D2] bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-on-surface shadow-sm flex items-center justify-center p-0 ${FOCUS}"></button></div>
+        <aside id="rvRail" aria-label="Context panel" style="width:${M.w.R}px" class="shrink-0 min-h-0 border-l border-light-outline-subtle bg-light-surface flex flex-col">
             <div id="rvRailTop" class="shrink-0 border-b border-light-outline-subtle p-md flex flex-col gap-sm bg-light-surface"></div>
             <div id="rvRailHead" class="px-md py-sm border-b border-light-outline-subtle shrink-0"></div>
             <div id="rvRailBody" class="flex-1 min-h-0 overflow-y-auto p-md flex flex-col gap-md"></div></aside>
-          <aside id="rvTabs" aria-label="Panel tabs" class="w-11 bg-light-surface border-l border-light-outline-subtle flex flex-col items-center py-sm gap-xs shrink-0"></aside></div>
+          <aside id="rvTabs" aria-label="Panel tabs" class="w-11 bg-light-surface border-l border-light-outline-subtle flex flex-col items-center py-sm gap-xs shrink-0"></aside>
       </section>`;
     const vl = VList($('mList'), { rowH: ROW, label: 'Items waiting for you', row: mRow });
 
@@ -347,6 +350,8 @@
           btn.setAttribute('aria-label', `${open ? 'Collapse' : 'Expand'} ${name}`);
           btn.title = `${open ? 'Collapse' : 'Expand'} ${name}`;
           btn.innerHTML = icon((key === 'L') === open ? 'chevron_left' : 'chevron_right', 16);
+          btn.classList.remove('-left-2', '-left-[11px]', 'left-1', '-right-[11px]', 'right-1');
+          btn.classList.add(key === 'L' ? (open ? '-left-[11px]' : 'left-1') : (open ? '-right-[11px]' : 'right-1'));
         }
       });
       if (M.leftOpen) vl.paint();
@@ -447,7 +452,11 @@
     const canVerify = (it) => !!it && V.formOk(it, M.f);
     function paintBar(it) {
       $('rvBar').innerHTML = `<div class="min-w-0 flex-1 flex items-center gap-sm"><h2 class="text-title-md truncate" title="${esc(it.title)}">${esc(it.title)}</h2>${rChip(it.reason)}<span class="text-body-sm whitespace-nowrap">${dueHtml(it.due)}</span></div>
-        <div class="flex items-center gap-xs shrink-0"><button type="button" data-act="prev" ${M.idx <= 0 ? 'disabled' : ''} class="${BTN} disabled:opacity-40 disabled:cursor-not-allowed">Previous<kbd class="ml-xs px-xs rounded-sm border border-light-outline-subtle text-label-sm font-mono">P</kbd></button><button type="button" data-act="skip" ${M.idx >= M.rows.length - 1 ? 'disabled' : ''} class="${BTN} disabled:opacity-40 disabled:cursor-not-allowed">Next<kbd class="ml-xs px-xs rounded-sm border border-light-outline-subtle text-label-sm font-mono">N</kbd></button></div>`;
+        <div class="inline-flex items-center gap-1 shrink-0" role="group" aria-label="Step through verifications">
+          <button type="button" data-act="prev" ${M.idx <= 0 ? 'disabled' : ''} title="Previous item (P)" aria-label="Previous item" class="p-1 rounded-sm border border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-35 disabled:cursor-not-allowed ${FOCUS}">${icon('chevron_left', 18)}</button>
+          <span class="text-label-sm text-light-on-surface-muted tabular-nums px-1">${M.rows.length ? `${M.idx + 1}/${M.rows.length}` : '0/0'}</span>
+          <button type="button" data-act="skip" ${M.idx >= M.rows.length - 1 ? 'disabled' : ''} title="Next item (N)" aria-label="Next item" class="p-1 rounded-sm border border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-35 disabled:cursor-not-allowed ${FOCUS}">${icon('chevron_right', 18)}</button>
+        </div>`;
       const docs = V.docsFor(it), curDoc = docs.find((d) => d.id === M.docId) || docs[0];
       const docPick = M.view === 'doc' ? `<label class="inline-flex items-center gap-xs text-label-md text-light-on-surface-variant">Document <select id="rvDoc" aria-label="Document to preview in" class="${IN} py-xs pr-8 max-w-[300px]">${docs.map((d) => `<option value="${d.id}" ${d.id === curDoc.id ? 'selected' : ''}>${esc(d.title)}${d.dynamic ? ' (Dynamic)' : ''}</option>`).join('')}</select></label>` : '';
       const shPick = M.view === 'doc' && curDoc.dynamic ? `<label class="inline-flex items-center gap-xs text-label-md text-light-on-surface-variant">Preview as <select id="rvSh" aria-label="Preview as stakeholder" class="${IN} py-xs pr-8">${V.STAKEHOLDERS.map((x) => `<option value="${x.id}" ${x.id === M.shId ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>` : '';
