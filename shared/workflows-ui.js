@@ -16,6 +16,14 @@
     rejected: { label: 'Returned', chip: 'error', icon: 'undo' },
   };
 
+  const TASK_EXEC_META = {
+    not_started: { label: 'NOT STARTED', chip: 'paused', icon: 'radio_button_unchecked' },
+    in_progress: { label: 'IN PROGRESS', chip: 'info', icon: 'play_circle' },
+    completed: { label: 'COMPLETED', chip: 'success', icon: 'check_circle' },
+    rejected: { label: 'REJECTED', chip: 'error', icon: 'block' },
+    paused: { label: 'PAUSED', chip: 'paused', icon: 'pause_circle' },
+  };
+
   const SYSTEM_ACTIONS = [
     { id: 'start_children', label: 'Start children workflow', desc: 'Triggers linked child content workflows automatically.' },
     { id: 'lock_content', label: 'Lock content for sign-off', desc: 'Prevents further edits while final approval runs.' },
@@ -114,6 +122,7 @@
     instQuery: '',
     instStatus: 'all',      // 'all' | 'in_progress' | 'paused' | 'completed' | 'overdue'
     instTpl: 'all',
+    selectedInstanceId: null,
 
     templates: [
       {
@@ -395,12 +404,94 @@
     ],
 
     instances: [
-      { id: 'wf-9128', docTitle: 'MyOrg Monthly Fact Sheet Foundation Document', contentType: 'document', templateId: 'tpl-356', templateTitle: 'PDS & Fact Sheet Sign-off', currentStep: 'Legal & compliance review', stepNum: 3, totalSteps: 6, status: 'in_progress', due: '2026-12-08', owner: 'Jennifer Park', createdAt: '04 Dec 2026', createdBy: 'Priya Nair' },
-      { id: 'wf-9127', docTitle: 'Fees & Costs — RG 97 Disclosure Clause', contentType: 'content', templateId: 'tpl-357', templateTitle: 'Content Item Legal Review', currentStep: 'Legal sign-off', stepNum: 3, totalSteps: 3, status: 'in_progress', due: '2026-12-11', owner: 'Jennifer Park', createdAt: '07 Dec 2026', createdBy: 'Michael Torres' },
-      { id: 'wf-9126', docTitle: 'MyOrg Balanced Fund — Target Market Determination', contentType: 'document', templateId: 'tpl-358', templateTitle: 'Target Market Determination (TMD) Annual Review', currentStep: 'Compliance attestation', stepNum: 2, totalSteps: 3, status: 'in_progress', due: '2026-12-15', owner: 'Sarah Chen', createdAt: '02 Dec 2026', createdBy: 'Sarah Chen' },
-      { id: 'wf-9125', docTitle: 'Q4 Performance & Asset Allocation Table', contentType: 'content', templateId: 'tpl-359', templateTitle: 'Fee Table & Performance Data Check', currentStep: 'Finance data approval', stepNum: 2, totalSteps: 2, status: 'paused', due: '2026-12-18', owner: 'Michael Torres', createdAt: '03 Dec 2026', createdBy: 'Michael Torres' },
-      { id: 'wf-9124', docTitle: 'MyOrg Cash Option — Q4 Fact Sheet', contentType: 'document', templateId: 'tpl-356', templateTitle: 'PDS & Fact Sheet Sign-off', currentStep: 'Published to portal', stepNum: 6, totalSteps: 6, status: 'completed', due: '2026-12-06', owner: 'Jennifer Park', createdAt: '29 Nov 2026', createdBy: 'Priya Nair' },
-      { id: 'wf-9123', docTitle: 'NZ KiwiSaver Growth Fund PDS', contentType: 'document', templateId: 'tpl-356', templateTitle: 'PDS & Fact Sheet Sign-off', currentStep: 'Executive final approval', stepNum: 5, totalSteps: 6, status: 'in_progress', due: '2026-12-12', owner: 'Sarah Chen', createdAt: '01 Dec 2026', createdBy: 'Priya Nair' },
+      {
+        id: 'wf-9128', instanceKey: 'PDSFactSheetSignoff1475644807847', contentId: '1687449',
+        docTitle: 'MyOrg Monthly Fact Sheet Foundation Document', contentType: 'document', contentState: 'in_progress',
+        templateId: 'tpl-356', templateTitle: 'PDS & Fact Sheet Sign-off', appliedMode: 'auto',
+        currentStep: 'Legal & compliance review', stepNum: 3, totalSteps: 6, status: 'in_progress',
+        due: '2026-12-08', owner: 'Jennifer Park', createdAt: '04 Dec 2026', createdBy: 'Priya Nair',
+        startedAt: '04 Dec 2026, 09:14:22', endedAt: null, duration: '6d 4h', workTime: '5h 20m',
+        tasks: [
+          { name: 'Author draft & self-check', type: 'human', status: 'completed', created: '04 Dec 2026, 09:14:22', started: '04 Dec 2026, 09:14:22', ended: '05 Dec 2026, 11:02:18', workTime: '2h 10m', duration: '1d 1h', onReject: '' },
+          { name: 'Start children workflow', type: 'system', status: 'completed', created: '05 Dec 2026, 11:02:18', started: '05 Dec 2026, 11:02:18', ended: '05 Dec 2026, 11:02:41', workTime: '0s', duration: '23s', onReject: '' },
+          { name: 'Legal & compliance review', type: 'human', status: 'in_progress', created: '05 Dec 2026, 11:02:41', started: '05 Dec 2026, 14:20:05', ended: null, workTime: '3h 10m', duration: '4d 20h', onReject: 'Author draft & self-check' },
+          { name: 'Lock content for sign-off', type: 'system', status: 'not_started', created: null, started: null, ended: null, workTime: '—', duration: '—', onReject: '' },
+          { name: 'Executive final approval', type: 'human', status: 'not_started', created: null, started: null, ended: null, workTime: '—', duration: '—', onReject: 'Legal & compliance review' },
+          { name: 'Publish to portal', type: 'system', status: 'not_started', created: null, started: null, ended: null, workTime: '—', duration: '—', onReject: '' },
+        ],
+      },
+      {
+        id: 'wf-9127', instanceKey: 'ContentItemLegalReview1475644811022', contentId: '1702104',
+        docTitle: 'Fees & Costs — RG 97 Disclosure Clause', contentType: 'content', contentState: 'in_progress',
+        templateId: 'tpl-357', templateTitle: 'Content Item Legal Review', appliedMode: 'manual',
+        currentStep: 'Legal sign-off', stepNum: 3, totalSteps: 3, status: 'in_progress',
+        due: '2026-12-11', owner: 'Jennifer Park', createdAt: '07 Dec 2026', createdBy: 'Michael Torres',
+        startedAt: '07 Dec 2026, 10:05:11', endedAt: null, duration: '3d 2h', workTime: '1h 45m',
+        tasks: [
+          { name: 'SME content update', type: 'human', status: 'completed', created: '07 Dec 2026, 10:05:11', started: '07 Dec 2026, 10:05:11', ended: '08 Dec 2026, 16:40:00', workTime: '1h 05m', duration: '1d 6h', onReject: '' },
+          { name: 'Run verification check', type: 'system', status: 'completed', created: '08 Dec 2026, 16:40:00', started: '08 Dec 2026, 16:40:00', ended: '08 Dec 2026, 16:40:12', workTime: '0s', duration: '12s', onReject: '' },
+          { name: 'Legal sign-off', type: 'human', status: 'in_progress', created: '08 Dec 2026, 16:40:12', started: '09 Dec 2026, 09:15:00', ended: null, workTime: '40m', duration: '1d 18h', onReject: 'SME content update' },
+        ],
+      },
+      {
+        id: 'wf-9126', instanceKey: 'TMDAnnualReview1475644813340', contentId: '1698801',
+        docTitle: 'MyOrg Balanced Fund — Target Market Determination', contentType: 'document', contentState: 'in_progress',
+        templateId: 'tpl-358', templateTitle: 'Target Market Determination (TMD) Annual Review', appliedMode: 'auto',
+        currentStep: 'Compliance attestation', stepNum: 2, totalSteps: 3, status: 'in_progress',
+        due: '2026-12-15', owner: 'Sarah Chen', createdAt: '02 Dec 2026', createdBy: 'Sarah Chen',
+        startedAt: '02 Dec 2026, 08:30:00', endedAt: null, duration: '8d 4h', workTime: '2h 05m',
+        tasks: [
+          { name: 'Product suitability review', type: 'human', status: 'completed', created: '02 Dec 2026, 08:30:00', started: '02 Dec 2026, 08:30:00', ended: '06 Dec 2026, 17:00:00', workTime: '1h 30m', duration: '4d 8h', onReject: '' },
+          { name: 'Compliance attestation', type: 'human', status: 'in_progress', created: '06 Dec 2026, 17:00:00', started: '08 Dec 2026, 11:20:00', ended: null, workTime: '35m', duration: '3d 20h', onReject: 'Product suitability review' },
+          { name: 'Notify document owners', type: 'system', status: 'not_started', created: null, started: null, ended: null, workTime: '—', duration: '—', onReject: '' },
+        ],
+      },
+      {
+        id: 'wf-9125', instanceKey: 'FeeTablePerfDataCheck1475644815512', contentId: '1710022',
+        docTitle: 'Q4 Performance & Asset Allocation Table', contentType: 'content', contentState: 'paused',
+        templateId: 'tpl-359', templateTitle: 'Fee Table & Performance Data Check', appliedMode: 'manual',
+        currentStep: 'Finance data approval', stepNum: 2, totalSteps: 2, status: 'paused',
+        due: '2026-12-18', owner: 'Michael Torres', createdAt: '03 Dec 2026', createdBy: 'Michael Torres',
+        startedAt: '03 Dec 2026, 13:12:40', endedAt: null, duration: '7d 0h', workTime: '55m',
+        tasks: [
+          { name: 'Run verification check', type: 'system', status: 'completed', created: '03 Dec 2026, 13:12:40', started: '03 Dec 2026, 13:12:40', ended: '03 Dec 2026, 13:12:58', workTime: '0s', duration: '18s', onReject: '' },
+          { name: 'Finance data approval', type: 'human', status: 'paused', created: '03 Dec 2026, 13:12:58', started: '04 Dec 2026, 10:00:00', ended: null, workTime: '55m', duration: '6d 23h', onReject: 'Run verification check' },
+        ],
+      },
+      {
+        id: 'wf-9124', instanceKey: 'PDSFactSheetSignoff1475644809101', contentId: '1681200',
+        docTitle: 'MyOrg Cash Option — Q4 Fact Sheet', contentType: 'document', contentState: 'completed',
+        templateId: 'tpl-356', templateTitle: 'PDS & Fact Sheet Sign-off', appliedMode: 'auto',
+        currentStep: 'Publish to portal', stepNum: 6, totalSteps: 6, status: 'completed',
+        due: '2026-12-06', owner: 'Jennifer Park', createdAt: '29 Nov 2026', createdBy: 'Priya Nair',
+        startedAt: '29 Nov 2026, 10:00:00', endedAt: '06 Dec 2026, 15:09:12', duration: '7d 5h', workTime: '6h 40m',
+        tasks: [
+          { name: 'Author draft & self-check', type: 'human', status: 'completed', created: '29 Nov 2026, 10:00:00', started: '29 Nov 2026, 10:00:00', ended: '01 Dec 2026, 12:00:00', workTime: '2h 00m', duration: '2d 2h', onReject: '' },
+          { name: 'Start children workflow', type: 'system', status: 'completed', created: '01 Dec 2026, 12:00:00', started: '01 Dec 2026, 12:00:00', ended: '01 Dec 2026, 12:00:20', workTime: '0s', duration: '20s', onReject: '' },
+          { name: 'Legal & compliance review', type: 'human', status: 'rejected', created: '01 Dec 2026, 12:00:20', started: '01 Dec 2026, 14:00:00', ended: '02 Dec 2026, 09:30:00', workTime: '1h 15m', duration: '21h', onReject: 'Author draft & self-check' },
+          { name: 'Author draft & self-check', type: 'human', status: 'completed', created: '02 Dec 2026, 09:30:00', started: '02 Dec 2026, 09:30:00', ended: '03 Dec 2026, 11:00:00', workTime: '1h 40m', duration: '1d 1h', onReject: '' },
+          { name: 'Legal & compliance review', type: 'human', status: 'completed', created: '03 Dec 2026, 11:00:00', started: '03 Dec 2026, 11:00:00', ended: '05 Dec 2026, 16:00:00', workTime: '1h 20m', duration: '2d 5h', onReject: 'Author draft & self-check' },
+          { name: 'Lock content for sign-off', type: 'system', status: 'completed', created: '05 Dec 2026, 16:00:00', started: '05 Dec 2026, 16:00:00', ended: '05 Dec 2026, 16:00:05', workTime: '0s', duration: '5s', onReject: '' },
+          { name: 'Executive final approval', type: 'human', status: 'completed', created: '05 Dec 2026, 16:00:05', started: '06 Dec 2026, 09:00:00', ended: '06 Dec 2026, 15:08:00', workTime: '25m', duration: '23h', onReject: 'Legal & compliance review' },
+          { name: 'Publish to portal', type: 'system', status: 'completed', created: '06 Dec 2026, 15:08:00', started: '06 Dec 2026, 15:08:00', ended: '06 Dec 2026, 15:09:12', workTime: '0s', duration: '1m 12s', onReject: '' },
+        ],
+      },
+      {
+        id: 'wf-9123', instanceKey: 'PDSFactSheetSignoff1475644817900', contentId: '1694555',
+        docTitle: 'NZ KiwiSaver Growth Fund PDS', contentType: 'document', contentState: 'in_progress',
+        templateId: 'tpl-356', templateTitle: 'PDS & Fact Sheet Sign-off', appliedMode: 'manual',
+        currentStep: 'Executive final approval', stepNum: 5, totalSteps: 6, status: 'in_progress',
+        due: '2026-12-12', owner: 'Sarah Chen', createdAt: '01 Dec 2026', createdBy: 'Priya Nair',
+        startedAt: '01 Dec 2026, 11:22:00', endedAt: null, duration: '9d 1h', workTime: '4h 50m',
+        tasks: [
+          { name: 'Author draft & self-check', type: 'human', status: 'completed', created: '01 Dec 2026, 11:22:00', started: '01 Dec 2026, 11:22:00', ended: '03 Dec 2026, 10:00:00', workTime: '1h 50m', duration: '1d 22h', onReject: '' },
+          { name: 'Start children workflow', type: 'system', status: 'completed', created: '03 Dec 2026, 10:00:00', started: '03 Dec 2026, 10:00:00', ended: '03 Dec 2026, 10:00:30', workTime: '0s', duration: '30s', onReject: '' },
+          { name: 'Legal & compliance review', type: 'human', status: 'completed', created: '03 Dec 2026, 10:00:30', started: '03 Dec 2026, 10:00:30', ended: '08 Dec 2026, 16:30:00', workTime: '2h 15m', duration: '5d 6h', onReject: 'Author draft & self-check' },
+          { name: 'Lock content for sign-off', type: 'system', status: 'completed', created: '08 Dec 2026, 16:30:00', started: '08 Dec 2026, 16:30:00', ended: '08 Dec 2026, 16:30:08', workTime: '0s', duration: '8s', onReject: '' },
+          { name: 'Executive final approval', type: 'human', status: 'in_progress', created: '08 Dec 2026, 16:30:08', started: '09 Dec 2026, 09:00:00', ended: null, workTime: '45m', duration: '1d 20h', onReject: 'Legal & compliance review' },
+          { name: 'Publish to portal', type: 'system', status: 'not_started', created: null, started: null, ended: null, workTime: '—', duration: '—', onReject: '' },
+        ],
+      },
     ],
   };
 
@@ -863,6 +954,11 @@
   /* ---------- Tab 2: Workflow Manager (Admin) ---------- */
   function renderWorkflowManager() {
     if (S.editingTplId) return renderWorkflowBuilder();
+    if (S.mgrView === 'instances' && S.selectedInstanceId) {
+      const inst = S.instances.find((x) => x.id === S.selectedInstanceId);
+      if (inst) return renderInstanceDrilldown(inst);
+      S.selectedInstanceId = null;
+    }
 
     const subBtn = (k, label, ic, count) => {
       const on = S.mgrView === k;
@@ -1017,7 +1113,7 @@
                 const sm = STATUS_META[w.status] || STATUS_META.in_progress;
                 const pct = Math.round((w.stepNum / Math.max(1, w.totalSteps)) * 100);
                 return `
-                  <tr class="hover:bg-light-surface-subtle/40 transition-colors">
+                  <tr class="hover:bg-light-surface-subtle/40 transition-colors cursor-pointer" data-open-instance="${w.id}">
                     <td class="px-lg py-md">
                       <div class="font-semibold text-light-on-surface flex items-center gap-xs">
                         ${icon(w.contentType === 'document' ? 'description' : 'article', 16, 'text-light-on-surface-muted')}
@@ -1049,13 +1145,213 @@
                     <td class="px-lg py-md text-right whitespace-nowrap">
                       <div class="inline-flex items-center gap-xs">
                         ${w.status !== 'completed' ? `<button type="button" data-inst-toggle="${w.id}" class="inline-flex items-center gap-1 px-sm py-1 rounded-sm border border-light-outline-subtle text-label-sm text-light-on-surface hover:bg-light-surface-subtle">${icon(w.status === 'paused' ? 'play_arrow' : 'pause', 15)}${w.status === 'paused' ? 'Resume' : 'Pause'}</button>` : ''}
-                        <button type="button" data-open-builder="${w.templateId}" class="inline-flex items-center gap-1 px-sm py-1 rounded-sm text-label-sm text-light-primary hover:underline">Template</button>
+                        <button type="button" data-open-instance="${w.id}" class="inline-flex items-center gap-1 px-sm py-1 rounded-sm border border-light-primary text-light-primary text-label-sm hover:bg-light-primary-container/40">${icon('visibility', 15)}Open</button>
                       </div>
                     </td>
                   </tr>`;
               }).join('') || `<tr><td colspan="6" class="px-lg py-xl text-center text-light-on-surface-muted">No workflow instances match your filters.</td></tr>`}
             </tbody>
           </table>
+        </div>
+      </div>`;
+  }
+
+  function renderInstanceDrilldown(w) {
+    const sm = STATUS_META[w.status] || STATUS_META.in_progress;
+    const tasks = w.tasks || [];
+    const counts = {
+      not_started: tasks.filter((t) => t.status === 'not_started').length,
+      in_progress: tasks.filter((t) => t.status === 'in_progress' || t.status === 'paused').length,
+      completed: tasks.filter((t) => t.status === 'completed').length,
+      rejected: tasks.filter((t) => t.status === 'rejected').length,
+    };
+    const completedUnique = Math.min(w.stepNum, w.totalSteps);
+    const pct = w.status === 'completed' ? 100 : Math.round((counts.completed / Math.max(1, tasks.length)) * 1000) / 10;
+    const tpl = S.templates.find((x) => x.id === w.templateId);
+    const flowSteps = (tpl ? tpl.nodes.filter((n) => n.type !== 'start') : []).map((n) => {
+      const latest = [...tasks].reverse().find((t) => t.name === n.name);
+      return { ...n, exec: latest ? latest.status : 'not_started' };
+    });
+
+    const pill = (label, tone = 'muted') => {
+      const tones = {
+        success: 'bg-light-success-container text-light-on-success-container border-light-success/30',
+        info: 'bg-light-primary-container text-light-primary border-light-primary/30',
+        error: 'bg-light-error-container text-light-on-error-container border-light-error/30',
+        muted: 'bg-light-surface-subtle text-light-on-surface-variant border-light-outline-subtle',
+        warn: 'bg-light-warning-container text-light-on-warning-container border-light-warning/30',
+      };
+      return `<span class="inline-flex items-center gap-1 px-sm py-1 rounded-full border text-label-sm font-medium ${tones[tone] || tones.muted}">${label}</span>`;
+    };
+
+    const statCard = (label, count, ic, tone) => `
+      <div class="rounded-md border border-light-outline-subtle bg-light-surface p-md flex flex-col items-center gap-1 min-w-[110px] flex-1">
+        ${icon(ic, 22, tone)}
+        <div class="text-title-md font-semibold tabular-nums text-light-on-surface">${count}</div>
+        <div class="text-label-sm text-light-on-surface-muted">${label}</div>
+      </div>`;
+
+    const nodeTone = (exec) => {
+      if (exec === 'completed') return 'bg-[#F0FDF4] border-[#15803D]/50 text-[#166534]';
+      if (exec === 'rejected') return 'bg-[#FEF2F2] border-[#DC2626]/50 text-[#B91C1C]';
+      if (exec === 'in_progress' || exec === 'paused') return 'bg-light-primary-container/70 border-light-primary text-light-primary ring-2 ring-light-primary/20';
+      return 'bg-light-surface border-light-outline-subtle text-light-on-surface-muted';
+    };
+
+    return `
+      <div class="flex-1 min-h-0 overflow-y-auto bg-light-surface-wave p-xl">
+        <div class="max-w-5xl mx-auto flex flex-col gap-lg pb-xl">
+          <div class="flex flex-wrap items-start justify-between gap-md">
+            <div class="min-w-0">
+              <button type="button" data-inst-back class="inline-flex items-center gap-1 text-label-md text-light-on-surface-variant hover:text-light-primary mb-sm">${icon('arrow_back', 16)}Running workflows</button>
+              <h2 class="font-headline text-title-lg text-light-on-surface truncate">${esc(w.docTitle)}</h2>
+              <p class="text-body-md text-light-on-surface-variant mt-0.5">${esc(w.templateTitle)}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-xs shrink-0">
+              ${w.status !== 'completed' ? `<button type="button" data-inst-toggle="${w.id}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline-subtle bg-light-surface text-label-md text-light-on-surface hover:bg-light-surface-subtle">${icon(w.status === 'paused' ? 'play_arrow' : 'pause', 16)}${w.status === 'paused' ? 'Resume workflow' : 'Pause workflow'}</button>` : ''}
+              <button type="button" data-open-builder="${w.templateId}" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('edit', 16)}Edit Workflow Template</button>
+            </div>
+          </div>
+
+          <section class="rounded-md border border-light-outline-subtle bg-light-surface p-lg flex flex-col gap-sm">
+            <h3 class="text-title-sm font-semibold text-light-on-surface">Details</h3>
+            <div class="font-mono text-label-sm text-light-on-surface-muted break-all">${esc(w.instanceKey || w.id)}</div>
+            <div class="flex flex-wrap items-center gap-xs">
+              ${pill(`Status: ${sm.label.toLowerCase()}`, w.status === 'completed' ? 'success' : w.status === 'paused' ? 'warn' : 'info')}
+              ${pill(`Content Type: ${w.contentType}`, 'muted')}
+              ${pill(w.appliedMode === 'manual' ? 'Manually Applied' : 'Auto Applied', 'muted')}
+              ${pill(`${w.totalSteps} Tasks`, 'info')}
+              ${pill(`Created by: ${esc(w.createdBy)}`, 'muted')}
+              ${dueBadge(w.due, w.status)}
+            </div>
+          </section>
+
+          <section class="rounded-md border border-light-outline-subtle bg-light-surface p-lg flex flex-col gap-md">
+            <h3 class="text-title-sm font-semibold text-light-on-surface">Workflow Progress</h3>
+            <div>
+              <div class="flex items-center justify-between text-label-sm mb-1">
+                <span class="text-light-on-surface-muted">Overall Completion</span>
+                <span class="font-semibold text-light-on-surface tabular-nums">${pct.toFixed(1)}%</span>
+              </div>
+              <div class="h-2 rounded-full bg-light-surface-subtle overflow-hidden">
+                <div class="h-full rounded-full bg-light-primary transition-all" style="width:${pct}%"></div>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-sm">
+              ${statCard('Not Started', counts.not_started, 'radio_button_unchecked', 'text-light-on-surface-muted')}
+              ${statCard('In Progress', counts.in_progress, 'play_circle', 'text-light-primary')}
+              ${statCard('Completed', counts.completed, 'check_circle', 'text-light-success')}
+              ${statCard('Rejected', counts.rejected, 'block', 'text-light-error')}
+            </div>
+            <div>
+              <h4 class="text-label-md font-semibold text-light-on-surface mb-xs">Execution Timeline</h4>
+              <div class="flex flex-wrap gap-xs">
+                ${pill(`Started: ${esc(w.startedAt || w.createdAt)}`, 'muted')}
+                ${pill(`Ended: ${esc(w.endedAt || '—')}`, 'muted')}
+                ${pill(`Total Duration: ${esc(w.duration || '—')}`, 'muted')}
+                ${pill(`Total Work Time: ${esc(w.workTime || '—')}`, 'muted')}
+              </div>
+              <p class="mt-sm text-label-sm text-light-on-surface-muted"><b class="text-light-on-surface">${completedUnique}</b> of <b class="text-light-on-surface">${w.totalSteps}</b> tasks completed</p>
+            </div>
+          </section>
+
+          <section class="rounded-md border border-light-outline-subtle bg-light-surface p-lg flex flex-col gap-sm">
+            <h3 class="text-title-sm font-semibold text-light-on-surface">Content Tracking</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-sm">
+              <div class="rounded-sm border border-light-outline-subtle bg-light-surface-subtle/50 p-sm">
+                <div class="text-label-sm text-light-on-surface-muted mb-1">Content ID</div>
+                <div class="text-body-md font-medium text-light-on-surface font-mono">${esc(w.contentId || '—')}</div>
+              </div>
+              <div class="rounded-sm border border-light-outline-subtle bg-light-surface-subtle/50 p-sm">
+                <div class="text-label-sm text-light-on-surface-muted mb-1">Content Name</div>
+                <div class="text-body-md font-medium text-light-on-surface truncate" title="${esc(w.docTitle)}">${esc(w.docTitle)}</div>
+              </div>
+              <div class="rounded-sm border border-light-outline-subtle bg-light-surface-subtle/50 p-sm">
+                <div class="text-label-sm text-light-on-surface-muted mb-1">State</div>
+                <div>${chip((STATUS_META[w.contentState] || sm).label, (STATUS_META[w.contentState] || sm).chip)}</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="rounded-md border border-light-outline-subtle bg-light-surface p-lg flex flex-col gap-sm">
+            <div class="flex items-center justify-between gap-sm">
+              <h3 class="text-title-sm font-semibold text-light-on-surface">Workflow Visualization</h3>
+              <div class="flex items-center gap-3 text-[10px] text-light-on-surface-muted">
+                <span class="inline-flex items-center gap-1"><span class="w-3 border-t-2 border-[#15803D]"></span>Success</span>
+                <span class="inline-flex items-center gap-1"><span class="w-3 border-t-2 border-dashed border-[#DC2626]"></span>Fail / Reject</span>
+              </div>
+            </div>
+            <div class="rounded-md bg-[#F6F8FB] border border-light-outline-subtle p-lg overflow-x-auto">
+              <div class="flex flex-col items-center min-w-[280px]">
+                <div class="px-md py-1 rounded-full bg-[#0B66C3] text-white text-[11px] font-semibold inline-flex items-center gap-1">${icon('play_circle', 14)}Start</div>
+                ${flowSteps.map((st, idx) => {
+                  const exec = st.exec;
+                  const done = exec === 'completed';
+                  return `
+                    <div class="flex flex-col items-center py-0.5" aria-hidden="true">
+                      <div class="w-0.5 h-3 ${done || exec === 'in_progress' || exec === 'paused' || exec === 'rejected' ? 'bg-[#15803D]' : 'bg-light-outline-subtle'}"></div>
+                      <span class="text-[9px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-full ${done ? 'bg-[#F0FDF4] text-[#15803D] border border-[#BBF7D0]' : 'bg-light-surface text-light-on-surface-muted border border-light-outline-subtle'}">Success</span>
+                      <div class="w-0.5 h-3 ${done || exec === 'in_progress' || exec === 'paused' || exec === 'rejected' ? 'bg-[#15803D]' : 'bg-light-outline-subtle'}"></div>
+                    </div>
+                    <div class="relative w-full max-w-sm">
+                      <div class="rounded-md border px-md py-sm ${nodeTone(exec)}">
+                        <div class="flex items-center justify-between gap-sm">
+                          <div class="min-w-0">
+                            <div class="text-label-md font-semibold truncate">${esc(st.name)}</div>
+                            <div class="text-[11px] opacity-80 flex items-center gap-1 mt-0.5">${icon(st.type === 'system' ? 'settings' : 'person', 12)}${st.type === 'system' ? 'System' : 'Human'} · ${(TASK_EXEC_META[exec] || TASK_EXEC_META.not_started).label}</div>
+                          </div>
+                          <span class="shrink-0 text-[11px] font-mono opacity-70">${idx + 1}</span>
+                        </div>
+                        ${st.onReject ? `<div class="mt-1.5 pl-sm border-l-2 border-dashed border-[#FECACA] text-[11px] text-[#DC2626] flex items-center gap-1">${icon('undo', 12)}Fail → ${esc((flowSteps.find((x) => x.id === st.onReject) || {}).name || st.onReject)}</div>` : ''}
+                      </div>
+                    </div>`;
+                }).join('')}
+                <div class="flex flex-col items-center py-0.5" aria-hidden="true">
+                  <div class="w-0.5 h-3 ${w.status === 'completed' ? 'bg-[#15803D]' : 'bg-light-outline-subtle'}"></div>
+                </div>
+                <div class="px-md py-1 rounded-full ${w.status === 'completed' ? 'bg-[#E6F4EA] text-[#137333] border border-[#15803D]/40' : 'bg-light-surface text-light-on-surface-muted border border-light-outline-subtle'} text-[11px] font-semibold inline-flex items-center gap-1">${icon('flag', 14)}Workflow complete</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="rounded-md border border-light-outline-subtle bg-light-surface overflow-hidden">
+            <div class="px-lg py-md border-b border-light-outline-subtle">
+              <h3 class="text-title-sm font-semibold text-light-on-surface">Task Execution History</h3>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse min-w-[720px]">
+                <thead>
+                  <tr class="bg-light-surface-subtle/60 text-label-sm text-light-on-surface-muted border-b border-light-outline-subtle">
+                    <th class="px-lg py-sm font-medium">Task</th>
+                    <th class="px-md py-sm font-medium">Status</th>
+                    <th class="px-md py-sm font-medium">Created</th>
+                    <th class="px-md py-sm font-medium">Started</th>
+                    <th class="px-md py-sm font-medium">Ended</th>
+                    <th class="px-md py-sm font-medium">Work Time</th>
+                    <th class="px-lg py-sm font-medium">Duration</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                  ${tasks.map((t, i) => {
+                    const tm = TASK_EXEC_META[t.status] || TASK_EXEC_META.not_started;
+                    return `<tr class="hover:bg-light-surface-subtle/30">
+                      <td class="px-lg py-sm"><span class="font-medium text-light-on-surface">Task ${i + 1}:</span> ${esc(t.name)}</td>
+                      <td class="px-md py-sm">${chip(tm.label, tm.chip)}</td>
+                      <td class="px-md py-sm text-light-on-surface-muted whitespace-nowrap">${esc(t.created || '—')}</td>
+                      <td class="px-md py-sm text-light-on-surface-muted whitespace-nowrap">${esc(t.started || '—')}</td>
+                      <td class="px-md py-sm text-light-on-surface-muted whitespace-nowrap">${esc(t.ended || '—')}</td>
+                      <td class="px-md py-sm text-light-on-surface-muted whitespace-nowrap">${esc(t.workTime || '—')}</td>
+                      <td class="px-lg py-sm text-light-on-surface-muted whitespace-nowrap">${esc(t.duration || '—')}</td>
+                    </tr>`;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+            <div class="px-lg py-sm border-t border-light-outline-subtle flex flex-wrap gap-lg text-label-sm text-light-on-surface-muted bg-light-surface-subtle/40">
+              <span>Total workflow duration: <b class="text-light-on-surface">${esc(w.duration || '—')}</b></span>
+              <span>Total work time: <b class="text-light-on-surface">${esc(w.workTime || '—')}</b></span>
+            </div>
+          </section>
         </div>
       </div>`;
   }
@@ -1524,8 +1820,18 @@
 
     // Workflow Manager events
     main.querySelectorAll('[data-mgr-view]').forEach((b) => {
-      b.addEventListener('click', () => { S.mgrView = b.dataset.mgrView; render(); });
+      b.addEventListener('click', () => { S.mgrView = b.dataset.mgrView; S.selectedInstanceId = null; render(); });
     });
+    main.querySelectorAll('[data-open-instance]').forEach((b) => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        S.mgrView = 'instances';
+        S.selectedInstanceId = b.dataset.openInstance;
+        render();
+      });
+    });
+    const instBack = main.querySelector('[data-inst-back]');
+    if (instBack) instBack.addEventListener('click', () => { S.selectedInstanceId = null; render(); });
     const tpls = document.getElementById('tplSearch');
     if (tpls) tpls.addEventListener('input', (e) => { S.tplQuery = e.target.value; render(); document.getElementById('tplSearch')?.focus(); });
     const tplt = document.getElementById('tplTypeSel');
@@ -1541,10 +1847,14 @@
     if (ist) ist.addEventListener('change', (e) => { S.instStatus = e.target.value; render(); });
 
     main.querySelectorAll('[data-inst-toggle]').forEach((b) => {
-      b.addEventListener('click', () => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
         const w = S.instances.find((x) => x.id === b.dataset.instToggle);
         if (!w) return;
         w.status = w.status === 'paused' ? 'in_progress' : 'paused';
+        if (w.contentState === 'paused' || w.contentState === 'in_progress') {
+          w.contentState = w.status === 'paused' ? 'paused' : 'in_progress';
+        }
         render();
         KS.toast(`${w.status === 'paused' ? 'Paused' : 'Resumed'} workflow for “${w.docTitle}”`);
       });
