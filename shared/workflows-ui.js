@@ -1168,10 +1168,26 @@
     const completedUnique = Math.min(w.stepNum, w.totalSteps);
     const pct = w.status === 'completed' ? 100 : Math.round((counts.completed / Math.max(1, tasks.length)) * 1000) / 10;
     const tpl = S.templates.find((x) => x.id === w.templateId);
+    const tplAssignees = (taskName) => {
+      const node = tpl?.nodes?.find((n) => n.name === taskName && n.type !== 'start');
+      return (node && node.assignees) ? [...node.assignees] : [];
+    };
+    const taskAssignees = (t) => (t.assignees && t.assignees.length ? t.assignees : tplAssignees(t.name));
+    const assigneeChips = (names, compact = false) => {
+      if (!names || !names.length) return `<span class="text-label-sm text-light-on-surface-muted">Unassigned</span>`;
+      return `<span class="inline-flex flex-wrap items-center gap-1">${names.map((n) => {
+        const isGroup = ASSIGNEE_DIRECTORY.some((d) => d.kind === 'group' && d.name === n);
+        return compact
+          ? `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm bg-light-surface border border-light-outline-subtle text-[11px] text-light-on-surface">${icon(isGroup ? 'group' : 'person', 12, 'text-light-on-surface-muted')}${esc(n)}</span>`
+          : `<span class="inline-flex items-center gap-1 px-xs py-0.5 rounded-sm bg-light-primary-container/50 border border-light-primary/25 text-label-sm text-light-on-surface">${avatar(n, 'w-5 h-5')}<span>${esc(n)}</span>${isGroup ? '<span class="text-[10px] text-light-on-surface-muted">group</span>' : ''}</span>`;
+      }).join('')}</span>`;
+    };
     const flowSteps = (tpl ? tpl.nodes.filter((n) => n.type !== 'start') : []).map((n) => {
       const latest = [...tasks].reverse().find((t) => t.name === n.name);
-      return { ...n, exec: latest ? latest.status : 'not_started' };
+      return { ...n, exec: latest ? latest.status : 'not_started', assignees: (latest && latest.assignees) || n.assignees || [] };
     });
+    const currentTask = tasks.find((t) => t.status === 'in_progress' || t.status === 'paused') || null;
+    const currentAssignees = currentTask ? taskAssignees(currentTask) : (w.owner ? [w.owner] : []);
 
     const pill = (label, tone = 'muted') => {
       const tones = {
@@ -1223,6 +1239,19 @@
               ${pill(`${w.totalSteps} Tasks`, 'info')}
               ${pill(`Created by: ${esc(w.createdBy)}`, 'muted')}
               ${dueBadge(w.due, w.status)}
+            </div>
+            <div class="mt-xs pt-sm border-t border-light-outline-subtle flex flex-col gap-xs">
+              <div class="flex flex-wrap items-center gap-sm">
+                <span class="text-label-sm text-light-on-surface-muted shrink-0">Current owner</span>
+                <span class="inline-flex items-center gap-xs text-body-sm font-medium text-light-on-surface">${avatar(w.owner, 'w-6 h-6')}${esc(w.owner)}</span>
+              </div>
+              <div class="flex flex-wrap items-start gap-sm">
+                <span class="text-label-sm text-light-on-surface-muted shrink-0 pt-0.5">Current step assignees</span>
+                <div class="min-w-0 flex-1">
+                  ${currentTask ? `<div class="text-label-sm text-light-on-surface-variant mb-1">${esc(currentTask.name)}</div>` : ''}
+                  ${assigneeChips(currentAssignees)}
+                </div>
+              </div>
             </div>
           </section>
 
@@ -1299,6 +1328,7 @@
                           <div class="min-w-0">
                             <div class="text-label-md font-semibold truncate">${esc(st.name)}</div>
                             <div class="text-[11px] opacity-80 flex items-center gap-1 mt-0.5">${icon(st.type === 'system' ? 'settings' : 'person', 12)}${st.type === 'system' ? 'System' : 'Human'} · ${(TASK_EXEC_META[exec] || TASK_EXEC_META.not_started).label}</div>
+                            ${st.type !== 'system' ? `<div class="mt-1.5">${assigneeChips(st.assignees || [], true)}</div>` : `<div class="mt-1 text-[11px] opacity-70">Automated action</div>`}
                           </div>
                           <span class="shrink-0 text-[11px] font-mono opacity-70">${idx + 1}</span>
                         </div>
@@ -1319,10 +1349,11 @@
               <h3 class="text-title-sm font-semibold text-light-on-surface">Task Execution History</h3>
             </div>
             <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse min-w-[720px]">
+              <table class="w-full text-left border-collapse min-w-[860px]">
                 <thead>
                   <tr class="bg-light-surface-subtle/60 text-label-sm text-light-on-surface-muted border-b border-light-outline-subtle">
                     <th class="px-lg py-sm font-medium">Task</th>
+                    <th class="px-md py-sm font-medium">Assignees</th>
                     <th class="px-md py-sm font-medium">Status</th>
                     <th class="px-md py-sm font-medium">Created</th>
                     <th class="px-md py-sm font-medium">Started</th>
@@ -1334,8 +1365,10 @@
                 <tbody class="divide-y divide-light-outline-subtle text-body-sm">
                   ${tasks.map((t, i) => {
                     const tm = TASK_EXEC_META[t.status] || TASK_EXEC_META.not_started;
+                    const asg = taskAssignees(t);
                     return `<tr class="hover:bg-light-surface-subtle/30">
                       <td class="px-lg py-sm"><span class="font-medium text-light-on-surface">Task ${i + 1}:</span> ${esc(t.name)}</td>
+                      <td class="px-md py-sm">${t.type === 'system' ? '<span class="text-label-sm text-light-on-surface-muted">System</span>' : assigneeChips(asg, true)}</td>
                       <td class="px-md py-sm">${chip(tm.label, tm.chip)}</td>
                       <td class="px-md py-sm text-light-on-surface-muted whitespace-nowrap">${esc(t.created || '—')}</td>
                       <td class="px-md py-sm text-light-on-surface-muted whitespace-nowrap">${esc(t.started || '—')}</td>
@@ -1975,6 +2008,20 @@
             } else {
               src.onComplete = target === 'wf-end' ? '' : target;
               KS.toast(`Connected success path from “${src.name}”`);
+            }
+            refreshInspector();
+            syncFlow();
+          },
+          onDeleteEdge: (edge) => {
+            const srcId = edge.data?.sourceId || edge.source;
+            const src = tpl.nodes.find((n) => n.id === srcId);
+            if (!src || src.type === 'start') return;
+            if (edge.data?.kind === 'reject' || edge.sourceHandle === 'reject') {
+              src.onReject = '';
+              KS.toast(`Removed failure / reject path from “${src.name}”`);
+            } else {
+              src.onComplete = '';
+              KS.toast(`Removed success path from “${src.name}” — routes to workflow complete`);
             }
             refreshInspector();
             syncFlow();

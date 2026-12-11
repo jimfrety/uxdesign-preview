@@ -37,8 +37,10 @@
       focus: '',             // '' | 'find' | 'evidence'
       activeItem: null,
       panelOpen: false,
-      panelTab: 'props',     // 'props' | 'ai' | 'used'
+      panelTab: 'preview',   // 'preview' | 'history' | 'props' | 'ai' | 'used'
       propsScope: 'library', // 'library' | 'item'
+      previewPage: 1,
+      previewZoom: 100,
     };
 
     const stateChip = (st) => chip(st || 'Live', st === 'Live' ? 'success' : st === 'Read-only' ? 'warning' : 'neutral');
@@ -83,7 +85,7 @@
             <div id="evBody"></div>
           </div>
         </div>
-        <aside id="evPanel" aria-label="Evidence details" class="hidden w-80 bg-light-surface border-l border-light-outline-subtle flex flex-col shrink-0 min-h-0"></aside>
+        <aside id="evPanel" aria-label="Evidence details" class="hidden w-[440px] bg-light-surface border-l border-light-outline-subtle flex flex-col shrink-0 min-h-0"></aside>
         <aside id="evRail" aria-label="Panel tabs" class="w-11 bg-light-surface border-l border-light-outline-subtle flex flex-col items-center py-sm gap-xs shrink-0"></aside>
       </div>`;
 
@@ -402,22 +404,197 @@
         </div>`;
     }
 
-    const RTABS = [['props', 'info', 'Properties'], ['ai', 'auto_awesome', 'AI assistant'], ['used', 'hub', 'Used in']];
+    const RTABS = [['preview', 'visibility', 'Preview'], ['history', 'history', 'History'], ['props', 'info', 'Properties'], ['used', 'hub', 'Used in'], ['ai', 'auto_awesome', 'AI assistant']];
+
+    function renderFileViewer(it, prev) {
+      const kind = prev.kind;
+      const isImage = kind === 'image';
+      const pages = isImage ? 1 : Math.max(1, prev.pages || (prev.pageContent || []).length || 1);
+      const page = Math.min(Math.max(1, S.previewPage || 1), pages);
+      S.previewPage = page;
+      const zoom = S.previewZoom || 100;
+      const scale = zoom / 100;
+      const fileName = prev.fileName || it.ref || `${it.id}.${kind === 'word' ? 'docx' : kind === 'image' ? 'png' : 'pdf'}`;
+      const kindIcon = kind === 'word' ? 'description' : kind === 'image' ? 'image' : 'picture_as_pdf';
+      const kindLabel = kind === 'word' ? 'Word' : kind === 'image' ? 'Image' : 'PDF';
+      const kindTone = kind === 'word' ? 'text-[#2B579A]' : kind === 'image' ? 'text-[#0B6E4F]' : 'text-[#B30B00]';
+      const pageBtn = (dir, disabled) =>
+        `<button type="button" data-pv-page="${dir}" ${disabled ? 'disabled' : ''} aria-label="${dir === 'prev' ? 'Previous page' : 'Next page'}" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-35 disabled:pointer-events-none">${icon(dir === 'prev' ? 'chevron_left' : 'chevron_right', 18)}</button>`;
+      const zoomBtn = (act, ic, label) =>
+        `<button type="button" data-pv-zoom="${act}" aria-label="${label}" title="${label}" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(ic, 16)}</button>`;
+
+      const toolbar = `<div class="rounded-t-md border border-b-0 border-light-outline-subtle bg-light-surface-subtle/80 px-sm py-1.5 flex flex-col gap-1">
+        <div class="flex items-center gap-xs min-w-0">
+          ${icon(kindIcon, 16, kindTone + ' shrink-0')}
+          <span class="text-label-sm font-medium text-light-on-surface truncate" title="${esc(fileName)}">${esc(fileName)}</span>
+          <span class="text-label-sm text-light-on-surface-muted shrink-0">${kindLabel}</span>
+        </div>
+        <div class="flex items-center justify-between gap-xs">
+          <div class="flex items-center gap-0.5">
+            ${isImage ? '' : `${pageBtn('prev', page <= 1)}<span class="text-label-sm tabular-nums text-light-on-surface px-1 min-w-[4.5rem] text-center">${page} / ${pages}</span>${pageBtn('next', page >= pages)}`}
+          </div>
+          <div class="flex items-center gap-0.5">
+            ${zoomBtn('out', 'remove', 'Zoom out')}
+            <span class="text-label-sm tabular-nums text-light-on-surface-muted w-10 text-center">${zoom}%</span>
+            ${zoomBtn('in', 'add', 'Zoom in')}
+            ${zoomBtn('reset', 'restart_alt', 'Reset zoom')}
+          </div>
+        </div>
+      </div>`;
+
+      let stage = '';
+      if (isImage) {
+        const w = prev.width || 1200, h = prev.height || 900;
+        stage = `<div class="rounded-b-md border border-light-outline-subtle bg-[#1a1d23] overflow-auto max-h-[56vh]">
+          <div class="min-h-[280px] flex items-center justify-center p-md">
+            <div class="relative bg-gradient-to-br from-[#3d4450] to-[#23262c] shadow-lg border border-white/10 overflow-hidden" style="width:${Math.round(280 * scale)}px;aspect-ratio:${w}/${h};max-width:100%">
+              <div class="absolute inset-0 flex flex-col items-center justify-center gap-sm text-white/80 p-md text-center">
+                ${icon('image', 40, 'text-white/70')}
+                <div class="text-label-md font-medium">${esc(fileName)}</div>
+                <div class="text-label-sm text-white/55">${w} × ${h}px</div>
+              </div>
+              <div class="absolute inset-x-0 bottom-0 bg-black/55 px-sm py-xs text-label-sm text-white/90 leading-snug">${esc(prev.caption || it.summary || '')}</div>
+            </div>
+          </div>
+        </div>`;
+      } else {
+        const pagesData = prev.pageContent || [];
+        const cur = pagesData[page - 1] || { heading: it.title, text: it.summary || '' };
+        const pageW = Math.round(300 * scale);
+        const isWord = kind === 'word';
+        stage = `<div class="rounded-b-md border border-light-outline-subtle bg-[#E8EAED] overflow-auto max-h-[56vh]">
+          <div class="flex justify-center p-md min-h-[320px]">
+            <article class="bg-white shadow-md border border-black/5 flex flex-col shrink-0" style="width:${pageW}px;min-height:${Math.round(pageW * 1.35)}px" aria-label="Page ${page} of ${pages}">
+              ${isWord ? `<div class="h-1.5 bg-[#2B579A]"></div><div class="px-md pt-sm pb-xs border-b border-light-outline-subtle/60 flex items-center gap-xs text-label-sm text-light-on-surface-muted">${icon('description', 14, 'text-[#2B579A]')}<span>Page ${page}</span></div>` : `<div class="px-md pt-sm pb-xs flex items-center justify-between text-label-sm text-light-on-surface-muted"><span class="inline-flex items-center gap-xs">${icon('picture_as_pdf', 14, 'text-[#B30B00]')}PDF</span><span>${page}</span></div>`}
+              <div class="flex-1 px-md py-md flex flex-col gap-sm">
+                <h4 class="text-title-sm text-light-on-surface leading-snug" style="font-size:${Math.max(13, Math.round(15 * scale))}px">${esc(cur.heading)}</h4>
+                <p class="text-body-sm text-light-on-surface-variant leading-relaxed whitespace-pre-wrap" style="font-size:${Math.max(11, Math.round(12.5 * scale))}px;line-height:1.55">${esc(cur.text)}</p>
+                ${page === 1 ? `<div class="mt-auto pt-md border-t border-dashed border-light-outline-subtle text-label-sm text-light-on-surface-muted">${esc(it.owner)} · ${KS.fmtDate(it.updated)} · ${esc(it.classification)}</div>` : ''}
+              </div>
+              <div class="px-md py-xs border-t border-light-outline-subtle/50 text-center text-label-sm text-light-on-surface-muted tabular-nums">${page} / ${pages}</div>
+            </article>
+          </div>
+        </div>`;
+      }
+
+      return `${toolbar}${stage}`;
+    }
+
+    function renderItemPreview(it) {
+      const prev = (EV.enrichItem(it) || it).preview || {};
+      const head = `<div class="flex items-start gap-sm pb-sm border-b border-light-outline-subtle">
+        ${icon(EV.TYPE_ICON[it.type] || 'description', 22, 'text-light-primary shrink-0 mt-0.5')}
+        <div class="min-w-0 flex-1">
+          <div class="text-title-sm text-light-on-surface leading-snug">${esc(it.title)}</div>
+          <div class="text-label-sm text-light-on-surface-muted mt-0.5 flex flex-wrap items-center gap-xs">
+            <span>${esc(it.type)}</span><span>·</span><span class="font-mono truncate">${esc(it.ref)}</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-xs mt-xs">${statusChip(it.status)}${clsChip(it.classification)}</div>
+        </div>
+      </div>`;
+
+      if (prev.kind === 'email') {
+        return `${head}
+          <div class="rounded-md border border-light-outline-subtle bg-light-surface overflow-hidden">
+            <div class="px-md py-sm bg-light-surface-subtle/70 border-b border-light-outline-subtle text-body-sm flex flex-col gap-1">
+              <div><span class="text-light-on-surface-muted">From</span> <b>${esc(prev.from)}</b></div>
+              <div><span class="text-light-on-surface-muted">To</span> ${esc(prev.to)}</div>
+              <div><span class="text-light-on-surface-muted">Subject</span> ${esc(prev.subject)}</div>
+            </div>
+            <div class="p-md text-body-sm text-light-on-surface whitespace-pre-wrap leading-relaxed">${esc(prev.body)}</div>
+          </div>`;
+      }
+      if (prev.kind === 'web') {
+        return `${head}
+          <div class="rounded-md border border-light-outline-subtle overflow-hidden bg-light-surface">
+            <div class="px-md py-xs bg-light-surface-subtle border-b border-light-outline-subtle flex items-center gap-xs text-label-sm text-light-on-surface-muted">
+              ${icon('language', 14)}<span class="truncate font-mono">${esc(prev.url)}</span>
+            </div>
+            <div class="p-md flex flex-col gap-sm">
+              <div class="text-label-sm text-light-on-surface-muted">Captured ${KS.fmtDate(prev.captured)}${it.sourceChanged ? ` · <span class="text-light-error font-medium">${esc(it.sourceChanged)}</span>` : ''}</div>
+              <p class="text-body-sm text-light-on-surface leading-relaxed">${esc(prev.body)}</p>
+              <div class="rounded-sm bg-[#F6F8FB] border border-dashed border-light-outline-subtle p-md text-center text-label-sm text-light-on-surface-muted">
+                ${icon('photo', 28, 'text-light-on-surface-muted')}<div class="mt-xs">Web page snapshot preview</div>
+              </div>
+            </div>
+          </div>`;
+      }
+      if (prev.kind === 'note') {
+        return `${head}
+          <div class="rounded-md border border-light-warning/30 bg-light-warning-container/20 p-md text-body-sm text-light-on-surface leading-relaxed whitespace-pre-wrap">${esc(prev.body)}</div>`;
+      }
+      if (prev.kind === 'form') {
+        return `${head}
+          <div class="rounded-md border border-light-outline-subtle divide-y divide-light-outline-subtle">
+            ${(prev.fields || []).map((f) => `<div class="px-md py-sm"><div class="text-label-sm text-light-on-surface-muted">${esc(f.label)}</div><div class="text-body-sm text-light-on-surface mt-0.5">${esc(f.value)}</div></div>`).join('')}
+          </div>`;
+      }
+      if (prev.kind === 'sheet') {
+        return `${head}
+          <div class="rounded-md border border-light-outline-subtle overflow-hidden">
+            <div class="flex gap-1 px-sm pt-sm bg-light-surface-subtle border-b border-light-outline-subtle">
+              ${(prev.sheets || ['Sheet1']).map((s, i) => `<span class="px-sm py-1 text-label-sm rounded-t-sm ${i === 0 ? 'bg-light-surface text-light-primary font-medium border border-b-0 border-light-outline-subtle' : 'text-light-on-surface-muted'}">${esc(s)}</span>`).join('')}
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-body-sm">
+                ${(prev.rows || []).map((row, ri) => `<tr class="${ri === 0 ? 'bg-light-surface-subtle/80 font-medium text-label-sm' : 'border-t border-light-outline-subtle'}">${row.map((cell) => `<td class="px-sm py-1.5 whitespace-nowrap">${esc(cell)}</td>`).join('')}</tr>`).join('')}
+              </table>
+            </div>
+          </div>`;
+      }
+      if (prev.kind === 'pdf' || prev.kind === 'word' || prev.kind === 'image') {
+        return `${head}${renderFileViewer(it, prev)}`;
+      }
+      return `${head}
+        <div class="rounded-md border border-dashed border-light-outline p-md text-center text-body-sm text-light-on-surface-variant">No file preview available for this evidence type.</div>`;
+    }
+
+    function renderItemHistory(it) {
+      const hist = (EV.enrichItem(it) || it).history || [];
+      return `<div class="flex flex-col gap-sm">
+        <div class="flex items-start gap-sm pb-sm border-b border-light-outline-subtle">
+          ${icon(EV.TYPE_ICON[it.type] || 'description', 20, 'text-light-primary shrink-0')}
+          <div class="min-w-0">
+            <div class="text-title-sm truncate">${esc(it.title)}</div>
+            <div class="text-label-sm text-light-on-surface-muted">${hist.length} event${hist.length === 1 ? '' : 's'}</div>
+          </div>
+        </div>
+        <ol class="flex flex-col gap-sm border-l-2 border-light-outline-subtle pl-md ml-xs">
+          ${hist.map((h) => `
+            <li class="relative">
+              <span class="absolute -left-[21px] top-1.5 w-2.5 h-2.5 rounded-full bg-light-primary ring-2 ring-light-surface"></span>
+              <div class="text-label-sm text-light-on-surface-muted tabular-nums">${KS.fmtDate(h.when, true)}</div>
+              <div class="text-body-sm text-light-on-surface mt-0.5"><b>${esc(h.who)}</b> ${esc(h.what)}</div>
+            </li>`).join('')}
+        </ol>
+      </div>`;
+    }
+
     function renderRightRail() {
       const wide = KS.rightRailOpen();
       $('evRail').className = KS.railCls(wide);
       $('evRail').innerHTML = RTABS.map(([id, ic, label]) => {
         const on = S.panelOpen && S.panelTab === id;
-        return `<button type="button" data-rtab="${id}" title="${label}" aria-label="${label}" aria-pressed="${on}" class="${KS.railItemCls(on, wide)}">${icon(ic, 20)}${wide ? `<span class="text-[15px] truncate">${label}</span>` : ''}</button>`;
+        const needsItem = id === 'preview' || id === 'history' || id === 'used';
+        const bdg = (needsItem && S.activeItem) ? (wide ? '' : `<span class="absolute top-1.5 right-2 w-1.5 h-1.5 rounded-full bg-light-primary"></span>`) : '';
+        return `<button type="button" data-rtab="${id}" title="${label}" aria-label="${label}" aria-pressed="${on}" class="${KS.railItemCls(on, wide)}">${icon(ic, 20)}${wide ? `<span class="text-[15px] truncate">${label}</span>` : ''}${bdg}</button>`;
       }).join('') + KS.railToggleBtn(wide);
 
       $('evPanel').classList.toggle('hidden', !S.panelOpen);
       if (!S.panelOpen) return;
-      const it = EV.ITEMS.find((x) => x.id === S.activeItem);
+      const it = S.activeItem ? EV.itemById(S.activeItem) : null;
       const lib = EV.libById(S.libId);
       const title = (RTABS.find((t) => t[0] === S.panelTab) || RTABS[0])[2];
       let body = '';
-      if (S.panelTab === 'ai') {
+      if (S.panelTab === 'preview') {
+        body = it
+          ? renderItemPreview(it)
+          : `<div class="rounded-md border border-dashed border-light-outline p-md text-center text-body-sm text-light-on-surface-variant">Select an evidence item from the list to preview it.</div>`;
+      } else if (S.panelTab === 'history') {
+        body = it
+          ? renderItemHistory(it)
+          : `<div class="rounded-md border border-dashed border-light-outline p-md text-center text-body-sm text-light-on-surface-variant">Select an evidence item to see its history.</div>`;
+      } else if (S.panelTab === 'ai') {
         body = `<div class="rounded-md bg-light-primary-container/40 p-md text-body-sm flex flex-col gap-sm">
           <div class="flex items-center gap-xs text-light-primary font-medium">${icon('auto_awesome', 16)}Evidence gap &amp; quality check</div>
           <p>1 web snapshot (<b>APRA CPS 230</b>) has changed at source since capture. 2 items are still in <b>Draft</b>.</p>
@@ -790,8 +967,24 @@
         S.sel.has(id) ? S.sel.delete(id) : S.sel.add(id);
         return render();
       }
+      if ((b = t('[data-pv-page]'))) {
+        const dir = b.dataset.pvPage;
+        S.previewPage = Math.max(1, (S.previewPage || 1) + (dir === 'next' ? 1 : -1));
+        return renderRightRail();
+      }
+      if ((b = t('[data-pv-zoom]'))) {
+        const act = b.dataset.pvZoom;
+        const steps = [50, 75, 100, 125, 150, 200];
+        let z = S.previewZoom || 100;
+        if (act === 'reset') z = 100;
+        else if (act === 'in') z = steps.find((s) => s > z) || steps[steps.length - 1];
+        else if (act === 'out') z = [...steps].reverse().find((s) => s < z) || steps[0];
+        S.previewZoom = z;
+        return renderRightRail();
+      }
       if ((b = t('[data-ev-row]'))) {
-        S.activeItem = b.dataset.evRow; S.panelOpen = true; S.panelTab = 'props'; S.propsScope = 'item';
+        S.activeItem = b.dataset.evRow; S.panelOpen = true; S.panelTab = 'preview'; S.propsScope = 'item';
+        S.previewPage = 1; S.previewZoom = 100;
         return render();
       }
       if (t('#evRail [data-rail-toggle]')) { KS.toggleRightRail(); return renderRightRail(); }

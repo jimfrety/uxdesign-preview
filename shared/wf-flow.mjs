@@ -13,6 +13,7 @@ import {
   Panel,
   BaseEdge,
   EdgeLabelRenderer,
+  getSmoothStepPath,
 } from 'https://esm.sh/@xyflow/react@12?deps=react@18.3.1,react-dom@18.3.1';
 
 const h = React.createElement;
@@ -147,7 +148,65 @@ function TaskNode({ data, selected }) {
   );
 }
 
-function RejectEdge({ id, sourceX, sourceY, targetX, targetY, data, style, markerEnd }) {
+function SuccessEdge({
+  id,
+  sourceX,
+  sourceY,
+  targetX,
+  targetY,
+  sourcePosition,
+  targetPosition,
+  markerEnd,
+  selected,
+}) {
+  const [edgePath, labelX, labelY] = getSmoothStepPath({
+    sourceX,
+    sourceY,
+    sourcePosition,
+    targetX,
+    targetY,
+    targetPosition,
+  });
+  const stroke = selected ? '#0B66C3' : '#15803D';
+  const width = selected ? 3.5 : 2;
+
+  return h(
+    React.Fragment,
+    null,
+    h(BaseEdge, {
+      id,
+      path: edgePath,
+      markerEnd,
+      interactionWidth: 24,
+      style: {
+        stroke,
+        strokeWidth: width,
+        filter: selected ? 'drop-shadow(0 0 3px rgba(11,102,195,0.65))' : undefined,
+      },
+    }),
+    h(
+      EdgeLabelRenderer,
+      null,
+      h(
+        'div',
+        {
+          style: {
+            position: 'absolute',
+            transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
+            pointerEvents: 'none',
+            zIndex: selected ? 1100 : 20,
+          },
+          className: selected
+            ? 'px-2 py-0.5 rounded text-[10px] font-bold text-white bg-[#0B66C3] border-2 border-[#084A91] shadow-md whitespace-nowrap ring-2 ring-[#0B66C3]/35'
+            : 'px-2 py-0.5 rounded text-[10px] font-semibold text-[#15803D] bg-[#F0FDF4] border border-[#BBF7D0] shadow-sm whitespace-nowrap',
+        },
+        selected ? 'Success · selected' : 'Success'
+      )
+    )
+  );
+}
+
+function RejectEdge({ id, sourceX, sourceY, targetX, targetY, data, markerEnd, selected }) {
   const laneOffset = 90 + (data?.laneIdx || 0) * 60;
   const laneX = Math.max(sourceX, targetX) + laneOffset;
   const dropY = sourceY + 18;
@@ -168,11 +227,26 @@ function RejectEdge({ id, sourceX, sourceY, targetX, targetY, data, style, marke
 
   const labelX = laneX;
   const labelY = (dropY + targetY) / 2;
+  const stroke = selected ? '#9F1239' : '#DC2626';
+  const width = selected ? 3.5 : 2;
 
   return h(
     React.Fragment,
     null,
-    h(BaseEdge, { id, path: edgePath, style, markerEnd }),
+    h(BaseEdge, {
+      id,
+      path: edgePath,
+      markerEnd: selected
+        ? { type: MarkerType.ArrowClosed, color: '#9F1239', width: 20, height: 20 }
+        : markerEnd,
+      interactionWidth: 24,
+      style: {
+        stroke,
+        strokeWidth: width,
+        strokeDasharray: '6 4',
+        filter: selected ? 'drop-shadow(0 0 3px rgba(159,18,57,0.7))' : undefined,
+      },
+    }),
     h(
       EdgeLabelRenderer,
       null,
@@ -183,12 +257,13 @@ function RejectEdge({ id, sourceX, sourceY, targetX, targetY, data, style, marke
             position: 'absolute',
             transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
             pointerEvents: 'none',
-            zIndex: 1000,
+            zIndex: selected ? 1100 : 1000,
           },
-          className:
-            'px-2 py-0.5 rounded text-[10px] font-semibold text-[#DC2626] bg-[#FEF2F2] border border-[#FECACA] shadow-sm whitespace-nowrap',
+          className: selected
+            ? 'px-2 py-0.5 rounded text-[10px] font-bold text-white bg-[#9F1239] border-2 border-[#7F1D1D] shadow-md whitespace-nowrap ring-2 ring-[#DC2626]/40'
+            : 'px-2 py-0.5 rounded text-[10px] font-semibold text-[#DC2626] bg-[#FEF2F2] border border-[#FECACA] shadow-sm whitespace-nowrap',
         },
-        'Reject / Failure'
+        selected ? 'Reject / Failure · selected' : 'Reject / Failure'
       )
     )
   );
@@ -201,10 +276,11 @@ const nodeTypes = {
 };
 
 const edgeTypes = {
+  successEdge: SuccessEdge,
   rejectEdge: RejectEdge,
 };
 
-function buildGraph(tpl, selectedNodeId, posMap, actionLabels) {
+function buildGraph(tpl, selectedNodeId, selectedEdgeId, posMap, actionLabels) {
   const nodes = [];
   const edges = [];
   const baseX = 240;
@@ -225,16 +301,19 @@ function buildGraph(tpl, selectedNodeId, posMap, actionLabels) {
       y += 90;
       const firstStep = tpl.nodes[idx + 1];
       if (firstStep) {
+        const eid = `e-start-${firstStep.id}`;
         edges.push({
-          id: `e-start-${firstStep.id}`,
+          id: eid,
           source: n.id,
           sourceHandle: 'success',
           target: firstStep.id,
           targetHandle: 'in',
-          type: 'smoothstep',
-          animated: false,
-          style: { stroke: '#15803D', strokeWidth: 2 },
-          markerEnd: { type: MarkerType.ArrowClosed, color: '#15803D', width: 18, height: 18 },
+          type: 'successEdge',
+          selectable: true,
+          selected: eid === selectedEdgeId,
+          deletable: false,
+          zIndex: eid === selectedEdgeId ? 40 : 10,
+          markerEnd: { type: MarkerType.ArrowClosed, color: eid === selectedEdgeId ? '#0B66C3' : '#15803D', width: 18, height: 18 },
         });
       }
       return;
@@ -263,37 +342,39 @@ function buildGraph(tpl, selectedNodeId, posMap, actionLabels) {
 
     // Success path (onComplete -> target node or end)
     const successTarget = n.onComplete && tpl.nodes.some((x) => x.id === n.onComplete) ? n.onComplete : 'wf-end';
+    const okId = `e-ok-${n.id}-${successTarget}`;
     edges.push({
-      id: `e-ok-${n.id}-${successTarget}`,
+      id: okId,
       source: n.id,
       sourceHandle: 'success',
       target: successTarget,
       targetHandle: 'in',
-      type: 'smoothstep',
-      zIndex: 15,
-      label: 'Success',
-      labelStyle: { fill: '#15803D', fontSize: 10, fontWeight: 600 },
-      labelBgStyle: { fill: '#F0FDF4', fillOpacity: 0.98, stroke: '#BBF7D0', strokeWidth: 1 },
-      labelBgPadding: [5, 2],
-      labelBgBorderRadius: 4,
-      style: { stroke: '#15803D', strokeWidth: 2 },
-      markerEnd: { type: MarkerType.ArrowClosed, color: '#15803D', width: 18, height: 18 },
+      type: 'successEdge',
+      selectable: true,
+      selected: okId === selectedEdgeId,
+      deletable: true,
+      zIndex: okId === selectedEdgeId ? 40 : 15,
+      data: { kind: 'success', sourceId: n.id },
+      markerEnd: { type: MarkerType.ArrowClosed, color: okId === selectedEdgeId ? '#0B66C3' : '#15803D', width: 18, height: 18 },
     });
 
     // Failure / Reject path (onReject -> earlier or alternate step)
     if (n.onReject && tpl.nodes.some((x) => x.id === n.onReject)) {
+      const rejId = `e-rej-${n.id}-${n.onReject}`;
       edges.push({
-        id: `e-rej-${n.id}-${n.onReject}`,
+        id: rejId,
         source: n.id,
         sourceHandle: 'reject',
         target: n.onReject,
         targetHandle: 'reject-in',
         type: 'rejectEdge',
-        zIndex: 25,
-        animated: true,
-        data: { laneIdx: rejectLane++ },
-        style: { stroke: '#DC2626', strokeWidth: 2, strokeDasharray: '6 4' },
-        markerEnd: { type: MarkerType.ArrowClosed, color: '#DC2626', width: 18, height: 18 },
+        selectable: true,
+        selected: rejId === selectedEdgeId,
+        deletable: true,
+        zIndex: rejId === selectedEdgeId ? 45 : 25,
+        animated: rejId !== selectedEdgeId,
+        data: { kind: 'reject', sourceId: n.id, laneIdx: rejectLane++ },
+        markerEnd: { type: MarkerType.ArrowClosed, color: rejId === selectedEdgeId ? '#9F1239' : '#DC2626', width: 18, height: 18 },
       });
     }
   });
@@ -308,11 +389,12 @@ function buildGraph(tpl, selectedNodeId, posMap, actionLabels) {
   return { nodes, edges };
 }
 
-function WorkflowFlowApp({ tpl, selectedNodeId, focusNodeId, posMap, actionLabels, onSelectNode, onConnectEdge, onNodeDragStop, onFocusHandled }) {
+function WorkflowFlowApp({ tpl, selectedNodeId, focusNodeId, posMap, actionLabels, onSelectNode, onConnectEdge, onDeleteEdge, onNodeDragStop, onFocusHandled }) {
   const rfRef = useRef(null);
+  const [selectedEdgeId, setSelectedEdgeId] = React.useState(null);
   const graph = useMemo(
-    () => buildGraph(tpl, selectedNodeId, posMap, actionLabels),
-    [tpl, selectedNodeId, posMap, actionLabels]
+    () => buildGraph(tpl, selectedNodeId, selectedEdgeId, posMap, actionLabels),
+    [tpl, selectedNodeId, selectedEdgeId, posMap, actionLabels]
   );
 
   const [nodes, setNodes, onNodesChange] = useNodesState(graph.nodes);
@@ -336,16 +418,37 @@ function WorkflowFlowApp({ tpl, selectedNodeId, focusNodeId, posMap, actionLabel
 
   const handleNodeClick = useCallback(
     (_, node) => {
+      setSelectedEdgeId(null);
       if (node.id !== 'wf-end' && onSelectNode) onSelectNode(node.id);
     },
     [onSelectNode]
   );
 
+  const handleEdgeClick = useCallback((_, edge) => {
+    setSelectedEdgeId(edge.id);
+  }, []);
+
+  const handlePaneClick = useCallback(() => {
+    setSelectedEdgeId(null);
+  }, []);
+
   const handleConnect = useCallback(
     (params) => {
+      setSelectedEdgeId(null);
       if (onConnectEdge) onConnectEdge(params);
     },
     [onConnectEdge]
+  );
+
+  const handleEdgesDelete = useCallback(
+    (deleted) => {
+      deleted.forEach((edge) => {
+        if (edge.deletable === false) return;
+        if (onDeleteEdge) onDeleteEdge(edge);
+      });
+      setSelectedEdgeId(null);
+    },
+    [onDeleteEdge]
   );
 
   const handleDragStop = useCallback(
@@ -385,8 +488,14 @@ function WorkflowFlowApp({ tpl, selectedNodeId, focusNodeId, posMap, actionLabel
       onNodesChange,
       onEdgesChange,
       onNodeClick: handleNodeClick,
+      onEdgeClick: handleEdgeClick,
+      onPaneClick: handlePaneClick,
       onConnect: handleConnect,
+      onEdgesDelete: handleEdgesDelete,
       onNodeDragStop: handleDragStop,
+      edgesFocusable: true,
+      elementsSelectable: true,
+      deleteKeyCode: ['Backspace', 'Delete'],
       minZoom: 0.4,
       maxZoom: 1.5,
       proOptions: { hideAttribution: true },
@@ -422,7 +531,11 @@ function WorkflowFlowApp({ tpl, selectedNodeId, focusNodeId, posMap, actionLabel
         h('span', { className: 'inline-block w-5 border-t-2 border-dashed border-[#DC2626]' }),
         'Failure / Reject path'
       ),
-      h('span', { className: 'text-[#64748B] hidden sm:inline' }, 'Drag handles to rewire paths')
+      h(
+        'span',
+        { className: selectedEdgeId ? 'font-semibold text-[#0B66C3]' : 'text-[#64748B] hidden sm:inline' },
+        selectedEdgeId ? 'Path selected — press Delete to remove' : 'Click a path to select · Delete to remove'
+      )
     )
   );
 }

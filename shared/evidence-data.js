@@ -21,26 +21,28 @@
   ];
 
   const ITEMS = [
-    { id: 'ev-01', title: 'Fees and costs summary — template block', ref: 'KS-CON-1342', type: 'Shared content', status: 'Approved', classification: 'Internal', updated: '2026-04-16', owner: 'Priya Naidoo', tags: ['fees', 'shared-content'], links: 9, libs: ['lib-pds', 'lib-climate'], summary: 'Standard RG 97 fees and costs summary table reused across all retail PDS documents.' },
+    { id: 'ev-01', title: 'Fees and costs summary — template block', ref: 'fees-costs-summary.docx', type: 'Shared content', status: 'Approved', classification: 'Internal', updated: '2026-04-16', owner: 'Priya Naidoo', tags: ['fees', 'shared-content'], links: 9, libs: ['lib-pds', 'lib-climate'], summary: 'Standard RG 97 fees and costs summary table reused across all retail PDS documents.' },
     { id: 'ev-02', title: 'Breach notification BR-2026-014', ref: 'KS-FRM-514', type: 'Form', status: 'Approved', classification: 'Confidential', updated: '2026-04-20', owner: 'Marcus Chen', tags: ['breach', 'notification'], links: 2, libs: ['lib-pds', 'lib-tmd'], summary: 'Formal breach notification covering delayed distribution of updated TMD to platform partners.' },
-    { id: 'ev-03', title: 'Audit working paper — unit pricing', ref: 'KS-DOC-1984', type: 'Document', status: 'Approved', classification: 'Confidential', updated: '2025-11-07', owner: 'David Olsson', tags: ['audit', 'unit-pricing'], links: 4, libs: ['lib-pds', 'lib-audit'], summary: 'FY25 internal audit testing of daily unit pricing tolerance checks and sign-off controls.' },
+    { id: 'ev-03', title: 'Audit working paper — unit pricing', ref: 'unit-pricing-working-paper.pdf', type: 'Document', status: 'Approved', classification: 'Confidential', updated: '2025-11-07', owner: 'David Olsson', tags: ['audit', 'unit-pricing'], links: 4, libs: ['lib-pds', 'lib-audit'], summary: 'FY25 internal audit testing of daily unit pricing tolerance checks and sign-off controls.' },
     { id: 'ev-04', title: 'Re: Unit pricing error — remediation plan', ref: 'david.olsson@example.com', type: 'Email', status: 'Draft', classification: 'Confidential', updated: '2025-10-14', owner: 'David Olsson', tags: ['remediation', 'unit-pricing'], links: 1, libs: ['lib-pds', 'lib-audit'], summary: 'Email thread confirming remediation timeline and member compensation calculation method.' },
     { id: 'ev-05', title: 'Re: PDS Growth Fund — final sign-off', ref: 'priya.naidoo@example.com', type: 'Email', status: 'Approved', classification: 'Internal', updated: '2026-04-22', owner: 'Priya Naidoo', tags: ['pds', 'sign-off'], links: 2, libs: ['lib-pds'], summary: 'Legal and product final sign-off email for Q2 2026 Growth Fund PDS release.' },
     { id: 'ev-06', title: 'Fee schedule — Q2 2026', ref: 'fees-q2-2026.xlsx', type: 'File', status: 'Approved', classification: 'Internal', updated: '2026-04-25', owner: 'Aisha Patel', tags: ['fees', 'q2-2026'], links: 5, libs: ['lib-pds', 'lib-climate'], summary: 'Approved management fee, performance fee, and transaction cost schedule for Q2 2026.' },
-    { id: 'ev-07', title: 'Investment policy statement v3.2', ref: 'KS-DOC-2041', type: 'Document', status: 'Approved', classification: 'Internal', updated: '2026-04-12', owner: 'Priya Naidoo', tags: ['ips', 'investment'], links: 3, libs: ['lib-pds', 'lib-climate'], summary: 'Board-approved investment policy statement detailing asset allocation ranges and ESG exclusions.' },
-    { id: 'ev-08', title: 'Risk profile descriptions', ref: 'KS-CON-1188', type: 'Shared content', status: 'Approved', classification: 'Internal', updated: '2026-04-20', owner: 'Priya Naidoo', tags: ['risk', 'shared-content'], links: 8, libs: ['lib-pds'], summary: 'Standard Risk Measure (SRM) band descriptions and negative return frequency wording.' },
+    { id: 'ev-07', title: 'Investment policy statement v3.2', ref: 'investment-policy-v3.2.pdf', type: 'Document', status: 'Approved', classification: 'Internal', updated: '2026-04-12', owner: 'Priya Naidoo', tags: ['ips', 'investment'], links: 3, libs: ['lib-pds', 'lib-climate'], summary: 'Board-approved investment policy statement detailing asset allocation ranges and ESG exclusions.' },
+    { id: 'ev-08', title: 'Risk profile descriptions', ref: 'risk-profile-descriptions.docx', type: 'Shared content', status: 'Approved', classification: 'Internal', updated: '2026-04-20', owner: 'Priya Naidoo', tags: ['risk', 'shared-content'], links: 8, libs: ['lib-pds'], summary: 'Standard Risk Measure (SRM) band descriptions and negative return frequency wording.' },
     { id: 'ev-09', title: 'Distributor onboarding form — 2026', ref: 'KS-FRM-318', type: 'Form', status: 'Approved', classification: 'Confidential', updated: '2026-04-04', owner: 'Marcus Chen', tags: ['tmd', 'distributor'], links: 1, libs: ['lib-pds', 'lib-tmd'], summary: 'Completed DDO distributor onboarding and reporting obligation questionnaire.' },
     { id: 'ev-10', title: 'APRA prudential standard CPS 230', ref: 'apra.gov.au', type: 'Web snapshot', status: 'To check', classification: 'Public', updated: '2026-03-08', owner: 'Aisha Patel', tags: ['apra', 'cps-230'], links: 4, libs: ['lib-pds', 'lib-climate'], sourceChanged: 'Source changed 14 Oct 2026', summary: 'Captured snapshot of APRA CPS 230 Operational Risk Management standard. Source page changed since capture.' },
     { id: 'ev-11', title: 'Reviewer note — fee disclosure ambiguity', ref: 'Note', type: 'Note', status: 'Draft', classification: 'Internal', updated: '2026-04-29', owner: 'Marcus Chen', tags: ['review', 'fees'], links: 0, libs: ['lib-pds', 'lib-tmd'], summary: 'Clarify whether indirect cost ratio footnote applies to wholesale feeder classes.' },
     { id: 'ev-12', title: 'External actuary report — March 2026', ref: 'actuary-march-2026.pdf', type: 'File', status: 'Approved', classification: 'Confidential', updated: '2026-04-05', owner: 'David Olsson', tags: ['actuary', 'risk'], links: 2, libs: ['lib-pds', 'lib-audit'], summary: 'Independent actuarial review of insurance in super assumptions and reserve adequacy.' },
+    { id: 'ev-21', title: 'Signed board paper cover — Feb 2026', ref: 'board-paper-cover.png', type: 'File', status: 'Approved', classification: 'Confidential', updated: '2026-03-03', owner: 'David Olsson', tags: ['governance', 'scan'], links: 1, libs: ['lib-audit'], summary: 'Scanned cover page of the Board Risk Committee pack with wet-ink chair endorsement.' },
+    { id: 'ev-22', title: 'Product labelling mock — Growth Fund', ref: 'growth-fund-label.jpg', type: 'File', status: 'To check', classification: 'Internal', updated: '2026-04-21', owner: 'Priya Naidoo', tags: ['marketing', 'label'], links: 0, libs: ['lib-pds'], summary: 'Marketing label artwork submitted as evidence for disclosure consistency checks.' },
     { id: 'ev-13', title: 'Re: ASIC query — target market wording', ref: 'marcus.chen@example.com', type: 'Email', status: 'To check', classification: 'Confidential', updated: '2026-04-18', owner: 'Marcus Chen', tags: ['tmd', 'asic'], links: 1, libs: ['lib-pds', 'lib-tmd'], summary: 'Response to ASIC informal query regarding distribution conditions for high-growth option.' },
     { id: 'ev-14', title: 'Indirect cost ratio workings — Q2 2026', ref: 'icr-workings-q2-2026.xlsx', type: 'File', status: 'To check', classification: 'Internal', updated: '2026-04-27', owner: 'Marcus Chen', tags: ['fees', 'icr'], links: 3, libs: ['lib-pds', 'lib-tmd'], summary: 'Spreadsheet backing the Q2 2026 indirect cost ratio figures cited in the PDS.' },
     { id: 'ev-15', title: 'Distributor attestation — Q2 2026', ref: 'KS-FRM-402', type: 'Form', status: 'Approved', classification: 'Internal', updated: '2026-04-29', owner: 'David Olsson', tags: ['tmd', 'attestation'], links: 2, libs: ['lib-audit', 'lib-tmd'], summary: 'Quarterly distributor compliance attestation confirming adherence to TMD conditions.' },
-    { id: 'ev-16', title: 'Consumer advisory warning — standard wording', ref: 'KS-CON-1207', type: 'Shared content', status: 'Approved', classification: 'Internal', updated: '2026-04-24', owner: 'David Olsson', tags: ['warning', 'shared-content'], links: 6, libs: ['lib-audit', 'lib-climate'], summary: 'Prescribed RG 97 consumer advisory warning box used at the top of the Fees section.' },
-    { id: 'ev-17', title: 'Scope 3 financed emissions methodology', ref: 'KS-DOC-2110', type: 'Document', status: 'To check', classification: 'Internal', updated: '2026-04-30', owner: 'Aisha Patel', tags: ['climate', 'emissions'], links: 3, libs: ['lib-climate'], summary: 'PCAF-aligned methodology note for calculating listed equity and corporate bond emissions.' },
+    { id: 'ev-16', title: 'Consumer advisory warning — standard wording', ref: 'consumer-advisory-warning.docx', type: 'Shared content', status: 'Approved', classification: 'Internal', updated: '2026-04-24', owner: 'David Olsson', tags: ['warning', 'shared-content'], links: 6, libs: ['lib-audit', 'lib-climate'], summary: 'Prescribed RG 97 consumer advisory warning box used at the top of the Fees section.' },
+    { id: 'ev-17', title: 'Scope 3 financed emissions methodology', ref: 'scope3-emissions-methodology.pdf', type: 'Document', status: 'To check', classification: 'Internal', updated: '2026-04-30', owner: 'Aisha Patel', tags: ['climate', 'emissions'], links: 3, libs: ['lib-climate'], summary: 'PCAF-aligned methodology note for calculating listed equity and corporate bond emissions.' },
     { id: 'ev-18', title: 'External assurance letter — climate metrics', ref: 'assurance-fy26.pdf', type: 'File', status: 'Approved', classification: 'Internal', updated: '2026-04-28', owner: 'Aisha Patel', tags: ['climate', 'assurance'], links: 2, libs: ['lib-climate'], summary: 'Limited assurance opinion from external auditor on FY26 Scope 1 & 2 disclosures.' },
     { id: 'ev-19', title: 'TMD review trigger log — Q1 2026', ref: 'tmd-triggers-q1.xlsx', type: 'File', status: 'Approved', classification: 'Confidential', updated: '2026-04-15', owner: 'Marcus Chen', tags: ['tmd', 'triggers'], links: 1, libs: ['lib-tmd'], summary: 'Quarterly log of complaint volumes and significant dealing checks against TMD triggers.' },
-    { id: 'ev-20', title: 'Board Risk Committee minutes — Feb 2026', ref: 'KS-DOC-2009', type: 'Document', status: 'Approved', classification: 'Confidential', updated: '2026-03-02', owner: 'David Olsson', tags: ['governance', 'board'], links: 2, libs: ['lib-audit', 'lib-climate'], summary: 'Approved extract of Board Risk Committee minutes noting CPS 230 readiness.' },
+    { id: 'ev-20', title: 'Board Risk Committee minutes — Feb 2026', ref: 'brc-minutes-feb-2026.pdf', type: 'Document', status: 'Approved', classification: 'Confidential', updated: '2026-03-02', owner: 'David Olsson', tags: ['governance', 'board'], links: 2, libs: ['lib-audit', 'lib-climate'], summary: 'Approved extract of Board Risk Committee minutes noting CPS 230 readiness.' },
   ];
 
   let nextLib = 5, nextEv = 21;
@@ -166,8 +168,138 @@
     const it = ITEMS.find((x) => x.id === itemId);
     if (!it) return null;
     Object.assign(it, patch);
+    if (patch.status || patch.title || patch.summary) {
+      it.history = it.history || [];
+      const what = patch.status ? `Status set to ${patch.status}` : patch.title ? 'Title updated' : 'Summary updated';
+      it.history.unshift({ when: today(), who: 'Jennifer Park', what });
+    }
     return it;
   };
+
+  const defaultHistory = (it) => {
+    const base = [
+      { when: it.updated, who: it.owner, what: it.status === 'Approved' ? 'Approved for use in verifications' : it.status === 'To check' ? 'Flagged for review' : 'Saved as draft' },
+      { when: '2026-04-01', who: it.owner, what: 'Added to Evidence Library' },
+      { when: '2026-03-28', who: it.owner, what: 'Created evidence item' },
+    ];
+    if (it.sourceChanged) base.unshift({ when: '2026-10-14', who: 'System', what: it.sourceChanged });
+    if (it.links) base.splice(1, 0, { when: '2026-04-10', who: 'Jennifer Park', what: `Linked to ${it.links} verification item${it.links === 1 ? '' : 's'}` });
+    return base;
+  };
+
+  const fileMeta = (it) => {
+    const ref = (it.ref || '').toLowerCase();
+    if (/\.(png|jpe?g|gif|webp|tiff?|bmp)$/i.test(ref) || it.type === 'Image') {
+      return { format: 'image', fileName: /\./.test(it.ref) ? it.ref : `${it.id}.png`, mime: 'image/png' };
+    }
+    if (/\.(docx?|rtf)$/i.test(ref)) {
+      return { format: 'word', fileName: /\./.test(it.ref) ? it.ref : `${it.id}.docx`, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+    }
+    if (/\.xlsx?$/i.test(ref)) {
+      return { format: 'sheet', fileName: it.ref, mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+    }
+    if (/\.pdf$/i.test(ref) || it.type === 'Document' || it.type === 'File' || it.type === 'Shared content') {
+      const name = /\.pdf$/i.test(ref) ? it.ref : (/\./.test(it.ref) ? it.ref.replace(/\.[^.]+$/, '.pdf') : `${it.id}.pdf`);
+      return { format: 'pdf', fileName: name.endsWith('.pdf') ? name : `${name}.pdf`, mime: 'application/pdf' };
+    }
+    return null;
+  };
+
+  const defaultPreview = (it) => {
+    const body = it.summary || 'No preview content available.';
+    const meta = fileMeta(it);
+
+    if (it.type === 'Email') {
+      return {
+        kind: 'email',
+        from: it.owner.includes('@') ? it.owner : `${it.owner.split(' ')[0].toLowerCase()}@example.com`,
+        to: 'compliance@example.com',
+        subject: it.title,
+        body: body + '\n\nKind regards,\n' + it.owner,
+      };
+    }
+    if (it.type === 'Web snapshot') {
+      return { kind: 'web', url: it.ref.startsWith('http') ? it.ref : `https://${it.ref}`, captured: it.updated, body };
+    }
+    if (it.type === 'Note') {
+      return { kind: 'note', body };
+    }
+    if (it.type === 'Form') {
+      return {
+        kind: 'form',
+        fields: [
+          { label: 'Form reference', value: it.ref },
+          { label: 'Submitted by', value: it.owner },
+          { label: 'Classification', value: it.classification },
+          { label: 'Summary', value: body },
+        ],
+      };
+    }
+    if (meta && meta.format === 'sheet') {
+      return {
+        kind: 'sheet',
+        fileName: meta.fileName,
+        mime: meta.mime,
+        sheets: ['Summary', 'Workings', 'Assumptions'],
+        rows: [
+          ['Metric', 'Prior', 'Current', 'Delta'],
+          ['Management fee', '0.85%', '0.80%', '−0.05%'],
+          ['ICR', '1.12%', '1.08%', '−0.04%'],
+          ['Transaction costs', '0.18%', '0.16%', '−0.02%'],
+        ],
+      };
+    }
+    if (meta && meta.format === 'image') {
+      return {
+        kind: 'image',
+        fileName: meta.fileName,
+        mime: meta.mime,
+        width: 1200,
+        height: 900,
+        caption: body,
+      };
+    }
+    if (meta && (meta.format === 'pdf' || meta.format === 'word')) {
+      const pages = meta.format === 'pdf' ? 4 : 3;
+      return {
+        kind: meta.format,
+        fileName: meta.fileName,
+        mime: meta.mime,
+        pages,
+        pageContent: Array.from({ length: pages }, (_, i) => ({
+          page: i + 1,
+          heading: i === 0 ? it.title : (i === 1 ? 'Source & provenance' : i === 2 ? 'Findings & notes' : 'Appendix'),
+          text: i === 0
+            ? body
+            : i === 1
+              ? `Reference ${it.ref}. Owned by ${it.owner}. Classification: ${it.classification}. Captured for reuse across verifications and audits.`
+              : i === 2
+                ? `Linked to ${it.links || 0} verification item${(it.links || 0) === 1 ? '' : 's'}. Tags: ${(it.tags || []).join(', ') || 'none'}.`
+                : 'Supporting schedules, sign-off extracts, and related correspondence are attached to this evidence pack.',
+        })),
+      };
+    }
+    return {
+      kind: 'pdf',
+      fileName: `${it.id}.pdf`,
+      mime: 'application/pdf',
+      pages: 3,
+      pageContent: [
+        { page: 1, heading: it.title, text: body },
+        { page: 2, heading: 'Source & provenance', text: `Reference ${it.ref}. Owned by ${it.owner}.` },
+        { page: 3, heading: 'Usage notes', text: `Linked to ${it.links || 0} verification items.` },
+      ],
+    };
+  };
+
+  const enrichItem = (it) => {
+    if (!it) return null;
+    if (!it.history || !it.history.length) it.history = defaultHistory(it);
+    if (!it.preview) it.preview = defaultPreview(it);
+    return it;
+  };
+
+  const itemById = (id) => enrichItem(ITEMS.find((x) => x.id === id) || null);
 
   const stats = () => {
     const totalLibs = LIBRARIES.length;
@@ -186,7 +318,7 @@
 
   window.KSEvidence = {
     TYPES, TYPE_ICON, ITEMS,
-    libraries, libById, itemsIn, otherLibs, recentElsewhere,
+    libraries, libById, itemsIn, otherLibs, recentElsewhere, itemById, enrichItem,
     addToLib, removeFromLib, createItem, createLibrary, updateLibrary, duplicateLibrary, softDeleteLibrary, updateItem, stats,
   };
 })();
