@@ -20,6 +20,11 @@
     .ks-page h3 { font-size:17px; line-height:24px; font-weight:600; margin:0 0 8px; }
     .ks-page p { margin:0 0 10px; }
     .ks-snode { display:flex; align-items:baseline; gap:10px; margin:26px 0 12px; padding-bottom:5px; color:#1D2127; border-bottom:2px solid #D5D9E0; user-select:none; }
+    .ks-doc-title { display:flex; align-items:center; gap:10px; margin:0 0 22px; padding:10px 12px; border-radius:6px; border:1px solid transparent; border-bottom:2px solid #D5D9E0; color:#1D2127; cursor:pointer; user-select:none; transition:background .15s, border-color .15s; }
+    .ks-doc-title:hover { background:#F4F6FA; }
+    .ks-doc-title.sel { background:#EEF4FF; border-color:#3560C1; }
+    .ks-doc-title .doc-name { font-size:26px; line-height:32px; font-weight:700; letter-spacing:-0.01em; min-width:0; }
+    .ks-doc-title .doc-badge { margin-left:auto; font-size:11px; font-weight:600; color:#3560C1; background:#E0F3FE; padding:2px 8px; border-radius:999px; white-space:nowrap; }
     .ks-snode:first-child { margin-top:0; }
     .ks-snode { flex-wrap:wrap; }
     .ks-snode.editing small { display:none; }
@@ -149,6 +154,8 @@
   <script src="shared/editor-panels.js"></script>
   <script src="shared/editor-preview.js"></script>
   <script src="shared/folder-nav.js"></script>
+  <script src="shared/stakeholders-data.js"></script>
+  <script src="shared/publish-data.js"></script>
   <script>
   (function () {
     'use strict';
@@ -259,7 +266,7 @@
     const S = {
       view: 'authoring', // the DTP edition has no View selector, but the shared table and image tools only work in the authoring view
       track: false, panel: 'props', filter: 'all', hideContent: true, admin: true, spot: true,
-      sel: { kind: 'section', id: 's1_2' }, lastRange: null, dirty: new Set(), snaps: {}, structure: null, proposed: new Set(),
+      sel: { kind: '' }, lastRange: null, dirty: new Set(), snaps: {}, structure: null, proposed: new Set(),
       hist: {
         s1_2: [{ v: '0.3', by: 'Sarah Chen', when: '3 Dec 2026', what: 'Edited content' }, { v: '0.2', by: 'Priya Nair', when: '2 Dec 2026', what: 'Reworded the objectives' }, { v: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', what: 'Copied from Keystone' }],
         s1_3: [{ v: '0.2', by: 'Priya Nair', when: '3 Dec 2026', what: 'Edited content' }, { v: '0.1', by: 'Keystone (copied)', when: '1 Dec 2026', what: 'Copied from Keystone' }],
@@ -311,6 +318,7 @@
             <button type="button" data-view="split" aria-pressed="false" title="Editor and preview side by side. The side panels fold away." class="inline-flex items-center gap-xs px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon('vertical_split', 16)}Side by side</button>
             <button type="button" data-view="preview" aria-pressed="false" title="Preview the published output" class="inline-flex items-center gap-xs px-md py-xs text-label-md border-l border-light-outline aria-pressed:bg-light-primary-container aria-pressed:text-light-primary">${icon('visibility', 16)}Preview</button>
           </div>
+          <a href="publish.html?doc=dtp" title="Open Publishing screen (outputs, elements & track-change comparisons)" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0">${icon('publish', 16)}Publish</a>
           <span id="saveState" class="text-body-sm text-light-on-surface-muted" role="status"></span>
         </div>
       </div>
@@ -372,7 +380,8 @@
       'sn_s2_3', { node: 2, title: '3.0 Permit requirement' }, 's2_3', 'sn_s2_4', { node: 2, title: '4.0 Application requirements' }, 's2_4', 'sn_s2_5', { node: 2, title: '5.0 Decision guidelines' }, 's2_5',
     ];
     const snodeHtml = (n) => `<div class="ks-snode" data-level="${n.node}" data-title="${esc(n.title)}" contenteditable="false" role="heading" aria-level="${n.node}"><span class="n"></span><span class="t">${esc(n.title)}</span><small><span>Document section</span><button type="button" data-rename-node title="Rename this section" aria-label="Rename section ${esc(n.title)}">${icon('edit', 13)} Rename</button></small></div>`;
-    page.innerHTML = LAYOUT.map((x) => (typeof x === 'string' ? sectionHtml(SECTIONS.find((s) => s.id === x)) : snodeHtml(x))).join('');
+    const docTitleHtml = `<header class="ks-doc-title" id="docTitleBlock" data-doc-title contenteditable="false" tabindex="0" role="button" aria-pressed="false" aria-label="Document: ${esc(DOC.name)}">${icon('description', 22, 'text-light-primary shrink-0')}<span class="doc-name">${esc(DOC.name)}</span><span class="doc-badge">Document</span></header>`;
+    page.innerHTML = docTitleHtml + LAYOUT.map((x) => (typeof x === 'string' ? sectionHtml(SECTIONS.find((s) => s.id === x)) : snodeHtml(x))).join('');
     const NOW = () => new Date().toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit', hour12: true }).toLowerCase().replace(/\./g, '');
     const bump = (v) => { const [a, b] = v.split('.'); return `${a}.${+b + 1}`; };
     const secEl = (id) => page.querySelector(`[data-sec="${id}"]`);
@@ -556,6 +565,11 @@
     if (S.mergeReview == null) S.mergeReview = false;
     if (!S.mergePanel) S.mergePanel = 'history'; /* 'history' | 'review' — sub-view within Versions */
     const changeEls = () => [...page.querySelectorAll('ins, del')];
+    const scopedChangeEls = () => {
+      if (S.sel && S.sel.kind === 'document') return changeEls();
+      const sec = secEl(S.sel && (S.sel.secId || S.sel.id));
+      return sec ? [...sec.querySelectorAll('ins, del')] : [];
+    };
     const openComments = () => S.comments.filter((c) => c.open);
     function renderRail() {
       const curSecId = S.sel.secId || S.sel.id || '';
@@ -563,7 +577,7 @@
       const pcCount = (S.pcScope === 'doc' || (S.sel && S.sel.kind === 'document'))
         ? (S.proposedChanges || []).length
         : (S.proposedChanges || []).filter((p) => !curSecId || p.sec === curSecId).length;
-      const mergePending = S.mergeReview ? changeEls().length : 0;
+      const mergePending = (S.mergeReview || S.track) ? scopedChangeEls().length : 0;
       const badge = { versions: mergePending || undefined, comments: openComments().length, reviewnotes: rnCount, proposed: pcCount };
       const wide = KS.rightRailOpen();
       $('rail').className = KS.railCls(wide);
@@ -750,51 +764,131 @@
         };
         const firstReal = h.find((x) => !x.event);
         const structRows = S.versions.map((v, i) => timelineRow(v, i === 0, i === S.versions.length - 1, 'doc')).join('');
-        /* Changes review appears only after the user selects a version and merges it */
-        const els = changeEls();
-        if (S.mergeReview && !els.length) { S.mergeReview = false; S.mergePanel = 'history'; }
-        const showReview = S.mergeReview && els.length && S.mergePanel === 'review';
-        const pendingBanner = (S.mergeReview && els.length && S.mergePanel !== 'review')
-          ? `<div class="mb-sm flex items-center justify-between gap-xs rounded-md border border-light-primary/30 bg-light-primary-container/20 px-sm py-xs">
-              <p class="text-label-sm text-light-on-surface min-w-0">${els.length} merged ${els.length === 1 ? 'change' : 'changes'} still to review</p>
-              <button type="button" data-act="merge-panel" data-v="review" class="shrink-0 inline-flex items-center gap-0.5 px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">${icon('rate_review', 14)}Review</button>
+        /* Track changes review — scoped to the selected content item, or all items when Document is selected */
+        const allEls = changeEls();
+        const isDocSel = S.sel.kind === 'document';
+        const els = scopedChangeEls();
+        if (S.mergeReview && !allEls.length) { S.mergeReview = false; }
+        const showSubTabs = S.track || S.mergeReview || allEls.length > 0;
+        const showReview = showSubTabs && S.mergePanel === 'review';
+        const subTabs = showSubTabs
+          ? `<div role="tablist" aria-label="Versions and track changes" class="grid grid-cols-2 rounded-sm bg-light-surface-container p-0.5 mb-md text-label-sm">
+              <button type="button" role="tab" data-act="merge-panel" data-v="history" aria-selected="${!showReview}" class="py-1 rounded-xs ${!showReview ? 'bg-light-surface text-light-primary shadow-xs font-medium' : 'text-light-on-surface-variant hover:text-light-on-surface'}">Versions</button>
+              <button type="button" role="tab" data-act="merge-panel" data-v="review" aria-selected="${showReview}" class="py-1 rounded-xs inline-flex items-center justify-center gap-1 ${showReview ? 'bg-light-surface text-light-primary shadow-xs font-medium' : 'text-light-on-surface-variant hover:text-light-on-surface'}">Track changes${els.length ? ` <span class="px-1.5 rounded-full text-[11px] ${showReview ? 'bg-light-primary-container text-light-primary' : 'bg-light-surface text-light-on-surface-variant'}">${els.length}</span>` : ''}</button>
             </div>`
           : '';
-        const changesBlock = showReview ? `<div class="mb-lg">
-          <button type="button" data-act="merge-panel" data-v="history" class="mb-sm inline-flex items-center gap-0.5 text-label-md text-light-primary hover:underline">${icon('arrow_back', 16)}Back to versions</button>
-          <div class="rounded-md border border-light-primary/30 bg-light-primary-container/20 p-sm">
-          <div class="flex items-start gap-sm mb-sm">${icon('rate_review', 20, 'text-light-primary mt-0.5')}<div class="min-w-0"><h3 class="text-title-sm">Review merged changes</h3><p class="text-body-sm text-light-on-surface-variant">${els.length} tracked ${els.length === 1 ? 'change' : 'changes'} from the version you selected. Accept or reject each, then save.</p></div></div>
-          ${S.track ? '' : `<div class="rounded-md bg-light-surface-subtle p-sm mb-sm flex items-center justify-between gap-sm"><p class="text-body-sm text-light-on-surface-variant">The markup is hidden because Track changes is off.</p><button type="button" data-act="track-on" class="shrink-0 text-label-md text-light-primary hover:underline">Show markup</button></div>`}
-          <div class="grid grid-cols-2 gap-sm mb-sm">${pbtn('accept-all', 'Accept all', 'done_all')}${pbtn('reject-all', 'Reject all', 'close')}</div>
-          <ul class="flex flex-col gap-sm">${els.map((el, i) => {
-            const ins = el.tagName === 'INS', s = el.closest('.ks-sec');
-            return `<li class="rounded-md border border-light-outline-subtle bg-light-surface p-sm">
-              <button type="button" data-act="goto-change" data-i="${i}" class="w-full text-left"><p class="flex items-center gap-xs text-label-md ${ins ? 'text-light-on-success-container' : 'text-light-on-error-container'}">${icon(ins ? 'add' : 'remove', 14)}${ins ? 'Inserted' : 'Deleted'} <span class="font-normal text-light-on-surface-muted">· ${esc(el.dataset.author || ME)} · ${esc(el.dataset.t || 'now')}</span>${el.dataset.ver ? `<span class="ml-auto font-mono text-[10px] px-1.5 py-0.5 rounded-sm bg-light-surface-container text-light-on-surface-variant">${esc(el.dataset.ver)}</span>` : ''}</p>
-              <p class="text-body-md mt-xs ${ins ? '' : 'line-through text-light-on-surface-variant'} break-words">&ldquo;${esc((el.textContent || '').slice(0, 90))}&rdquo;</p>
-              <p class="text-body-sm text-light-on-surface-muted mt-xs">${esc(s ? s.dataset.title : '')}</p></button>
-              <div class="flex gap-sm mt-sm"><button type="button" data-act="accept" data-i="${i}" class="flex-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-success-container">Accept</button>
-                <button type="button" data-act="reject" data-i="${i}" class="flex-1 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-error-container">Reject</button></div></li>`;
-          }).join('')}</ul>
-        </div></div>` : '';
+        const pendingBanner = '';
+        const renderChangeGroup = (gSec, items) => {
+          const sid = gSec.dataset.sec;
+          const editing = isEditing(gSec);
+          const otherLock = lockedByOther(gSec);
+          const groupLock = !editing && !otherLock && GL.blocked(gSec);
+          const statusBadge = editing
+            ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-light-success-container text-light-on-success-container">${icon('edit', 12)}Editing</span>`
+            : otherLock
+              ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container" title="${esc(gSec.dataset.lock)} holds the lock">${icon('lock', 12)}${esc(gSec.dataset.lock)}</span>`
+              : groupLock
+                ? `<span class="inline-flex items-center gap-1 text-[11px] font-medium px-1.5 py-0.5 rounded-full bg-light-warning-container text-light-on-warning-container">${icon('group', 12)}${esc(GL.name(gSec))}</span>`
+                : `<button type="button" data-act="edit-for-changes" data-sec="${sid}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm border border-light-primary text-light-primary text-label-sm hover:bg-light-primary-container transition-colors">${icon('edit', 13)}Edit to review</button>`;
+          const saveBtn = editing && S.dirty.has(sid)
+            ? `<button type="button" data-act="save-item" data-sec="${sid}" class="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">${icon('save', 13)}Save</button>`
+            : '';
+          const groupBulk = editing && items.length > 1
+            ? `<div class="grid grid-cols-2 gap-xs px-sm py-xs border-b border-light-outline-subtle bg-light-surface-subtle/50">
+                <button type="button" data-act="accept-sec" data-sec="${sid}" class="inline-flex items-center justify-center gap-1 px-xs py-1 rounded-sm border border-light-outline bg-light-surface text-label-sm hover:bg-light-success-container">${icon('done_all', 14)}Accept all (${items.length})</button>
+                <button type="button" data-act="reject-sec" data-sec="${sid}" class="inline-flex items-center justify-center gap-1 px-xs py-1 rounded-sm border border-light-outline bg-light-surface text-label-sm hover:bg-light-error-container">${icon('close', 14)}Reject all</button>
+              </div>`
+            : '';
+          const cards = items.map((el) => {
+            const idx = allEls.indexOf(el);
+            const ins = el.tagName === 'INS';
+            const actionsHtml = editing
+              ? `<div class="flex gap-xs mt-sm">
+                  <button type="button" data-act="accept" data-i="${idx}" class="flex-1 inline-flex items-center justify-center gap-1 px-sm py-1 rounded-sm border border-light-outline text-label-sm hover:bg-light-success-container">${icon('check', 14)}Accept</button>
+                  <button type="button" data-act="reject" data-i="${idx}" class="flex-1 inline-flex items-center justify-center gap-1 px-sm py-1 rounded-sm border border-light-outline text-label-sm hover:bg-light-error-container">${icon('close', 14)}Reject</button>
+                </div>`
+              : (otherLock || groupLock)
+                ? `<div class="flex items-center justify-between gap-xs mt-sm pt-xs border-t border-light-outline-subtle text-[11px] text-light-on-surface-muted">
+                    <span class="inline-flex items-center gap-1">${icon('lock', 13)}${otherLock ? `Locked by ${esc(gSec.dataset.lock)}` : `Restricted to ${esc(GL.name(gSec))}`}</span>
+                    <span>Read-only</span>
+                  </div>`
+                : `<div class="flex items-center gap-xs mt-sm">
+                    <button type="button" disabled title="Enter edit mode on this content item to accept" class="flex-1 inline-flex items-center justify-center gap-1 px-sm py-1 rounded-sm border border-light-outline-subtle text-label-sm text-light-on-surface-muted opacity-50 cursor-not-allowed">${icon('check', 14)}Accept</button>
+                    <button type="button" disabled title="Enter edit mode on this content item to reject" class="flex-1 inline-flex items-center justify-center gap-1 px-sm py-1 rounded-sm border border-light-outline-subtle text-label-sm text-light-on-surface-muted opacity-50 cursor-not-allowed">${icon('close', 14)}Reject</button>
+                    <button type="button" data-act="edit-for-changes" data-sec="${sid}" title="Lock and edit ${esc(gSec.dataset.title)} to accept or reject" class="shrink-0 inline-flex items-center gap-0.5 px-2 py-1 rounded-sm text-label-sm text-light-primary hover:bg-light-primary-container">${icon('edit', 14)}Edit</button>
+                  </div>`;
+            return `<li class="p-sm border-b last:border-b-0 border-light-outline-subtle bg-light-surface">
+              <button type="button" data-act="goto-change" data-i="${idx}" class="w-full text-left group">
+                <p class="flex items-center gap-xs text-label-sm font-semibold ${ins ? 'text-light-on-success-container' : 'text-light-on-error-container'}">${icon(ins ? 'add' : 'remove', 14)}${ins ? 'Inserted' : 'Deleted'} <span class="font-normal text-light-on-surface-muted truncate">· ${esc(el.dataset.author || ME)} · ${esc(el.dataset.t || 'now')}</span>${el.dataset.ver ? `<span class="ml-auto font-mono text-[10px] px-1.5 py-0.5 rounded-sm bg-light-surface-container text-light-on-surface-variant">${esc(el.dataset.ver)}</span>` : ''}</p>
+                <p class="text-body-sm mt-xs ${ins ? 'text-light-on-surface' : 'line-through text-light-on-surface-variant'} break-words group-hover:text-light-primary transition-colors">&ldquo;${esc((el.textContent || '').slice(0, 110))}&rdquo;</p>
+              </button>
+              ${actionsHtml}
+            </li>`;
+          }).join('');
+          return `<div class="rounded-md border border-light-outline-subtle overflow-hidden bg-light-surface">
+            <div class="px-sm py-xs bg-light-surface-subtle border-b border-light-outline-subtle flex items-center justify-between gap-xs flex-wrap">
+              <button type="button" data-act="focus-change-sec" data-sec="${sid}" class="text-left text-label-md font-semibold text-light-on-surface hover:text-light-primary truncate min-w-0 flex-1" title="Select ${esc(gSec.dataset.title)}">${esc(gSec.dataset.title)} <span class="font-normal text-light-on-surface-muted">(${items.length})</span></button>
+              <div class="flex items-center gap-xs shrink-0">${saveBtn}${statusBadge}</div>
+            </div>
+            ${groupBulk}
+            <ul class="flex flex-col">${cards}</ul>
+          </div>`;
+        };
+        const changesBlock = (() => {
+          if (!showReview) return '';
+          const grouped = new Map();
+          els.forEach((el) => {
+            const gSec = el.closest('.ks-sec');
+            if (!gSec) return;
+            if (!grouped.has(gSec)) grouped.set(gSec, []);
+            grouped.get(gSec).push(el);
+          });
+          const groupsArr = [...grouped.entries()];
+          const anyReadOnly = groupsArr.some(([gSec]) => !isEditing(gSec));
+          const markupBanner = S.track
+            ? ''
+            : `<div class="rounded-md bg-light-surface-subtle border border-light-outline-subtle p-sm mb-sm flex items-center justify-between gap-sm"><p class="text-body-sm text-light-on-surface-variant">Inline markup is hidden because Track changes is off.</p><button type="button" data-act="track-on" class="shrink-0 text-label-md text-light-primary hover:underline">Show markup</button></div>`;
+          const scopeMeta = isDocSel
+            ? `<div class="rounded-md bg-light-surface-subtle/70 border border-light-outline-subtle px-sm py-xs mb-sm">
+                <p class="text-label-sm text-light-on-surface font-medium">All document content · ${els.length} ${els.length === 1 ? 'change' : 'changes'} across ${groupsArr.length} ${groupsArr.length === 1 ? 'item' : 'items'}</p>
+                ${anyReadOnly ? `<p class="text-[11px] text-light-on-surface-muted mt-0.5">Accept or reject requires the content item to be in edit mode. Choose <b>Edit to review</b> on an item below.</p>` : ''}
+              </div>`
+            : `<div class="rounded-md bg-light-surface-subtle/70 border border-light-outline-subtle px-sm py-xs mb-sm flex items-center justify-between gap-xs">
+                <p class="text-label-sm text-light-on-surface min-w-0 truncate">Selected item · ${els.length} ${els.length === 1 ? 'change' : 'changes'}</p>
+                ${allEls.length > els.length ? `<button type="button" data-act="select-doc" class="shrink-0 text-label-sm text-light-primary hover:underline">All doc (${allEls.length})</button>` : ''}
+              </div>`;
+          if (!els.length) {
+            return `${markupBanner}${scopeMeta}
+              <div class="rounded-md border border-dashed border-light-outline-subtle p-lg text-center flex flex-col items-center gap-xs">
+                ${icon('rate_review', 26, 'text-light-on-surface-muted')}
+                <p class="text-body-sm text-light-on-surface-variant">${isDocSel ? 'No tracked changes in this document.' : `No tracked changes in ${esc(sec.dataset.title)}.`}</p>
+                ${!isDocSel && allEls.length ? `<button type="button" data-act="select-doc" class="mt-xs inline-flex items-center gap-1 px-sm py-xs rounded-sm border border-light-primary text-light-primary text-label-sm hover:bg-light-primary-container">${icon('description', 15)}Show all ${allEls.length} document changes</button>` : ''}
+              </div>`;
+          }
+          return `${markupBanner}${scopeMeta}<div class="flex flex-col gap-sm">${groupsArr.map(([gSec, items]) => renderChangeGroup(gSec, items)).join('')}</div>`;
+        })();
         const mergeBar = (S.mergeVers && S.mergeVers.size)
           ? `<div class="mb-sm flex items-center justify-between gap-xs rounded-md bg-light-primary-container px-sm py-xs text-label-sm text-light-primary"><span>${S.mergeVers.size} version${S.mergeVers.size === 1 ? '' : 's'} selected to merge</span><button type="button" data-act="merge-selected" class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">Merge into current</button></div>`
           : `<p class="text-body-sm text-light-on-surface-muted mb-sm">Select a past version to merge it into the current draft. After you merge, review the tracked changes here.</p>`;
         if (showReview) {
-          return `${head('history', 'Versions', S.sel.kind === 'document' ? esc(DOC.name) : `${esc(sec.dataset.title)} · <span class="font-mono text-mono-sm">${sec.dataset.cid}</span>`)}
+          return `${head('rate_review', 'Track changes', isDocSel ? esc(DOC.name) : `${esc(sec.dataset.title)} · <span class="font-mono text-mono-sm">${sec.dataset.cid}</span>`)}
+            ${subTabs}
             ${changesBlock}`;
         }
-        if (S.sel.kind === 'document') {
+        if (isDocSel) {
           return `${head('history', 'Versions', esc(DOC.name))}
+            ${subTabs}
             ${pendingBanner}
             <p class="text-body-sm text-light-on-surface-variant mb-md">The document lists its sections and content items by ID. A new version is saved only when a section is renamed, or an item is added, removed or moved.</p>
             <ol class="flex flex-col mb-md">${structRows}</ol>
             <p class="text-body-sm text-light-on-surface-muted">To merge content versions, select a content item.</p>`;
         }
         return `${head('history', 'Versions', `${esc(sec.dataset.title)} · <span class="font-mono text-mono-sm">${sec.dataset.cid}</span>`)}
+          ${subTabs}
           ${pendingBanner}
           ${mergeBar}
           <ol class="flex flex-col mb-md">${h.map((v, i) => timelineRow(v, v === firstReal, i === h.length - 1, 'item')).join('')}</ol>
-          <p class="text-body-sm text-light-on-surface-muted">To see the document versions, select the document title in Contents.</p>`;
+          <p class="text-body-sm text-light-on-surface-muted">To see the document versions, select the document title at the top of the page or in Contents.</p>`;
       }
       if (p === 'impact') {
         const prof = IMPACT_PROFILES[S.impactProfile] || IMPACT_PROFILES.dtp;
@@ -850,14 +944,8 @@
       return `${head('publish', 'Publish', 'Check the document is ready')}
         <ul class="flex flex-col gap-sm mb-md">
           ${[[changeEls().length, 'tracked changes to review', 'rate_review'], [openComments().length, 'open comments', 'chat_bubble_outline'], [editingSecs().length + (S.structure ? 1 : 0), 'items still locked for editing', 'lock'], [1, 'section not yet verified', 'verified_user']].map(([n, l, ic]) => `<li class="flex items-center gap-sm text-body-md">${icon(n ? 'warning_amber' : 'check_circle', 18, n ? 'text-light-warning' : 'text-light-success')}<span><b class="tabular-nums">${n}</b> ${l}</span></li>`).join('')}</ul>
-        <div class="flex flex-col gap-sm mb-md">${pbtn('preview-publish', 'Preview', 'visibility', 'secondary')}${pbtn('stub', 'Publish…', 'publish', 'primary', 'data-label="Publishing"')}</div>
-        <details class="mb-md group">
-          <summary class="cursor-pointer text-label-md text-light-on-surface-variant hover:text-light-on-surface inline-flex items-center gap-xs">${icon('expand_more', 16, 'group-open:rotate-180 transition-transform')}Output formats</summary>
-          <fieldset class="mt-sm pl-xs"><legend class="sr-only">Outputs</legend>
-            ${['Web (HTML)', 'PDF', 'Word (.docx)'].map((l, i) => `<label class="flex items-center gap-sm py-xs text-body-md"><input type="checkbox" ${i < 2 ? 'checked' : ''} class="rounded-sm border-light-outline-input text-light-primary focus:ring-0">${l}</label>`).join('')}
-          </fieldset>
-        </details>
-        <p class="text-body-sm text-light-on-surface-muted">Preview uses the DTP published style. Publish settings and Word import/export are the next screen in this design.</p>`;
+        <div class="flex flex-col gap-sm mb-md">${pbtn('preview-publish', 'Preview', 'visibility', 'secondary')}<a href="publish.html?doc=dtp" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('publish', 16)}Open Publishing</a></div>
+        <p class="text-body-sm text-light-on-surface-muted">Preview uses the DTP published style. Open Publishing to choose Web/Print PDF, HTML or Portal outputs, include certificates or review notes, or run track-change comparisons.</p>`;
     }
 
     function propsBody() {
@@ -868,6 +956,7 @@
         return `${head('folder_open', esc(DOC.name), 'Document')}
           <dl class="mb-md">${kv('Status', chip('Draft', 'warning'))}${kv('Structure version', 'v' + esc(S.versions[0].v))}${kv('Sections', secs)}${kv('Content items', items)}${kv('Structure lock', S.structure ? chip('Locked to you', 'warning') : chip('Not locked', 'neutral'))}</dl>
           <div class="rounded-md bg-light-info-container text-light-on-info-container p-sm text-body-sm mb-md">Renaming a section or adding a content item locks the structure and saves a new structure version. The content inside each item is not changed.</div>
+          ${window.KSPublishData ? KSPublishData.renderDocStakeholdersCard('dtp') : ''}
           <div class="rounded-md border border-[#C9A5EE] bg-[#F0E4FD]/40 p-sm mb-md">
             <p class="text-title-sm text-[#5B1E96] mb-xs">Document proposed changes</p>
             <p class="text-body-sm text-light-on-surface-variant mb-sm">Create a Proposed Change for every content item and export a Word package for review (WordBuilder flow).</p>
@@ -897,6 +986,7 @@
     }
 
     function renderPanel() {
+      if (window.KSPublishData) KSPublishData.bindDocStakeholdersPanel($('panel'), 'dtp', renderPanel);
       const label = TABS.find((t) => t[0] === S.panel)[2];
       $('panel').innerHTML = `<div class="px-md py-sm border-b border-light-outline-subtle shrink-0"><h2 class="text-label-lg text-light-on-surface-variant uppercase tracking-wider">${label}</h2></div>
         <div class="flex-1 overflow-y-auto p-md" id="panelBody">${panelBody()}</div>`;
@@ -974,7 +1064,13 @@
       if (!sel) return;
       const same = S.sel.kind === sel.kind && S.sel.el === sel.el && S.sel.id === sel.id && S.sel.fid === sel.fid && S.sel.cell === sel.cell;
       page.querySelectorAll('.selected').forEach((e) => e.classList.remove('selected'));
-      page.querySelectorAll('.ks-sec.sel').forEach((e) => e.classList.remove('sel'));
+      page.querySelectorAll('.ks-sec.sel, .ks-doc-title.sel').forEach((e) => e.classList.remove('sel'));
+      const docTitleEl = page.querySelector('.ks-doc-title');
+      if (docTitleEl) {
+        const isDoc = sel.kind === 'document';
+        docTitleEl.classList.toggle('sel', isDoc);
+        docTitleEl.setAttribute('aria-pressed', String(isDoc));
+      }
       const sec = secEl(sel.secId || sel.id); if (sec) sec.classList.add('sel');
       if (sel.el && sel.kind !== 'section') sel.el.classList.add('selected');
       const secChanged = S.sel.secId !== sel.secId;
@@ -992,6 +1088,7 @@
       updateTools(); clearTimeout(updateReading.t); updateReading.t = setTimeout(updateReading, 150);
     });
     page.addEventListener('click', (e) => {
+      if (e.target.closest('[data-doc-title]')) { setSel({ kind: 'document' }); return; }
       const cmtMark = e.target.closest('mark.ks-cmt'), pick = window.getSelection();
       if (cmtMark && pick && pick.isCollapsed) showComment(cmtMark.dataset.cid);
       const body = e.target.closest('.ks-sec > .ks-body');
@@ -999,6 +1096,9 @@
         const sec = body.closest('.ks-sec');
         if (S.sel.secId !== sec.dataset.sec) setSel(detectSel(e.target) || { kind: 'section', id: sec.dataset.sec, secId: sec.dataset.sec });
       }
+    });
+    page.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-doc-title]')) { e.preventDefault(); e.target.click(); }
     });
 
     /* ---------- Ribbon ---------- */
@@ -1057,7 +1157,9 @@
       KS.toast(on
         ? (retro ? `Track changes is on. Showing ${retro} ${retro === 1 ? 'item' : 'items'} changed since the last version.` : 'Track changes is on. Edits since the last version are marked; new edits are recorded.')
         : 'Track changes is off.');
-      if ((S.panel === 'versions' && S.mergeReview) || S.panel === 'publish') renderPanel();
+      if (on && changeEls().length) { S.panel = 'versions'; S.mergePanel = 'review'; renderPanel(); renderRail(); }
+      else if (S.panel === 'versions' || S.panel === 'publish') { renderPanel(); renderRail(); }
+      else { renderRail(); }
     }
     $('trackBtn').addEventListener('click', () => setTrack(!S.track));
     $('spotBtn').addEventListener('click', () => {
@@ -1289,15 +1391,18 @@
       }
       return S.hist[id];
     }
-    function lockItem(id) {
+    function lockItem(id, opts = {}) {
       const sec = secEl(id); if (!sec || isEditing(sec)) return;
       if (lockedByOther(sec)) return KS.toast(`${sec.dataset.lock} holds the lock on ${sec.dataset.title}. You can edit it when they save or discard.`);
       if (GL.blocked(sec)) return KS.toast(`${sec.dataset.title} is locked to ${GL.name(sec)}. Only its members can edit it.`);
       sec.dataset.lock = ME; sec.dataset.since = NOW();
       S.snaps[id] = bodyOf(sec).innerHTML;
       sec.classList.add('editing'); paintStrip(sec); applyView();
-      const b = bodyOf(sec); b.focus(); const r = document.createRange(); r.selectNodeContents(b); r.collapse(false); const sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(r);
-      setSel({ kind: 'section', id, secId: id }); flashEl(sec); refresh();
+      if (!opts.keepSelection) {
+        const b = bodyOf(sec); b.focus(); const r = document.createRange(); r.selectNodeContents(b); r.collapse(false); const sl = window.getSelection(); sl.removeAllRanges(); sl.addRange(r);
+        setSel({ kind: 'section', id, secId: id });
+      }
+      flashEl(sec); refresh();
       KS.toast(`${sec.dataset.title} is locked to you. Nobody else can change it until you save or discard.`);
     }
     function releaseLock(id) {
@@ -1611,17 +1716,33 @@
       if (act === 'preview-publish') return setView('preview');
       if (act === 'stub') return KS.toast(`${a.dataset.label} isn't part of this prototype`);
       if (act === 'track-on') return setTrack(true);
+      if (act === 'select-doc') return selectDocument();
+      if (act === 'focus-change-sec') {
+        const s = secEl(a.dataset.sec);
+        if (s) { setSel({ kind: 'section', id: s.dataset.sec, secId: s.dataset.sec }); flashEl(s); }
+        return;
+      }
+      if (act === 'edit-for-changes') return lockItem(a.dataset.sec, { keepSelection: true });
       if (act === 'goto-change') return S.track ? flashEl(el) : KS.toast('Turn on Track changes to see this change in the document.');
       if (act === 'accept' || act === 'reject') {
-        if (actOnChange(el, act === 'accept')) {
-          if (!changeEls().length) { S.mergeReview = false; S.mergePanel = 'history'; }
+        if (el && actOnChange(el, act === 'accept')) {
+          if (!changeEls().length) { S.mergeReview = false; }
           refresh();
         }
         return;
       }
+      if (act === 'accept-sec' || act === 'reject-sec') {
+        const s = secEl(a.dataset.sec);
+        if (!s) return;
+        const list = [...s.querySelectorAll('ins, del')];
+        const n = list.filter((c) => actOnChange(c, act === 'accept-sec')).length;
+        if (!changeEls().length) { S.mergeReview = false; }
+        refresh();
+        return n && KS.toast(`${n} ${n === 1 ? 'change' : 'changes'} ${act === 'accept-sec' ? 'accepted' : 'rejected'} in ${s.dataset.title}. Save to record.`);
+      }
       if (act === 'accept-all' || act === 'reject-all') {
-        const n = changeEls().filter((c) => actOnChange(c, act === 'accept-all')).length;
-        if (!changeEls().length) { S.mergeReview = false; S.mergePanel = 'history'; }
+        const n = scopedChangeEls().filter((c) => isEditing(c.closest('.ks-sec')) && actOnChange(c, act === 'accept-all')).length;
+        if (!changeEls().length) { S.mergeReview = false; }
         refresh();
         return n && KS.toast(`${n} ${n === 1 ? 'change' : 'changes'} ${act === 'accept-all' ? 'accepted' : 'rejected'}. Save the content item to record it.`);
       }
@@ -2041,7 +2162,7 @@
 
     window.addEventListener('beforeunload', (e) => { if (S.dirty.size || editingSecs().length || S.structure) { e.preventDefault(); e.returnValue = ''; } });
 
-    applyView(); setSel({ kind: 'section', id: 's1_2', secId: 's1_2' }); refresh();
+    applyView(); setSel({ kind: 'document' }); refresh();
     page.querySelectorAll('.ks-sec.sel').forEach((e) => e.classList.remove('sel')); // start with a clean page: no item highlighted until you click one
 
     $('panel').addEventListener('click', () => setTimeout(renderRail, 0));

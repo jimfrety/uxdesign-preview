@@ -1,0 +1,2091 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Publishing – Objective Keystone</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <style>
+    body { font-family: 'Noto Sans', sans-serif; color: #32373F; background: #F7F7F7; }
+    .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; vertical-align: middle; }
+    input[type="checkbox"], input[type="radio"] { accent-color: #3560C1; }
+    .ks-split { position:relative; flex:none; width:5px; margin:0 -2px; z-index:6; cursor:col-resize; touch-action:none; outline:none; }
+    .ks-split::after { content:''; position:absolute; top:0; bottom:0; left:1px; right:1px; background:transparent; transition:background .15s; }
+    .ks-split:hover::after, .ks-split.ks-drag::after, .ks-split:focus-visible::after { background:#3560C1; }
+    .ks-split-btn { position:absolute; top:14px; left:-8px; z-index:7; width:21px; height:21px; border-radius:50%; border:1px solid #CFD1D2; background:#fff; color:#4B5563; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; box-shadow:0 1px 2px rgba(0,0,0,.12); }
+    .ks-split-btn:hover { background:#F2F5FA; color:#1D2127; }
+    .ks-split-btn:focus-visible { outline:2px solid #3560C1; outline-offset:2px; }
+    body.ks-dragging { cursor:col-resize; user-select:none; }
+    details > summary { list-style: none; }
+    details > summary::-webkit-details-marker { display: none; }
+    .pub-table-wrap { overflow: auto; }
+    .pub-table thead th { position: sticky; top: 0; z-index: 2; }
+    .tc-ins { background: #DEF4E2; color: #165B26; text-decoration: underline; text-decoration-color: #2A7D2A; padding: 0 2px; border-radius: 2px; }
+    .tc-del { background: #FDE4E4; color: #9B1C1C; text-decoration: line-through; padding: 0 2px; border-radius: 2px; }
+    html[data-theme="dark"] .tc-ins { background: rgba(42,125,42,.28); color: #A6F0B4; }
+    html[data-theme="dark"] .tc-del { background: rgba(200,45,45,.28); color: #FFB3B3; }
+    .fmt-card:has(input:checked) { border-color: #3560C1; background: #EEF3FC; }
+    html[data-theme="dark"] .fmt-card:has(input:checked) { border-color: #7FA4F6; background: rgba(53,96,193,.22); }
+    .fmt-card:has(input:disabled) { opacity: .48; cursor: not-allowed; }
+    .fmt-card:has(input:focus-visible) { outline: 2px solid #3560C1; outline-offset: 1px; }
+  </style>
+</head>
+<body class="h-screen overflow-hidden flex flex-col">
+  <div id="app" class="flex-1 min-h-0 flex flex-col"></div>
+  <script src="shared/ks.js"></script>
+  <script src="shared/owners.js"></script>
+  <script src="shared/stakeholders-data.js"></script>
+  <script src="shared/publish-data.js"></script>
+  <script src="shared/feedback.js"></script>
+  <script>
+  (function () {
+    'use strict';
+
+    const { esc, icon, chip } = KS;
+    const PD = window.KSPublishData;
+    const SD = window.KSStakeholders;
+
+    /* Mount app shell */
+    KS.mountShell('Browse', { bare: true });
+    const bareMain = document.getElementById('bareMain');
+
+    const params = new URLSearchParams(location.search);
+    const initialDocId = params.get('doc') || 'pds';
+
+    /* Persisted panel state */
+    const PANEL_KEY = 'ks.panels.publish';
+    function loadPanels() {
+      try {
+        const p = JSON.parse(localStorage.getItem(PANEL_KEY) || '{}');
+        return {
+          leftOpen: p.leftOpen !== false,
+          leftW: Math.min(460, Math.max(280, +p.leftW || 324)),
+          rightOpen: p.rightOpen !== false,
+          rightW: Math.min(520, Math.max(300, +p.rightW || 356)),
+        };
+      } catch (_) {
+        return { leftOpen: true, leftW: 324, rightOpen: true, rightW: 356 };
+      }
+    }
+    function savePanels() {
+      try { localStorage.setItem(PANEL_KEY, JSON.stringify(P)); } catch (_) { /* ignore */ }
+    }
+    const P = loadPanels();
+
+    /* Load data stores */
+    let data = PD.load();
+    const stkStore = SD && SD.get ? SD.get() : { stakeholders: [], groups: [] };
+
+    /* Page state */
+    const S = {
+      docId: PD.docById(initialDocId).id,
+      tab: 'individual', // 'individual' | 'group' | 'comparisons'
+      q: '',
+      filterFormat: 'all', // 'all' | 'locked' | 'webPdf' | 'printRgb' | 'printCmyk' | 'word' | 'html' | 'portal' | 'snapshot'
+      filterStakeholder: '', // stakeholder name filter from clicking grid tokens
+      checked: new Set(), // selected snapshot IDs for compare or bulk delete
+      compareOrderSwapped: false,
+      compareFormat: 'webPdf',
+      selectedKind: 'snapshot', // 'snapshot' | 'group' | 'comparison'
+      selectedId: null,
+      onlyLockedCompare: false,
+      compareTargetId: '',
+      groupMemberQ: '',
+      editingField: null, // 'name' | 'desc' | null
+      includeOpen: false,
+
+      /* New Publish form state */
+      form: {
+        audienceMode: 'individual', // 'individual' | 'group'
+        stakeholderId: '',
+        stakeholderSearch: '',
+        groupId: '',
+        format: 'printRgb',
+        name: '',
+        description: '',
+        accessiblePdf: false,
+        shellDocumentPreview: false,
+        generateSnapshotCommentPoints: false,
+        formOutputRequired: false,
+        verificationsOutputRequired: false,
+        hideVerificationsWatermark: false,
+        reviewNotesOutputRequired: false,
+        includeLatestChanges: false,
+        proposalsOutputRequired: false,
+        proposalMode: 'pointInTime', // 'pointInTime' | 'inline'
+        proposalDate: '2026-12-20',
+        proposalTime: '09:00',
+        proposalStates: new Set(['open', 'ready', 'approved', 'scheduled']),
+      },
+    };
+
+    const doc = () => PD.docById(S.docId);
+    const docAttached = () => PD.getDocStakeholders(S.docId);
+    const docAttachedIndivs = () => docAttached().filter((x) => x.kind === 'individual');
+    const docAttachedGroups = () => docAttached().filter((x) => x.kind === 'group');
+    const hasStakeholders = () => doc().isDynamic;
+    const docSnaps = () => data.snapshots.filter((x) => x.docId === S.docId);
+    const docGroups = () => data.groupBatches.filter((x) => x.docId === S.docId);
+    const docComps = () => data.comparisons.filter((x) => x.docId === S.docId);
+
+    function initDocDefaults() {
+      const d = doc();
+      const attIndivs = docAttachedIndivs();
+      const attGroups = docAttachedGroups();
+      S.checked.clear();
+      S.compareOrderSwapped = false;
+      S.editingField = null;
+      S.q = '';
+      S.filterFormat = 'all';
+      S.filterStakeholder = '';
+      if (!hasStakeholders() && S.tab === 'group') S.tab = 'individual';
+      if (hasStakeholders()) {
+        S.form.audienceMode = attIndivs.length ? 'individual' : attGroups.length ? 'group' : 'individual';
+        S.form.stakeholderId = attIndivs[0] ? attIndivs[0].id : (d.savedStakeholders[0] ? d.savedStakeholders[0].id : '');
+        S.form.groupId = attGroups[0] ? attGroups[0].id : (stkStore.groups[0] ? stkStore.groups[0].id : '');
+      } else {
+        S.form.audienceMode = 'default';
+        S.form.stakeholderId = '';
+        S.form.shellDocumentPreview = false;
+      }
+      const snaps = docSnaps();
+      if (snaps.length) {
+        S.selectedKind = 'snapshot';
+        S.selectedId = snaps[0].id;
+      } else {
+        S.selectedId = null;
+      }
+    }
+    initDocDefaults();
+
+    /* ---------- Stakeholders helpers ---------- */
+    function allIndividualStakeholders() {
+      const seen = new Set();
+      const list = [];
+      docAttachedIndivs().forEach((s) => {
+        seen.add(s.id);
+        list.push({ id: s.id, name: s.name, org: s.org || '', personId: s.personId || s.id, username: '', saved: true });
+      });
+      (stkStore.stakeholders || []).forEach((s) => {
+        if (seen.has(s.id)) return;
+        const name = (SD && SD.fullName ? SD.fullName(s) : s.fullName) || s.username || s.id;
+        list.push({ id: s.id, name, org: s.organisation || '', personId: s.id, username: s.username || '', saved: false });
+      });
+      return list;
+    }
+
+    function findStakeholder(id) {
+      return allIndividualStakeholders().find((s) => s.id === id) || null;
+    }
+
+    function allGroups() {
+      const attIds = new Set(docAttachedGroups().map((g) => g.id));
+      const groups = stkStore.groups || [];
+      return groups.map((g) => {
+        const members = (stkStore.stakeholders || []).filter((s) => (s.groups || []).includes(g.id) || (s.groups || []).includes(g.name));
+        return { id: g.id, name: g.name, desc: g.description || '', members, attached: attIds.has(g.id) };
+      }).sort((a, b) => Number(b.attached) - Number(a.attached) || a.name.localeCompare(b.name));
+    }
+
+    function findGroup(id) {
+      return allGroups().find((g) => g.id === id) || null;
+    }
+
+    /* ---------- Word-level diff helper for Track-Change Comparison ---------- */
+    function diffWords(oldStr, newStr) {
+      const a = oldStr.split(/(\s+)/);
+      const b = newStr.split(/(\s+)/);
+      const n = a.length, m = b.length;
+      const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+      for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+          dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+        }
+      }
+      const ops = [];
+      let i = 0, j = 0;
+      while (i < n && j < m) {
+        if (a[i] === b[j]) { ops.push({ t: 'eq', v: a[i] }); i++; j++; }
+        else if (dp[i + 1][j] >= dp[i][j + 1]) { ops.push({ t: 'del', v: a[i] }); i++; }
+        else { ops.push({ t: 'ins', v: b[j] }); j++; }
+      }
+      while (i < n) ops.push({ t: 'del', v: a[i++] });
+      while (j < m) ops.push({ t: 'ins', v: b[j++] });
+      // Merge adjacent same-type ops
+      const merged = [];
+      ops.forEach((op) => {
+        if (merged.length && merged[merged.length - 1].t === op.t) merged[merged.length - 1].v += op.v;
+        else merged.push({ ...op });
+      });
+      return merged;
+    }
+
+    function renderDiffHtml(oldStr, newStr, filterMode) {
+      const ops = diffWords(oldStr, newStr);
+      return ops.map((op) => {
+        if (op.t === 'eq') return esc(op.v);
+        if (op.t === 'ins') {
+          if (filterMode === 'del') return '';
+          return `<ins class="tc-ins">${esc(op.v)}</ins>`;
+        }
+        if (filterMode === 'ins') return '';
+        return `<del class="tc-del">${esc(op.v)}</del>`;
+      }).join('');
+    }
+
+    /* ---------- Build layout skeleton ---------- */
+    bareMain.innerHTML = `
+      <header id="pubHeader" class="px-lg py-sm bg-light-surface border-b border-light-outline-subtle flex flex-wrap items-center justify-between gap-md shrink-0"></header>
+      <div id="pubBody" class="relative flex-1 flex min-h-0 overflow-hidden">
+        <aside id="pubLeft" aria-label="Create new publish" class="bg-light-surface border-r border-light-outline-subtle flex flex-col shrink-0 min-h-0 overflow-hidden"></aside>
+        <div id="splitLeft" role="separator" aria-orientation="vertical" aria-label="Resize the publish panel. Press Enter to collapse or expand it." tabindex="0" class="ks-split ks-split-left"><button type="button" id="splitLeftBtn" class="ks-split-btn"><span class="material-symbols-outlined" style="font-size:16px" aria-hidden="true">chevron_left</span></button></div>
+        <main id="pubCenter" class="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden bg-light-background"></main>
+        <div id="splitRight" role="separator" aria-orientation="vertical" aria-label="Resize the details panel. Press Enter to collapse or expand it." tabindex="0" class="ks-split ks-split-right"><button type="button" id="splitRightBtn" class="ks-split-btn"><span class="material-symbols-outlined" style="font-size:16px" aria-hidden="true">chevron_right</span></button></div>
+        <aside id="pubRight" aria-label="Publish details inspector" class="bg-light-surface border-l border-light-outline-subtle flex flex-col shrink-0 min-h-0 overflow-hidden"></aside>
+        <aside id="pubRail" aria-label="Panel controls" class="w-11 bg-light-surface border-l border-light-outline-subtle flex flex-col items-center py-sm gap-xs shrink-0"></aside>
+      </div>
+      <div id="pubLive" class="sr-only" role="status" aria-live="polite"></div>
+    `;
+
+    const $ = (id) => document.getElementById(id);
+    const announce = (msg) => { const el = $('pubLive'); if (el) el.textContent = msg; };
+
+    /* ---------- Resizable split panels (matching editor-panels.js) ---------- */
+    function paintSplits() {
+      const left = $('pubLeft'), sL = $('splitLeft'), bL = $('splitLeftBtn');
+      const right = $('pubRight'), sR = $('splitRight'), bR = $('splitRightBtn');
+      left.style.width = P.leftW + 'px';
+      left.style.display = P.leftOpen ? '' : 'none';
+      sL.style.cursor = P.leftOpen ? 'col-resize' : 'default';
+      sL.setAttribute('aria-valuenow', P.leftOpen ? P.leftW : 0);
+      bL.setAttribute('aria-expanded', String(P.leftOpen));
+      bL.setAttribute('aria-label', `${P.leftOpen ? 'Collapse' : 'Expand'} the publish panel`);
+      bL.title = `${P.leftOpen ? 'Collapse' : 'Expand'} the publish panel`;
+      bL.firstElementChild.textContent = P.leftOpen ? 'chevron_left' : 'chevron_right';
+
+      right.style.width = P.rightW + 'px';
+      right.style.display = P.rightOpen ? '' : 'none';
+      sR.style.cursor = P.rightOpen ? 'col-resize' : 'default';
+      sR.setAttribute('aria-valuenow', P.rightOpen ? P.rightW : 0);
+      bR.setAttribute('aria-expanded', String(P.rightOpen));
+      bR.setAttribute('aria-label', `${P.rightOpen ? 'Collapse' : 'Expand'} the details panel`);
+      bR.title = `${P.rightOpen ? 'Collapse' : 'Expand'} the details panel`;
+      bR.firstElementChild.textContent = P.rightOpen ? 'chevron_right' : 'chevron_left';
+    }
+
+    function wireSplitter(el, side) {
+      const btn = el.querySelector('button');
+      if (btn) {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (side === 'left') P.leftOpen = !P.leftOpen;
+          else P.rightOpen = !P.rightOpen;
+          savePanels(); paintSplits(); renderRail();
+        });
+      }
+      el.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button') || e.button !== 0) return;
+        if ((side === 'left' && !P.leftOpen) || (side === 'right' && !P.rightOpen)) return;
+        e.preventDefault();
+        el.setPointerCapture(e.pointerId);
+        el.classList.add('ks-drag');
+        document.body.classList.add('ks-dragging');
+        const startX = e.clientX;
+        const startW = side === 'left' ? P.leftW : P.rightW;
+        const onMove = (ev) => {
+          const dx = ev.clientX - startX;
+          if (side === 'left') P.leftW = Math.min(460, Math.max(280, startW + dx));
+          else P.rightW = Math.min(520, Math.max(300, startW - dx));
+          paintSplits();
+        };
+        const onUp = () => {
+          el.classList.remove('ks-drag');
+          document.body.classList.remove('ks-dragging');
+          el.removeEventListener('pointermove', onMove);
+          el.removeEventListener('pointerup', onUp);
+          el.removeEventListener('pointercancel', onUp);
+          savePanels();
+        };
+        el.addEventListener('pointermove', onMove);
+        el.addEventListener('pointerup', onUp);
+        el.addEventListener('pointercancel', onUp);
+      });
+      el.addEventListener('dblclick', (e) => {
+        if (e.target.closest('button')) return;
+        if (side === 'left') P.leftW = 324; else P.rightW = 356;
+        paintSplits(); savePanels();
+      });
+      el.addEventListener('keydown', (e) => {
+        if (e.target !== el) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (side === 'left') P.leftOpen = !P.leftOpen; else P.rightOpen = !P.rightOpen;
+          savePanels(); paintSplits(); renderRail(); return;
+        }
+        const step = e.shiftKey ? 48 : 16;
+        if (e.key === 'ArrowLeft') { e.preventDefault(); if (side === 'left') P.leftW = Math.max(280, P.leftW - step); else P.rightW = Math.min(520, P.rightW + step); paintSplits(); savePanels(); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); if (side === 'left') P.leftW = Math.min(460, P.leftW + step); else P.rightW = Math.max(300, P.rightW - step); paintSplits(); savePanels(); }
+        else if (e.key === 'Home') { e.preventDefault(); if (side === 'left') P.leftW = 324; else P.rightW = 356; paintSplits(); savePanels(); }
+      });
+    }
+    wireSplitter($('splitLeft'), 'left');
+    wireSplitter($('splitRight'), 'right');
+
+    /* ---------- Format / chip helpers ---------- */
+    const formatChip = (fmtId, clickable = false) => {
+      const f = PD.fmtById(fmtId);
+      const tone = fmtId === 'webPdf' || fmtId === 'word' ? 'info' : fmtId === 'portal' ? 'purple' : fmtId === 'html' ? 'success' : fmtId === 'snapshot' ? 'neutral' : 'warning';
+      if (!clickable) return chip(f.short, tone);
+      const active = S.filterFormat === fmtId;
+      return `<button type="button" data-tok-fmt="${esc(fmtId)}" title="${active ? 'Clear format filter' : `Filter by ${esc(f.short)}`}" class="inline-flex items-center rounded-sm transition-shadow hover:ring-1 hover:ring-light-primary ${active ? 'ring-2 ring-light-primary' : ''}">${chip(f.short, tone)}</button>`;
+    };
+
+    function formatOptionsSummary(opts) {
+      if (!opts) return [];
+      const tags = [];
+      if (opts.accessiblePdf) tags.push('Accessible (PDF/UA)');
+      if (opts.shellDocumentPreview) tags.push('Dynamic preview');
+      if (opts.generateSnapshotCommentPoints) tags.push('Comment points');
+      if (opts.formOutputRequired) tags.push('Form elements');
+      if (opts.verificationsOutputRequired) tags.push(opts.hideVerificationsWatermark ? 'Certificates (no watermark)' : 'Certificates');
+      if (opts.reviewNotesOutputRequired) tags.push('Review notes');
+      if (opts.includeLatestChanges) tags.push('Latest changes');
+      if (opts.proposalsOutputRequired) {
+        const mode = opts.proposalMode === 'inline' ? 'Inline proposals' : `Point-in-time proposals${opts.proposalDate ? ' (' + opts.proposalDate + ')' : ''}`;
+        const states = (opts.proposalStates || []).length ? ` [${opts.proposalStates.join(', ')}]` : '';
+        tags.push(mode + states);
+      }
+      return tags;
+    }
+
+    function nowStamp() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    /* ---------- Render Header ---------- */
+    function renderHeader() {
+      const d = doc();
+      const issues = d.readiness.trackedChanges + d.readiness.openComments + d.readiness.lockedItems + d.readiness.unverified;
+      const dynBadge = d.isDynamic
+        ? `<span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-sm bg-[#F0E4FD] text-[#5B1E96]" title="Contains ${d.dynamicSummary.fields} data fields, ${d.dynamicSummary.conditions} conditions, and ${d.dynamicSummary.dataViews} data view(s). You can publish for individual stakeholders or groups.">${icon('data_object', 14)}Dynamic document · ${d.dynamicSummary.fields} fields</span>`
+        : `<span class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-sm bg-light-surface-subtle border border-light-outline-subtle text-light-on-surface-variant" title="No dynamic stakeholder fields detected. Publishes a single standard document.">${icon('description', 14)}Standard document</span>`;
+
+      $('pubHeader').innerHTML = `
+        <div class="flex items-center gap-md min-w-0">
+          <a href="${esc(d.editorHref)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle shrink-0">
+            ${icon('arrow_back', 16)}Back to Editor
+          </a>
+          <div class="min-w-0">
+            <div class="flex items-center gap-xs text-label-sm text-light-on-surface-muted">
+              <span>${esc(d.path)}</span>
+              <span>·</span>
+              <span>ID ${esc(d.docId)}</span>
+            </div>
+            <div class="flex items-center gap-sm flex-wrap">
+              ${icon('publish', 20, 'text-light-primary shrink-0')}
+              <h1 class="text-title-md truncate">${esc(d.name)}</h1>
+              <span class="text-body-sm text-light-on-surface-muted tabular-nums">v${esc(d.version)}</span>
+              ${dynBadge}
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-sm flex-wrap">
+          <label class="inline-flex items-center gap-xs text-label-sm text-light-on-surface-variant" for="docSwitcher">
+            Document
+            <select id="docSwitcher" class="rounded-sm border border-light-outline bg-light-surface pl-sm pr-xl py-xs text-body-sm text-light-on-surface focus:border-light-primary focus:ring-0">
+              ${PD.DOCUMENTS.map((x) => `<option value="${x.id}" ${x.id === d.id ? 'selected' : ''}>${esc(x.name)} (${x.isDynamic ? 'Dynamic' : 'Standard'})</option>`).join('')}
+            </select>
+          </label>
+          ${issues ? chip(`${issues} review items`, 'warning') : chip('Ready to publish', 'success')}
+        </div>
+      `;
+    }
+
+    /* ---------- Render Left Panel: Create New Publish ---------- */
+    function renderLeft() {
+      const d = doc();
+      const f = S.form;
+      const stkEnabled = hasStakeholders();
+      const isGroup = stkEnabled && f.audienceMode === 'group';
+      const attIndivs = docAttachedIndivs();
+      const attGroups = docAttachedGroups();
+
+      // Ensure valid format when group mode is active
+      if (isGroup && !PD.fmtById(f.format).groupOk) {
+        f.format = 'printRgb';
+      }
+
+      const individuals = allIndividualStakeholders();
+      const groups = allGroups();
+      const qTok = f.stakeholderSearch.trim().toLowerCase();
+      const filteredIndiv = qTok
+        ? individuals.filter((s) => `${s.name} ${s.org} ${s.personId} ${s.username}`.toLowerCase().includes(qTok))
+        : individuals.slice(0, 8);
+      const selectedIndiv = findStakeholder(f.stakeholderId);
+      const selectedGrp = findGroup(f.groupId);
+
+      // Count included options for footer summary
+      const incCount = PD.INCLUDE_OPTIONS.filter((o) => (!o.dynamicOnly || d.isDynamic) && f[o.id]).length + (f.proposalsOutputRequired ? 1 : 0);
+      const fmtObj = PD.fmtById(f.format);
+      let ctaLabel = f.format === 'snapshot' ? 'Create Snapshot' : `Publish ${fmtObj.short}`;
+      if (isGroup && selectedGrp) ctaLabel = `Batch Publish ${fmtObj.short} (${selectedGrp.members.length} PDFs)`;
+
+      const audienceSummary = !stkEnabled
+        ? 'Standard document'
+        : f.audienceMode === 'group'
+          ? (selectedGrp ? `${selectedGrp.name} (${selectedGrp.members.length})` : 'Choose a group')
+          : (selectedIndiv ? selectedIndiv.name : 'Choose a stakeholder');
+
+      const audienceHtml = !stkEnabled ? `
+        <div class="rounded-md border border-light-outline-subtle bg-light-surface-subtle p-sm text-body-sm text-light-on-surface-variant flex items-start gap-sm">
+          ${icon('info', 18, 'text-light-on-surface-muted shrink-0 mt-0.5')}
+          <div>
+            <p class="font-medium text-light-on-surface">Standard document</p>
+            <p class="mt-0.5">No dynamic stakeholder fields detected in this document. Stakeholder selection is only available on Dynamic documents.</p>
+          </div>
+        </div>
+      ` : `
+        <fieldset class="flex flex-col gap-sm min-w-0">
+          <legend class="text-label-md font-semibold text-light-on-surface flex items-center gap-xs mb-xs">
+            ${icon('people_outline', 16, 'text-[#5B1E96]')}1. Stakeholder audience
+          </legend>
+          <div role="radiogroup" aria-label="Audience mode" class="grid grid-cols-2 rounded-sm border border-light-outline overflow-hidden text-label-sm">
+            ${[['individual', 'Individual'], ['group', 'Group']].map(([k, l]) => `
+              <button type="button" data-aud-mode="${k}" aria-pressed="${f.audienceMode === k}" class="px-xs py-1.5 text-center truncate border-r last:border-r-0 border-light-outline ${f.audienceMode === k ? 'bg-light-primary-container text-light-primary font-semibold' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>
+            `).join('')}
+          </div>
+
+          ${f.audienceMode === 'individual' ? `
+            <div class="flex flex-col gap-xs min-w-0">
+              ${attIndivs.length ? `
+                <p class="text-[11px] uppercase tracking-wider text-light-on-surface-muted">Document stakeholders (${attIndivs.length})</p>
+                <div class="flex flex-wrap gap-1">
+                  ${attIndivs.map((s) => `
+                    <button type="button" data-pick-stk="${esc(s.id)}" class="inline-flex items-center gap-1 max-w-full px-sm py-0.5 rounded-sm text-label-sm border ${f.stakeholderId === s.id ? 'border-light-primary bg-light-primary-container text-light-primary font-medium' : 'border-light-outline-subtle bg-light-surface hover:bg-light-surface-subtle text-light-on-surface-variant'}">
+                      ${icon('person', 13, 'shrink-0')}<span class="truncate">${esc(s.name)}</span>
+                    </button>
+                  `).join('')}
+                </div>
+              ` : ''}
+              <label for="stkSearchInput" class="sr-only">Search stakeholders by name, organisation, Person ID or User ID</label>
+              <div class="relative">
+                ${icon('search', 16, 'absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none')}
+                <input id="stkSearchInput" type="search" value="${esc(f.stakeholderSearch)}" placeholder="Search by name, org, Person ID or User ID…" class="w-full rounded-sm border border-light-outline bg-light-surface pl-8 pr-sm py-1 text-body-sm focus:border-light-primary focus:ring-0" />
+              </div>
+              ${qTok ? `
+                <div role="listbox" aria-label="Matching stakeholders" class="max-h-32 overflow-y-auto rounded-sm border border-light-outline-subtle divide-y divide-light-outline-subtle bg-light-surface">
+                  ${filteredIndiv.length ? filteredIndiv.map((s) => `
+                    <button type="button" role="option" aria-selected="${f.stakeholderId === s.id}" data-pick-stk="${esc(s.id)}" class="w-full text-left px-sm py-1.5 flex items-center justify-between gap-xs text-body-sm ${f.stakeholderId === s.id ? 'bg-light-primary-container text-light-primary font-medium' : 'hover:bg-light-surface-subtle'}">
+                      <span class="min-w-0 truncate">${esc(s.name)} <span class="text-label-sm text-light-on-surface-muted">· ${esc(s.org)}</span></span>
+                      <span class="text-label-sm font-mono text-light-on-surface-muted shrink-0">${esc(s.personId)}</span>
+                    </button>
+                  `).join('') : `<p class="p-sm text-body-sm text-light-on-surface-muted">No stakeholders match "${esc(f.stakeholderSearch)}".</p>`}
+                </div>
+              ` : ''}
+            </div>
+          ` : `
+            <div class="flex flex-col gap-xs">
+              ${attGroups.length ? `
+                <p class="text-[11px] uppercase tracking-wider text-light-on-surface-muted">Document groups (${attGroups.length})</p>
+                <div class="flex flex-wrap gap-1 mb-0.5">
+                  ${attGroups.map((ag) => {
+                    const gObj = groups.find((x) => x.id === ag.id);
+                    return `
+                      <button type="button" data-pick-grp="${esc(ag.id)}" class="inline-flex items-center gap-1 max-w-full px-sm py-0.5 rounded-sm text-label-sm border ${f.groupId === ag.id ? 'border-light-primary bg-light-primary-container text-light-primary font-medium' : 'border-light-outline-subtle bg-light-surface hover:bg-light-surface-subtle text-light-on-surface-variant'}">
+                        ${icon('groups', 13, 'shrink-0')}<span class="truncate">${esc(ag.name)}${gObj ? ` (${gObj.members.length})` : ''}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              ` : ''}
+              <label for="groupSelect" class="text-label-sm text-light-on-surface-variant">All stakeholder groups</label>
+              <select id="groupSelect" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-1.5 text-body-sm focus:border-light-primary focus:ring-0">
+                ${groups.map((g) => `<option value="${esc(g.id)}" ${f.groupId === g.id ? 'selected' : ''}>${g.attached ? '★ ' : ''}${esc(g.name)} (${g.members.length} stakeholders)</option>`).join('')}
+              </select>
+              <p class="text-label-sm text-light-on-surface-muted">Generates personalised PDFs for every member in the group and packages them into a single downloadable ZIP.</p>
+            </div>
+          `}
+        </fieldset>
+      `;
+
+      const formatStepNum = stkEnabled ? '2' : '1';
+      const includeStepNum = stkEnabled ? '3' : '2';
+
+      $('pubLeft').innerHTML = `
+        <div class="px-md py-sm border-b border-light-outline-subtle flex items-center gap-xs shrink-0">
+          ${icon('publish', 18, 'text-light-primary')}
+          <h2 class="text-title-sm">Create New Publish</h2>
+        </div>
+        <form id="publishForm" class="flex-1 flex flex-col min-h-0 min-w-0">
+          <div class="px-md py-sm border-b border-light-outline-subtle bg-light-surface-subtle/40 shrink-0 flex flex-col gap-1.5">
+            <button type="submit" class="w-full inline-flex items-center justify-center gap-xs px-md py-2 rounded-sm bg-light-primary text-light-on-primary text-label-lg hover:bg-light-primary-hover transition-colors">
+              ${icon(fmtObj.icon, 18)}${esc(ctaLabel)}
+            </button>
+            <p class="text-[11px] text-light-on-surface-muted truncate" title="${esc(audienceSummary)} · ${incCount} elements included">
+              ${esc(audienceSummary)} · ${incCount} ${incCount === 1 ? 'element' : 'elements'} included
+            </p>
+          </div>
+          <div class="flex-1 overflow-y-auto overflow-x-hidden px-md py-md flex flex-col gap-lg min-w-0">
+            ${audienceHtml}
+
+            <fieldset class="flex flex-col gap-xs">
+              <legend class="text-label-md font-semibold text-light-on-surface flex items-center gap-xs mb-xs">
+                ${icon('output', 16, 'text-light-primary')}${formatStepNum}. Output option
+              </legend>
+              ${isGroup ? `<p class="text-label-sm text-light-on-surface-variant bg-light-info-container/60 text-light-on-info-container rounded-sm px-sm py-1">Group batches support Print PDF (RGB) and Print PDF (CMYK). Switch to Individual for Web PDF, HTML or Portal.</p>` : ''}
+              <div class="grid grid-cols-2 gap-xs">
+                ${PD.OUTPUT_FORMATS.map((opt) => {
+                  const disabled = isGroup && !opt.groupOk;
+                  return `
+                    <label class="fmt-card rounded-md border border-light-outline-subtle bg-light-surface p-sm flex items-start gap-xs cursor-pointer transition-colors hover:border-light-outline" title="${esc(opt.desc)}">
+                      <input type="radio" name="pubFormat" value="${opt.id}" ${f.format === opt.id ? 'checked' : ''} ${disabled ? 'disabled' : ''} class="mt-0.5 shrink-0" />
+                      <span class="min-w-0">
+                        <span class="flex items-center gap-1 text-label-md text-light-on-surface leading-tight">${icon(opt.icon, 15, 'text-light-primary shrink-0')}<span class="truncate">${esc(opt.short)}</span></span>
+                        <span class="block text-[11px] leading-snug text-light-on-surface-muted mt-0.5 line-clamp-2">${esc(opt.desc)}</span>
+                      </span>
+                    </label>
+                  `;
+                }).join('')}
+              </div>
+            </fieldset>
+
+            <details id="incDetails" ${S.includeOpen ? 'open' : ''} class="rounded-md border border-light-outline-subtle bg-light-surface-subtle/50 p-sm">
+              <summary class="cursor-pointer text-label-md font-semibold text-light-on-surface flex items-center justify-between gap-xs">
+                <span class="inline-flex items-center gap-xs">${icon('checklist', 16, 'text-light-primary')}${includeStepNum}. Elements to include</span>
+                <span class="inline-flex items-center gap-xs">
+                  <span class="text-label-sm font-normal ${incCount ? 'text-light-primary font-medium' : 'text-light-on-surface-muted'}">${incCount ? `${incCount} selected` : 'None'}</span>
+                  ${icon('expand_more', 16, 'text-light-on-surface-muted')}
+                </span>
+              </summary>
+              <div class="mt-sm pt-sm border-t border-light-outline-subtle flex flex-col gap-xs">
+                ${PD.INCLUDE_OPTIONS.filter((o) => (!o.dynamicOnly || d.isDynamic) && (!o.dependsOn || f[o.dependsOn])).map((o) => {
+                  const dis = isGroup && !o.groupOk;
+                  return `
+                    <label title="${esc(o.desc)}" class="flex items-center gap-sm text-body-sm py-0.5 ${o.dependsOn ? 'pl-5' : ''} ${dis ? 'opacity-45 cursor-not-allowed' : 'cursor-pointer'}">
+                      <input type="checkbox" data-inc="${o.id}" ${f[o.id] ? 'checked' : ''} ${dis ? 'disabled' : ''} class="rounded-sm shrink-0" />
+                      <span class="text-light-on-surface truncate">${esc(o.label)}</span>
+                    </label>
+                  `;
+                }).join('')}
+
+                <div class="pt-xs mt-xs border-t border-light-outline-subtle flex flex-col gap-xs">
+                  <label class="flex items-center gap-sm text-body-sm py-0.5 cursor-pointer" title="Include inline or scheduled point-in-time proposals">
+                    <input type="checkbox" id="incProposals" ${f.proposalsOutputRequired ? 'checked' : ''} class="rounded-sm shrink-0" />
+                    <span class="text-light-on-surface">Proposed changes</span>
+                  </label>
+                  ${f.proposalsOutputRequired ? `
+                    <div class="ml-5 pl-sm border-l-2 border-light-primary/30 flex flex-col gap-sm py-xs">
+                      <fieldset class="flex flex-col gap-1">
+                        <legend class="text-label-sm font-medium text-light-on-surface-variant mb-0.5">Proposal mode</legend>
+                        <label class="flex items-center gap-xs text-body-sm cursor-pointer">
+                          <input type="radio" name="proposalMode" value="pointInTime" ${f.proposalMode === 'pointInTime' ? 'checked' : ''} />
+                          <span>Point-in-time</span>
+                        </label>
+                        <label class="flex items-center gap-xs text-body-sm cursor-pointer">
+                          <input type="radio" name="proposalMode" value="inline" ${f.proposalMode === 'inline' ? 'checked' : ''} />
+                          <span>Inline</span>
+                        </label>
+                      </fieldset>
+                      ${f.proposalMode === 'pointInTime' ? `
+                        <div>
+                          <p class="text-label-sm font-medium text-light-on-surface-variant mb-1">Due by / scheduled by</p>
+                          <div class="grid grid-cols-2 gap-xs">
+                            <label class="sr-only" for="pitDate">Date</label>
+                            <input id="pitDate" type="date" value="${esc(f.proposalDate)}" class="rounded-sm border border-light-outline bg-light-surface px-xs py-1 text-body-sm focus:border-light-primary focus:ring-0" />
+                            <label class="sr-only" for="pitTime">Time</label>
+                            <input id="pitTime" type="time" value="${esc(f.proposalTime)}" class="rounded-sm border border-light-outline bg-light-surface px-xs py-1 text-body-sm focus:border-light-primary focus:ring-0" />
+                          </div>
+                        </div>
+                      ` : ''}
+                      <fieldset>
+                        <legend class="text-label-sm font-medium text-light-on-surface-variant mb-1">States</legend>
+                        <div class="grid grid-cols-2 gap-1">
+                          ${PD.PROPOSAL_STATES.map((ps) => `
+                            <label class="flex items-center gap-xs text-body-sm cursor-pointer">
+                              <input type="checkbox" data-pstate="${ps.id}" ${f.proposalStates.has(ps.id) ? 'checked' : ''} class="rounded-sm" />
+                              <span>${esc(ps.label)}</span>
+                            </label>
+                          `).join('')}
+                        </div>
+                      </fieldset>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            </details>
+          </div>
+        </form>
+      `;
+    }
+
+    /* ---------- Render Center Main Area ---------- */
+    function filteredSnapshots() {
+      const q = S.q.trim().toLowerCase();
+      return docSnaps().filter((s) => {
+        if (S.filterFormat === 'locked' && !s.locked) return false;
+        if (S.filterFormat === 'snapshot' && (s.outputs || []).length > 0) return false;
+        if (S.filterFormat !== 'all' && S.filterFormat !== 'locked' && S.filterFormat !== 'snapshot') {
+          if (!(s.outputs || []).some((o) => o.format === S.filterFormat)) return false;
+        }
+        if (S.filterStakeholder) {
+          const name = s.stakeholder ? s.stakeholder.name : 'Default';
+          if (name !== S.filterStakeholder) return false;
+        }
+        if (!q) return true;
+        const hay = `${s.name} ${s.description} ${s.createdBy} ${s.docVersion} ${s.stakeholder ? s.stakeholder.name + ' ' + s.stakeholder.personId : ''}`.toLowerCase();
+        return hay.includes(q);
+      });
+    }
+
+    function renderCompareBar() {
+      if (S.tab !== 'individual') return '';
+      const ids = [...S.checked].filter((id) => docSnaps().some((s) => s.id === id));
+      if (!ids.length) return '';
+
+      const selectedSnaps = ids.map((id) => docSnaps().find((s) => s.id === id)).filter(Boolean);
+      const unlockedCount = selectedSnaps.filter((s) => !s.locked).length;
+
+      if (ids.length === 2) {
+        // Order oldest -> newest by default, swappable
+        const sorted = [...selectedSnaps].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+        const base = S.compareOrderSwapped ? sorted[1] : sorted[0];
+        const target = S.compareOrderSwapped ? sorted[0] : sorted[1];
+        return `
+          <div class="mx-lg mb-sm rounded-md border border-light-primary bg-light-primary-container px-md py-sm flex flex-wrap items-center justify-between gap-sm">
+            <div class="flex items-center gap-sm flex-wrap min-w-0">
+              ${icon('compare_arrows', 20, 'text-light-primary shrink-0')}
+              <span class="text-label-md text-light-on-surface font-semibold">Comparison publish ready:</span>
+              <span class="inline-flex items-center gap-xs text-body-sm">
+                <span class="px-sm py-0.5 rounded-sm bg-light-surface border border-light-outline-subtle font-medium truncate max-w-[14rem]" title="${esc(base.name)}">${esc(base.name)}</span>
+                ${icon('arrow_forward', 14, 'text-light-on-surface-muted')}
+                <span class="px-sm py-0.5 rounded-sm bg-light-surface border border-light-outline-subtle font-medium truncate max-w-[14rem]" title="${esc(target.name)}">${esc(target.name)}</span>
+              </span>
+              <button type="button" id="swapCompareBtn" title="Swap baseline and target" class="inline-flex items-center gap-1 px-xs py-0.5 rounded-sm text-label-sm text-light-primary hover:bg-light-surface/70">${icon('swap_horiz', 15)}Swap</button>
+            </div>
+            <div class="flex items-center gap-xs shrink-0">
+              <label for="cmpFmtSel" class="sr-only">Comparison output format</label>
+              <select id="cmpFmtSel" class="rounded-sm border border-light-outline bg-light-surface px-sm py-1 text-body-sm focus:border-light-primary focus:ring-0">
+                <option value="webPdf" ${S.compareFormat === 'webPdf' ? 'selected' : ''}>Web PDF (Track changes)</option>
+                <option value="html" ${S.compareFormat === 'html' ? 'selected' : ''}>HTML Redline</option>
+                <option value="printRgb" ${S.compareFormat === 'printRgb' ? 'selected' : ''}>Print PDF (RGB Redline)</option>
+              </select>
+              <button type="button" id="runCompareSelectedBtn" class="inline-flex items-center gap-xs px-md py-1.5 rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">
+                ${icon('difference', 16)}Run comparison publish
+              </button>
+              <button type="button" id="clearCheckedBtn" class="px-sm py-1.5 rounded-sm text-label-sm text-light-on-surface-variant hover:bg-light-surface/60">Clear</button>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="mx-lg mb-sm rounded-md border border-light-outline bg-light-surface px-md py-xs flex flex-wrap items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm text-body-sm">
+            <span class="font-semibold">${ids.length} selected</span>
+            <span class="text-light-on-surface-muted">${ids.length === 1 ? 'Select 1 more snapshot to run a track-change comparison publish.' : 'Select exactly 2 snapshots to compare, or bulk delete unlocked snapshots.'}</span>
+          </div>
+          <div class="flex items-center gap-xs">
+            ${unlockedCount ? `<button type="button" id="bulkDeleteBtn" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-error text-light-error text-label-sm hover:bg-light-error-container">${icon('delete_outline', 15)}Delete unlocked (${unlockedCount})</button>` : ''}
+            <button type="button" id="clearCheckedBtn" class="px-sm py-1 rounded-sm text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle">Clear selection</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCenter() {
+      const d = doc();
+      const snaps = docSnaps();
+      const groups = docGroups();
+      const comps = docComps();
+      const totalOutputs = snaps.reduce((a, s) => a + (s.outputs || []).length, 0);
+      const lockedCount = snaps.filter((s) => s.locked).length;
+
+      const kpiCard = (label, val, ic, tone, action) => `
+        <button type="button" data-kpi="${action}" class="rounded-md border border-light-outline-subtle bg-light-surface px-md py-sm text-left hover:border-light-primary transition-colors flex items-center justify-between gap-sm">
+          <div>
+            <p class="text-label-sm text-light-on-surface-muted">${label}</p>
+            <p class="text-title-lg tabular-nums font-semibold mt-0.5">${val}</p>
+          </div>
+          <span class="w-9 h-9 rounded-md ${tone} flex items-center justify-center shrink-0">${icon(ic, 20)}</span>
+        </button>
+      `;
+
+      const tabs = [
+        ['individual', 'Individual', snaps.length, 'description'],
+        ...(hasStakeholders() ? [['group', 'Group batches', groups.length, 'groups']] : []),
+        ['comparisons', 'Comparisons', comps.length, 'difference'],
+      ];
+
+      let contentHtml = '';
+      if (S.tab === 'individual') {
+        const rows = filteredSnapshots();
+        const filters = [
+          ['all', 'All'],
+          ['locked', 'Locked only'],
+          ['printRgb', 'PDF (RGB)'],
+          ['printCmyk', 'PDF (CMYK)'],
+          ['webPdf', 'PDF (Web)'],
+          ['word', 'Word'],
+          ['portal', 'Portal'],
+          ['html', 'HTML'],
+        ];
+        contentHtml = `
+          <div class="px-lg pb-sm flex flex-wrap items-center justify-between gap-sm">
+            <search class="flex-1 min-w-[200px] max-w-md">
+              <div class="relative">
+                ${icon('search', 18, 'absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none')}
+                <input id="pubSearch" type="search" value="${esc(S.q)}" placeholder="Search snapshots by name, stakeholder, author or version…" aria-label="Search snapshots" class="w-full rounded-sm border border-light-outline bg-light-surface pl-9 pr-sm py-1.5 text-body-sm focus:border-light-primary focus:ring-0" />
+              </div>
+            </search>
+            <div class="flex items-center gap-xs flex-wrap">
+              <div class="flex items-center gap-1 flex-wrap" role="group" aria-label="Filter publishes">
+                ${filters.map(([k, l]) => `
+                  <button type="button" data-ff="${k}" aria-pressed="${S.filterFormat === k}" class="px-sm py-1 rounded-sm text-label-sm border ${S.filterFormat === k ? 'border-light-primary bg-light-primary-container text-light-primary font-semibold' : 'border-light-outline-subtle bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>
+                `).join('')}
+                ${S.filterStakeholder ? `<button type="button" id="clearStkFilterBtn" title="Clear stakeholder filter" class="inline-flex items-center gap-1 px-sm py-1 rounded-sm text-label-sm border border-[#5B1E96] bg-[#F0E4FD] text-[#5B1E96] font-semibold">${icon('person', 13)}${esc(S.filterStakeholder)}${icon('close', 13)}</button>` : ''}
+              </div>
+              ${(() => {
+                const delCnt = [...S.checked].filter((id) => { const s = docSnaps().find((x) => x.id === id); return s && !s.locked; }).length;
+                return `<button type="button" id="gridDeleteSelectedBtn" ${delCnt ? '' : 'disabled'} title="${delCnt ? `Delete ${delCnt} unlocked selected` : 'Select unlocked publishes to delete'}" class="inline-flex items-center gap-1 px-sm py-1 rounded-sm border text-label-sm ${delCnt ? 'border-light-error text-light-error hover:bg-light-error-container' : 'border-light-outline-subtle text-light-on-surface-muted opacity-50 cursor-not-allowed'}">${icon('delete_outline', 15)}Delete selected${delCnt ? ` (${delCnt})` : ''}</button>`;
+              })()}
+            </div>
+          </div>
+
+          ${renderCompareBar()}
+
+          <div class="flex-1 min-h-0 px-lg pb-lg flex flex-col">
+            <div tabindex="0" role="region" aria-label="Existing publishes and snapshots" class="pub-table-wrap flex-1 rounded-md border border-light-outline-subtle bg-light-surface">
+              ${rows.length ? `
+                <table class="pub-table w-full text-left border-collapse">
+                  <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant">
+                    <tr>
+                      <th scope="col" class="w-9 px-sm py-sm text-center"><input type="checkbox" id="chkAllSnaps" ${rows.length && rows.every((r) => S.checked.has(r.id)) ? 'checked' : ''} aria-label="Select all publishes" class="rounded-sm" /></th>
+                      <th scope="col" class="px-sm py-sm font-semibold">Snapshot / Publish</th>
+                      <th scope="col" class="px-sm py-sm font-semibold">Outputs</th>
+                      <th scope="col" class="px-sm py-sm font-semibold">Created</th>
+                      <th scope="col" class="px-sm py-sm font-semibold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                    ${rows.map((s) => {
+                      const sel = S.selectedKind === 'snapshot' && S.selectedId === s.id;
+                      const chk = S.checked.has(s.id);
+                      const outs = s.outputs || [];
+                      return `
+                        <tr data-row-snap="${esc(s.id)}" class="cursor-pointer transition-colors ${sel ? 'bg-light-primary-container/50' : 'hover:bg-light-surface-subtle/70'}">
+                          <td class="px-sm py-sm text-center align-top" data-stop>
+                            <input type="checkbox" data-chk-snap="${esc(s.id)}" ${chk ? 'checked' : ''} aria-label="Select ${esc(s.name)}" class="rounded-sm mt-0.5" />
+                          </td>
+                          <td class="px-sm py-sm align-top">
+                            <div class="flex items-start gap-xs">
+                              <button type="button" data-toggle-lock="${esc(s.id)}" title="${s.locked ? 'Locked snapshot (click to unlock)' : 'Unlocked snapshot (click to lock)'}" aria-label="${s.locked ? 'Unlock' : 'Lock'} ${esc(s.name)}" class="mt-0.5 text-light-on-surface-muted hover:text-light-primary shrink-0">
+                                ${icon(s.locked ? 'lock' : 'lock_open', 16, s.locked ? 'text-light-warning' : '')}
+                              </button>
+                              <div class="min-w-0">
+                                <p class="font-medium text-light-on-surface leading-snug">${esc(s.name)} <span class="text-label-sm text-light-on-surface-muted font-normal">${esc(s.docVersion)}</span></p>
+                                ${d.isDynamic ? `<div class="mt-1" data-stop>${s.stakeholder
+                                  ? `<button type="button" data-tok-stk="${esc(s.stakeholder.name)}" title="${S.filterStakeholder === s.stakeholder.name ? 'Clear stakeholder filter' : `Filter by ${esc(s.stakeholder.name)}`}" class="inline-flex items-center gap-1 px-sm py-0.5 rounded-sm text-[11px] bg-[#F0E4FD] text-[#5B1E96] hover:ring-1 hover:ring-[#5B1E96] ${S.filterStakeholder === s.stakeholder.name ? 'ring-2 ring-[#5B1E96] font-semibold' : ''}">${icon('person', 12)}${esc(s.stakeholder.name)}</button>`
+                                  : `<button type="button" data-tok-stk="Default" title="${S.filterStakeholder === 'Default' ? 'Clear filter' : 'Filter by Default'}" class="inline-flex items-center gap-1 px-sm py-0.5 rounded-sm text-[11px] bg-light-surface-subtle text-light-on-surface-muted hover:ring-1 hover:ring-light-primary ${S.filterStakeholder === 'Default' ? 'ring-2 ring-light-primary font-semibold' : ''}">Default (placeholders)</button>`}</div>` : ''}
+                                ${s.description ? `<p class="text-label-sm text-light-on-surface-muted line-clamp-1 mt-0.5">${esc(s.description)}</p>` : ''}
+                              </div>
+                            </div>
+                          </td>
+                          <td class="px-sm py-sm align-top" data-stop>
+                            <div class="flex flex-wrap gap-1">
+                              ${outs.length
+                                ? outs.map((o) => formatChip(o.format, true)).join('')
+                                : formatChip('snapshot', true)}
+                            </div>
+                          </td>
+                          <td class="px-sm py-sm align-top whitespace-nowrap">
+                            <p class="text-body-sm tabular-nums">${esc(s.createdAt)}</p>
+                            <p class="text-label-sm text-light-on-surface-muted">${esc(s.createdBy)}</p>
+                          </td>
+                          <td class="px-sm py-sm align-top text-right whitespace-nowrap" data-stop>
+                            <div class="inline-flex items-center gap-1">
+                              ${outs.length ? `<button type="button" data-preview-out="${esc(s.id)}:${esc(outs[0].id)}" title="Preview ${esc(PD.fmtById(outs[0].format).label)}" class="px-xs py-1 rounded-sm text-label-sm text-light-primary hover:bg-light-primary-container inline-flex items-center gap-1">${icon('visibility', 15)}View</button>` : ''}
+                              <button type="button" data-row-dl="${esc(s.id)}" title="${outs.length ? `Download ${esc(PD.fmtById(outs[0].format).label)}` : 'Download snapshot summary'}" class="px-xs py-1 rounded-sm text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle inline-flex items-center gap-1">${icon('download', 15)}Download</button>
+                              <button type="button" data-send-to="${esc(s.id)}" title="Send to a folder and/or for verification" class="px-xs py-1 rounded-sm text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle inline-flex items-center gap-1">${icon('send', 15)}Send to</button>
+                            </div>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              ` : `
+                <div class="p-xl text-center">
+                  <p class="text-title-sm text-light-on-surface-variant">No publishes match your filter</p>
+                  <p class="text-body-sm text-light-on-surface-muted mt-xs">Try clearing your search, or create a new publish from the left panel.</p>
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      } else if (S.tab === 'group') {
+        contentHtml = `
+          <div class="flex-1 min-h-0 px-lg pb-lg flex flex-col">
+            <div tabindex="0" role="region" aria-label="Group batch publishes" class="pub-table-wrap flex-1 rounded-md border border-light-outline-subtle bg-light-surface">
+              ${groups.length ? `
+                <table class="pub-table w-full text-left border-collapse">
+                  <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant">
+                    <tr>
+                      <th scope="col" class="px-md py-sm font-semibold">Batch Publish</th>
+                      <th scope="col" class="px-sm py-sm font-semibold">Group</th>
+                      <th scope="col" class="px-sm py-sm font-semibold">Format</th>
+                      <th scope="col" class="px-sm py-sm font-semibold">Outputs</th>
+                      <th scope="col" class="px-sm py-sm font-semibold">Created</th>
+                      <th scope="col" class="px-md py-sm font-semibold text-right">Download</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                    ${groups.map((g) => {
+                      const sel = S.selectedKind === 'group' && S.selectedId === g.id;
+                      return `
+                        <tr data-row-group="${esc(g.id)}" class="cursor-pointer transition-colors ${sel ? 'bg-light-primary-container/50' : 'hover:bg-light-surface-subtle/70'}">
+                          <td class="px-md py-sm">
+                            <p class="font-medium text-light-on-surface">${esc(g.name)}</p>
+                            <p class="text-label-sm text-light-on-surface-muted">${esc(g.description)}</p>
+                          </td>
+                          <td class="px-sm py-sm whitespace-nowrap">${chip(g.groupName, 'purple')}</td>
+                          <td class="px-sm py-sm whitespace-nowrap">${formatChip(g.format)}</td>
+                          <td class="px-sm py-sm whitespace-nowrap">${chip(`${g.members.length} / ${g.members.length} complete`, 'success')}</td>
+                          <td class="px-sm py-sm whitespace-nowrap">
+                            <p class="tabular-nums">${esc(g.createdAt)}</p>
+                            <p class="text-label-sm text-light-on-surface-muted">${esc(g.createdBy)}</p>
+                          </td>
+                          <td class="px-md py-sm text-right whitespace-nowrap" data-stop>
+                            <button type="button" data-dl-zip="${esc(g.id)}" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">
+                              ${icon('folder_zip', 15)}Download ZIP
+                            </button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              ` : `
+                <div class="p-xl text-center">
+                  <p class="text-title-sm text-light-on-surface-variant">No group batch publishes yet</p>
+                  <p class="text-body-sm text-light-on-surface-muted mt-xs">Select <b>Group batch</b> in the left panel to generate personalised PDFs for an entire stakeholder group.</p>
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      } else {
+        contentHtml = `
+          <div class="flex-1 min-h-0 px-lg pb-lg flex flex-col">
+            <div tabindex="0" role="region" aria-label="Track-change comparison publishes" class="pub-table-wrap flex-1 rounded-md border border-light-outline-subtle bg-light-surface">
+              ${comps.length ? `
+                <table class="pub-table w-full text-left border-collapse">
+                  <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant">
+                    <tr>
+                      <th scope="col" class="px-md py-sm font-semibold">Comparison (Baseline → Target)</th>
+                      <th scope="col" class="px-sm py-sm font-semibold">Changes</th>
+                      <th scope="col" class="px-sm py-sm font-semibold">Format</th>
+                      <th scope="col" class="px-sm py-sm font-semibold">Created</th>
+                      <th scope="col" class="px-md py-sm font-semibold text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                    ${comps.map((c) => {
+                      const base = data.snapshots.find((x) => x.id === c.baseSnapId);
+                      const tgt = data.snapshots.find((x) => x.id === c.targetSnapId);
+                      const sel = S.selectedKind === 'comparison' && S.selectedId === c.id;
+                      return `
+                        <tr data-row-cmp="${esc(c.id)}" class="cursor-pointer transition-colors ${sel ? 'bg-light-primary-container/50' : 'hover:bg-light-surface-subtle/70'}">
+                          <td class="px-md py-sm">
+                            <div class="flex items-center gap-xs flex-wrap">
+                              <span class="font-medium">${esc(base ? base.name : c.baseSnapId)}</span>
+                              ${icon('arrow_forward', 14, 'text-light-on-surface-muted')}
+                              <span class="font-medium text-light-primary">${esc(tgt ? tgt.name : c.targetSnapId)}</span>
+                            </div>
+                          </td>
+                          <td class="px-sm py-sm whitespace-nowrap">
+                            <span class="inline-flex items-center gap-xs text-label-sm">
+                              <span class="px-xs py-0.5 rounded-sm bg-[#DEF4E2] text-[#165B26] font-mono">+${c.insertions}</span>
+                              <span class="px-xs py-0.5 rounded-sm bg-[#FDE4E4] text-[#9B1C1C] font-mono">−${c.deletions}</span>
+                              <span class="text-light-on-surface-muted">${c.changedSections} sections</span>
+                            </span>
+                          </td>
+                          <td class="px-sm py-sm whitespace-nowrap">${formatChip(c.format)}</td>
+                          <td class="px-sm py-sm whitespace-nowrap">
+                            <p class="tabular-nums">${esc(c.createdAt)}</p>
+                            <p class="text-label-sm text-light-on-surface-muted">${esc(c.createdBy)}</p>
+                          </td>
+                          <td class="px-md py-sm text-right whitespace-nowrap" data-stop>
+                            <div class="inline-flex items-center gap-1">
+                              <button type="button" data-open-cmp="${esc(c.id)}" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">
+                                ${icon('difference', 15)}Track-change view
+                              </button>
+                              <button type="button" data-del-cmp="${esc(c.id)}" title="Delete comparison" aria-label="Delete comparison" class="w-7 h-7 rounded-sm inline-flex items-center justify-center text-light-on-surface-variant hover:bg-light-error-container hover:text-light-error">
+                                ${icon('delete_outline', 16)}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              ` : `
+                <div class="p-xl text-center">
+                  <p class="text-title-sm text-light-on-surface-variant">No track-change comparisons yet</p>
+                  <p class="text-body-sm text-light-on-surface-muted mt-xs">Tick any <b>2 publishes</b> on the Individual tab and click <b>Run comparison publish</b> to generate a track-change redline view.</p>
+                </div>
+              `}
+            </div>
+          </div>
+        `;
+      }
+
+      $('pubCenter').innerHTML = `
+        <div class="px-lg pt-md pb-sm grid grid-cols-2 lg:grid-cols-4 gap-sm shrink-0">
+          ${kpiCard('Snapshots', snaps.length, 'photo_camera', 'bg-light-info-container text-light-on-info-container', 'all')}
+          ${kpiCard('Published outputs', totalOutputs, 'picture_as_pdf', 'bg-light-success-container text-light-on-success-container', 'outputs')}
+          ${kpiCard('Locked snapshots', lockedCount, 'lock', 'bg-light-warning-container text-light-on-warning-container', 'locked')}
+          ${kpiCard('Comparisons', comps.length, 'difference', 'bg-[#F0E4FD] text-[#5B1E96]', 'comparisons')}
+        </div>
+        <div class="px-lg mb-sm border-b border-light-outline-subtle flex items-center justify-between gap-md shrink-0">
+          <div role="tablist" aria-label="Publish views" class="flex items-center gap-xs -mb-px">
+            ${tabs.map(([id, l, n, ic]) => `
+              <button type="button" role="tab" data-ptab="${id}" aria-selected="${S.tab === id}" class="inline-flex items-center gap-xs px-md py-sm border-b-2 text-label-md whitespace-nowrap transition-colors ${S.tab === id ? 'border-light-primary text-light-primary font-semibold' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">
+                ${icon(ic, 17)}${l}
+                <span class="px-1.5 py-0.5 rounded-full text-[11px] bg-light-surface-subtle text-light-on-surface-muted tabular-nums">${n}</span>
+              </button>
+            `).join('')}
+          </div>
+          <p class="text-label-sm text-light-on-surface-muted hidden xl:block">Tip: tick 2 publishes to run a track-change comparison</p>
+        </div>
+        ${contentHtml}
+      `;
+    }
+
+    /* ---------- Render Right Inspector ---------- */
+    function renderRight() {
+      const el = $('pubRight');
+      if (S.selectedKind === 'group') {
+        const g = docGroups().find((x) => x.id === S.selectedId);
+        if (!g) { el.innerHTML = `<div class="p-lg text-body-sm text-light-on-surface-muted">Select a group batch publish to inspect its per-stakeholder outputs.</div>`; return; }
+        const q = S.groupMemberQ.trim().toLowerCase();
+        const mems = q ? g.members.filter((m) => `${m.name} ${m.org} ${m.personId}`.toLowerCase().includes(q)) : g.members;
+        el.innerHTML = `
+          <div class="px-md py-sm border-b border-light-outline-subtle flex items-center justify-between gap-sm shrink-0">
+            <div class="flex items-center gap-xs min-w-0">${icon('groups', 18, 'text-[#5B1E96]')}<h2 class="text-title-sm truncate">Group Batch Details</h2></div>
+          </div>
+          <div class="flex-1 overflow-y-auto px-md py-md flex flex-col gap-md">
+            <div>
+              <h3 class="text-title-sm">${esc(g.name)}</h3>
+              <p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(g.description)}</p>
+              <div class="flex flex-wrap gap-1 mt-sm">${chip(g.groupName, 'purple')}${formatChip(g.format)}${chip(`${g.members.length} PDFs`, 'success')}</div>
+            </div>
+            <dl class="text-body-sm divide-y divide-light-outline-subtle border-y border-light-outline-subtle">
+              <div class="py-xs flex justify-between gap-sm"><dt class="text-light-on-surface-muted">Created</dt><dd class="tabular-nums">${esc(g.createdAt)}</dd></div>
+              <div class="py-xs flex justify-between gap-sm"><dt class="text-light-on-surface-muted">Created by</dt><dd>${esc(g.createdBy)}</dd></div>
+              <div class="py-xs flex justify-between gap-sm"><dt class="text-light-on-surface-muted">Included</dt><dd class="text-right">${esc((g.includes || []).join(', ') || 'Standard')}</dd></div>
+            </dl>
+            <button type="button" data-dl-zip="${esc(g.id)}" class="w-full inline-flex items-center justify-center gap-xs px-md py-sm rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">
+              ${icon('folder_zip', 18)}Download all ${g.members.length} PDFs (.zip)
+            </button>
+            <div>
+              <h4 class="text-label-lg mb-xs">Individual stakeholder outputs (${mems.length})</h4>
+              <input id="grpMemSearch" type="search" value="${esc(S.groupMemberQ)}" placeholder="Filter members by name or Person ID…" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-1 text-body-sm mb-xs focus:border-light-primary focus:ring-0" />
+              <ul class="divide-y divide-light-outline-subtle rounded-sm border border-light-outline-subtle">
+                ${mems.map((m) => `
+                  <li class="px-sm py-xs flex items-center justify-between gap-xs text-body-sm">
+                    <div class="min-w-0">
+                      <p class="font-medium truncate">${esc(m.name)}</p>
+                      <p class="text-label-sm text-light-on-surface-muted truncate">${esc(m.org)} · ${esc(m.personId)}</p>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button type="button" data-preview-grp-mem="${esc(g.id)}:${esc(m.id)}" title="Preview PDF" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-primary hover:bg-light-primary-container">${icon('visibility', 16)}</button>
+                      <button type="button" data-dl-grp-mem="${esc(g.id)}:${esc(m.id)}" title="Download PDF" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('download', 16)}</button>
+                    </div>
+                  </li>
+                `).join('')}
+              </ul>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (S.selectedKind === 'comparison') {
+        const c = docComps().find((x) => x.id === S.selectedId);
+        if (!c) { el.innerHTML = `<div class="p-lg text-body-sm text-light-on-surface-muted">Select a comparison to inspect its track-change summary.</div>`; return; }
+        const base = data.snapshots.find((x) => x.id === c.baseSnapId);
+        const tgt = data.snapshots.find((x) => x.id === c.targetSnapId);
+        el.innerHTML = `
+          <div class="px-md py-sm border-b border-light-outline-subtle flex items-center justify-between gap-sm shrink-0">
+            <div class="flex items-center gap-xs min-w-0">${icon('difference', 18, 'text-[#5B1E96]')}<h2 class="text-title-sm truncate">Comparison Publish</h2></div>
+          </div>
+          <div class="flex-1 overflow-y-auto px-md py-md flex flex-col gap-md">
+            <div class="rounded-md border border-light-outline-subtle bg-light-surface-subtle p-sm text-body-sm flex flex-col gap-xs">
+              <div><span class="text-label-sm text-light-on-surface-muted block">Baseline (older)</span><span class="font-medium">${esc(base ? base.name : c.baseSnapId)}</span></div>
+              <div class="flex items-center gap-xs text-light-on-surface-muted">${icon('arrow_downward', 14)}<span class="text-label-sm">compared to</span></div>
+              <div><span class="text-label-sm text-light-on-surface-muted block">Target (newer)</span><span class="font-medium text-light-primary">${esc(tgt ? tgt.name : c.targetSnapId)}</span></div>
+            </div>
+            <div class="grid grid-cols-3 gap-xs text-center">
+              <div class="rounded-sm bg-[#DEF4E2] text-[#165B26] py-xs"><div class="text-title-sm font-semibold">+${c.insertions}</div><div class="text-label-sm">Insertions</div></div>
+              <div class="rounded-sm bg-[#FDE4E4] text-[#9B1C1C] py-xs"><div class="text-title-sm font-semibold">−${c.deletions}</div><div class="text-label-sm">Deletions</div></div>
+              <div class="rounded-sm bg-light-surface-subtle border border-light-outline-subtle py-xs"><div class="text-title-sm font-semibold">${c.changedSections}</div><div class="text-label-sm">Sections</div></div>
+            </div>
+            <div class="flex flex-col gap-xs">
+              <button type="button" data-open-cmp="${esc(c.id)}" class="w-full inline-flex items-center justify-center gap-xs px-md py-sm rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">
+                ${icon('difference', 18)}Open track-change view
+              </button>
+              <button type="button" data-dl-cmp="${esc(c.id)}" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">
+                ${icon('download', 16)}Download track-change HTML
+              </button>
+              <button type="button" data-del-cmp="${esc(c.id)}" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-error text-light-error text-label-md hover:bg-light-error-container">
+                ${icon('delete_outline', 16)}Delete comparison
+              </button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      /* Snapshot inspector */
+      const s = docSnaps().find((x) => x.id === S.selectedId);
+      if (!s) {
+        el.innerHTML = `<div class="p-lg text-body-sm text-light-on-surface-muted">Select a publish or snapshot from the table to view details, generate additional output formats, or compare against another snapshot.</div>`;
+        return;
+      }
+      const incTags = formatOptionsSummary(s.options);
+      const otherSnaps = docSnaps().filter((x) => x.id !== s.id && (!S.onlyLockedCompare || x.locked));
+      if (!otherSnaps.some((x) => x.id === S.compareTargetId)) S.compareTargetId = otherSnaps[0] ? otherSnaps[0].id : '';
+      const relatedComps = docComps().filter((c) => c.baseSnapId === s.id || c.targetSnapId === s.id);
+
+      el.innerHTML = `
+        <div class="px-md py-sm border-b border-light-outline-subtle flex items-center justify-between gap-sm shrink-0">
+          <div class="flex items-center gap-xs min-w-0">${icon('photo_camera', 18, 'text-light-primary')}<h2 class="text-title-sm truncate">Snapshot Details</h2></div>
+          <div class="flex items-center gap-1">
+            <button type="button" data-toggle-lock="${esc(s.id)}" title="${s.locked ? 'Unlock snapshot' : 'Lock snapshot'}" class="inline-flex items-center gap-1 px-sm py-xs rounded-sm border text-label-sm ${s.locked ? 'border-light-warning bg-light-warning-container text-light-on-warning-container' : 'border-light-outline text-light-on-surface-variant hover:bg-light-surface-subtle'}">
+              ${icon(s.locked ? 'lock' : 'lock_open', 14)}${s.locked ? 'Locked' : 'Lock'}
+            </button>
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto px-md py-md flex flex-col gap-lg">
+          ${s.locked ? `
+            <div class="rounded-sm bg-light-warning-container text-light-on-warning-container px-sm py-xs text-label-sm flex items-center gap-xs">
+              ${icon('lock', 15)}This snapshot is locked. Unlock it to edit details or delete it.
+            </div>
+          ` : ''}
+
+          <!-- Metadata -->
+          <section class="flex flex-col gap-sm">
+            <div>
+              <div class="flex items-center justify-between gap-xs">
+                <span class="text-label-sm text-light-on-surface-muted">Name</span>
+                ${!s.locked && S.editingField !== 'name' ? `<button type="button" data-edit-field="name" class="text-label-sm text-light-primary hover:underline inline-flex items-center gap-0.5">${icon('edit', 13)}Edit</button>` : ''}
+              </div>
+              ${S.editingField === 'name' ? `
+                <div class="flex items-center gap-xs mt-1">
+                  <input id="editSnapInput" type="text" value="${esc(s.name)}" class="flex-1 rounded-sm border border-light-primary px-sm py-1 text-body-sm focus:ring-0" />
+                  <button type="button" data-save-field="name" class="px-sm py-1 rounded-sm bg-light-primary text-light-on-primary text-label-sm">Save</button>
+                  <button type="button" data-cancel-field class="px-xs py-1 rounded-sm text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle">Cancel</button>
+                </div>
+              ` : `<p class="text-title-sm leading-snug mt-0.5">${esc(s.name)}</p>`}
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between gap-xs">
+                <span class="text-label-sm text-light-on-surface-muted">Description</span>
+                ${!s.locked && S.editingField !== 'desc' ? `<button type="button" data-edit-field="desc" class="text-label-sm text-light-primary hover:underline inline-flex items-center gap-0.5">${icon('edit', 13)}Edit</button>` : ''}
+              </div>
+              ${S.editingField === 'desc' ? `
+                <div class="flex flex-col gap-xs mt-1">
+                  <textarea id="editSnapInput" rows="2" class="w-full rounded-sm border border-light-primary px-sm py-1 text-body-sm focus:ring-0">${esc(s.description)}</textarea>
+                  <div class="flex justify-end gap-xs">
+                    <button type="button" data-cancel-field class="px-sm py-1 rounded-sm text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle">Cancel</button>
+                    <button type="button" data-save-field="desc" class="px-sm py-1 rounded-sm bg-light-primary text-light-on-primary text-label-sm">Save</button>
+                  </div>
+                </div>
+              ` : `<p class="text-body-sm text-light-on-surface-variant mt-0.5">${esc(s.description || 'No description added.')}</p>`}
+            </div>
+
+            <dl class="text-body-sm divide-y divide-light-outline-subtle border-y border-light-outline-subtle">
+              <div class="py-xs flex justify-between gap-sm"><dt class="text-light-on-surface-muted">Created</dt><dd class="tabular-nums">${esc(s.createdAt)}</dd></div>
+              <div class="py-xs flex justify-between gap-sm"><dt class="text-light-on-surface-muted">Created by</dt><dd>${esc(s.createdBy)}</dd></div>
+              <div class="py-xs flex justify-between gap-sm"><dt class="text-light-on-surface-muted">Document version</dt><dd class="tabular-nums">${esc(s.docVersion)}</dd></div>
+              ${doc().isDynamic ? `<div class="py-xs flex justify-between gap-sm"><dt class="text-light-on-surface-muted">Stakeholder</dt><dd class="font-medium text-right">${esc(s.stakeholder ? s.stakeholder.name : 'Default (placeholders)')}</dd></div>` : ''}
+            </dl>
+
+            <div>
+              <p class="text-label-sm text-light-on-surface-muted mb-1">Included in snapshot</p>
+              <div class="flex flex-wrap gap-1">
+                ${incTags.length ? incTags.map((t) => chip(t, 'neutral')).join('') : chip('Standard content only', 'neutral')}
+              </div>
+            </div>
+          </section>
+
+          <!-- Outputs generated from this snapshot -->
+          <section class="pt-sm border-t border-light-outline-subtle flex flex-col gap-sm">
+            <h3 class="text-label-lg flex items-center gap-xs">${icon('picture_as_pdf', 16, 'text-light-primary')}Published outputs (${(s.outputs || []).length})</h3>
+            ${(s.outputs || []).length ? `
+              <ul class="flex flex-col gap-xs">
+                ${s.outputs.map((o) => `
+                  <li class="rounded-md border border-light-outline-subtle bg-light-surface-subtle/50 p-sm flex items-center justify-between gap-sm">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-xs">${formatChip(o.format)}<span class="text-label-sm text-light-on-surface-muted tabular-nums">${esc(o.size)}</span></div>
+                      <p class="text-[11px] text-light-on-surface-muted mt-1 truncate">${esc(o.createdAt)}${o.includes && o.includes.length ? ' · ' + esc(o.includes.join(', ')) : ''}</p>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button type="button" data-preview-out="${esc(s.id)}:${esc(o.id)}" title="Preview output" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-primary hover:bg-light-primary-container">${icon('visibility', 16)}</button>
+                      <button type="button" data-dl-out="${esc(s.id)}:${esc(o.id)}" title="Download output" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('download', 16)}</button>
+                    </div>
+                  </li>
+                `).join('')}
+              </ul>
+            ` : `<p class="text-body-sm text-light-on-surface-muted">No outputs published from this snapshot yet. Generate one below.</p>`}
+
+            <div class="rounded-md border border-light-outline-subtle p-sm bg-light-surface flex flex-col gap-xs">
+              <p class="text-label-sm font-semibold text-light-on-surface">Generate another output from this snapshot</p>
+              <div class="flex gap-xs">
+                <label for="addFmtSel" class="sr-only">Output format</label>
+                <select id="addFmtSel" class="flex-1 rounded-sm border border-light-outline bg-light-surface px-sm py-1 text-body-sm focus:border-light-primary focus:ring-0">
+                  ${PD.OUTPUT_FORMATS.filter((x) => x.id !== 'snapshot').map((x) => `<option value="${x.id}">${esc(x.label)}</option>`).join('')}
+                </select>
+                <button type="button" id="addFmtBtn" class="px-sm py-1 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover shrink-0">Publish</button>
+              </div>
+              <div class="flex flex-wrap gap-x-md gap-y-1 text-label-sm text-light-on-surface-variant mt-0.5">
+                <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="addIncAcc" checked class="rounded-sm" />Accessible</label>
+                <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="addIncCert" checked class="rounded-sm" />Certificates</label>
+                <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="addIncNotes" class="rounded-sm" />Review notes</label>
+              </div>
+            </div>
+          </section>
+
+          <!-- Comparison publish from this snapshot -->
+          <section class="pt-sm border-t border-light-outline-subtle flex flex-col gap-sm">
+            <h3 class="text-label-lg flex items-center gap-xs">${icon('difference', 16, 'text-[#5B1E96]')}Track-change comparison</h3>
+            <label class="inline-flex items-center gap-xs text-body-sm cursor-pointer">
+              <input type="checkbox" id="onlyLockedCmpChk" ${S.onlyLockedCompare ? 'checked' : ''} class="rounded-sm" />
+              <span>Only locked snapshots</span>
+            </label>
+            ${otherSnaps.length ? `
+              <div class="flex flex-col gap-xs">
+                <label for="cmpWithSel" class="sr-only">Select snapshot to compare with</label>
+                <select id="cmpWithSel" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-1.5 text-body-sm focus:border-light-primary focus:ring-0">
+                  ${otherSnaps.map((x) => `<option value="${esc(x.id)}" ${x.id === S.compareTargetId ? 'selected' : ''}>${esc(x.name)} (${esc(x.createdAt)})${x.locked ? ' [Locked]' : ''}</option>`).join('')}
+                </select>
+                <button type="button" id="runInspectorCmpBtn" class="w-full inline-flex items-center justify-center gap-xs px-md py-1.5 rounded-sm border border-light-primary text-light-primary text-label-md hover:bg-light-primary-container">
+                  ${icon('difference', 16)}Create comparison publish
+                </button>
+              </div>
+            ` : `<p class="text-body-sm text-light-on-surface-muted">No other ${S.onlyLockedCompare ? 'locked ' : ''}snapshots available to compare with.</p>`}
+
+            ${relatedComps.length ? `
+              <div class="mt-xs">
+                <p class="text-label-sm text-light-on-surface-muted mb-1">Previous comparisons</p>
+                <ul class="flex flex-col gap-xs">
+                  ${relatedComps.map((c) => {
+                    const otherId = c.baseSnapId === s.id ? c.targetSnapId : c.baseSnapId;
+                    const other = data.snapshots.find((x) => x.id === otherId);
+                    return `
+                      <li class="rounded-sm border border-light-outline-subtle px-sm py-xs flex items-center justify-between gap-xs text-body-sm">
+                        <div class="min-w-0">
+                          <p class="truncate font-medium">vs ${esc(other ? other.name : otherId)}</p>
+                          <p class="text-[11px] text-light-on-surface-muted">+${c.insertions} / −${c.deletions} · ${esc(c.createdAt)}</p>
+                        </div>
+                        <button type="button" data-open-cmp="${esc(c.id)}" class="px-xs py-0.5 rounded-sm text-label-sm text-light-primary hover:bg-light-primary-container shrink-0">View</button>
+                      </li>
+                    `;
+                  }).join('')}
+                </ul>
+              </div>
+            ` : ''}
+          </section>
+
+          ${!s.locked ? `
+            <div class="pt-sm border-t border-light-outline-subtle">
+              <button type="button" data-del-snap="${esc(s.id)}" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-error text-light-error text-label-md hover:bg-light-error-container">
+                ${icon('delete_outline', 16)}Delete snapshot
+              </button>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    /* ---------- Render Right Rail ---------- */
+    function renderRail() {
+      const wide = KS.rightRailOpen();
+      $('pubRail').className = KS.railCls(wide);
+      const items = [
+        ['left', 'tune', 'New publish', P.leftOpen],
+        ['right', 'info', 'Details', P.rightOpen],
+      ];
+      $('pubRail').innerHTML = items.map(([id, ic, l, on]) =>
+        `<button type="button" data-pub-rail="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="${KS.railItemCls(on, wide)}">${icon(ic, 20)}${wide ? `<span class="text-[15px] truncate">${l}</span>` : ''}</button>`
+      ).join('') + KS.railToggleBtn(wide);
+    }
+
+    /* ---------- Interactive Modals: Track-Change Comparison & Output Preview ---------- */
+    function openComparisonViewer(cmpId) {
+      const c = data.comparisons.find((x) => x.id === cmpId);
+      if (!c) return;
+      const d = PD.docById(c.docId);
+      const base = data.snapshots.find((x) => x.id === c.baseSnapId);
+      const tgt = data.snapshots.find((x) => x.id === c.targetSnapId);
+      let filterMode = 'all';
+
+      const renderSections = () => d.sections.map((sec) => `
+        <article class="rounded-md border border-light-outline-subtle bg-light-surface p-md">
+          <h3 class="text-title-sm mb-xs"><span class="text-light-primary mr-1">${esc(sec.num)}.</span>${esc(sec.title)}</h3>
+          <p class="text-body-md leading-relaxed">${renderDiffHtml(sec.oldText, sec.newText, filterMode)}</p>
+        </article>
+      `).join('');
+
+      const box = KS.dialog({
+        title: `Track-change comparison · ${d.name}`,
+        size: 'max-w-4xl',
+        confirm: 'Download track-change HTML',
+        cancel: 'Close',
+        body: `
+          <div class="flex flex-col gap-md">
+            <div class="rounded-md border border-light-outline-subtle bg-light-surface-subtle p-sm flex flex-wrap items-center justify-between gap-sm text-body-sm">
+              <div class="flex items-center gap-xs flex-wrap">
+                <span class="px-sm py-0.5 rounded-sm bg-light-surface border border-light-outline-subtle font-medium">${esc(base ? base.name : c.baseSnapId)}</span>
+                ${icon('arrow_forward', 16, 'text-light-on-surface-muted')}
+                <span class="px-sm py-0.5 rounded-sm bg-light-primary-container text-light-primary font-medium">${esc(tgt ? tgt.name : c.targetSnapId)}</span>
+                ${formatChip(c.format)}
+              </div>
+              <div class="flex items-center gap-xs">
+                <span class="px-sm py-0.5 rounded-sm bg-[#DEF4E2] text-[#165B26] text-label-sm font-medium">+${c.insertions} insertions</span>
+                <span class="px-sm py-0.5 rounded-sm bg-[#FDE4E4] text-[#9B1C1C] text-label-sm font-medium">−${c.deletions} deletions</span>
+              </div>
+            </div>
+            <div class="flex items-center justify-between gap-sm flex-wrap">
+              <div role="group" aria-label="Filter track changes" class="inline-flex rounded-sm border border-light-outline overflow-hidden text-label-sm">
+                <button type="button" data-tc-f="all" aria-pressed="true" class="px-sm py-1 bg-light-primary-container text-light-primary font-semibold">All changes</button>
+                <button type="button" data-tc-f="ins" aria-pressed="false" class="px-sm py-1 border-l border-light-outline hover:bg-light-surface-subtle">Insertions only</button>
+                <button type="button" data-tc-f="del" aria-pressed="false" class="px-sm py-1 border-l border-light-outline hover:bg-light-surface-subtle">Deletions only</button>
+              </div>
+              <span class="text-label-sm text-light-on-surface-muted">Green underline = added · Red strikethrough = removed</span>
+            </div>
+            <div id="tcBody" class="flex flex-col gap-sm max-h-[52vh] overflow-y-auto pr-xs">${renderSections()}</div>
+          </div>
+        `,
+        onConfirm: () => {
+          downloadComparisonHtml(c);
+        },
+      });
+
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('[data-tc-f]');
+        if (!b) return;
+        filterMode = b.dataset.tcF;
+        box.querySelectorAll('[data-tc-f]').forEach((btn) => {
+          const on = btn.dataset.tcF === filterMode;
+          btn.setAttribute('aria-pressed', String(on));
+          btn.className = `px-sm py-1 ${btn !== box.querySelector('[data-tc-f]') ? 'border-l border-light-outline ' : ''}${on ? 'bg-light-primary-container text-light-primary font-semibold' : 'hover:bg-light-surface-subtle'}`;
+        });
+        box.querySelector('#tcBody').innerHTML = renderSections();
+      });
+    }
+
+    function downloadComparisonHtml(c) {
+      const d = PD.docById(c.docId);
+      const base = data.snapshots.find((x) => x.id === c.baseSnapId);
+      const tgt = data.snapshots.find((x) => x.id === c.targetSnapId);
+      const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Comparison - ${esc(d.name)}</title><style>body{font-family:system-ui,sans-serif;max-width:820px;margin:2rem auto;padding:0 1rem;color:#222;line-height:1.6}ins{background:#DEF4E2;color:#165B26;text-decoration:underline}del{background:#FDE4E4;color:#9B1C1C;text-decoration:line-through}h1{font-size:1.4rem}h2{font-size:1.05rem;margin-top:1.5rem}.meta{background:#f5f6f8;padding:.75rem 1rem;border-radius:6px;font-size:.9rem;margin-bottom:1.5rem}</style></head><body><h1>Track-change comparison: ${esc(d.name)}</h1><div class="meta"><strong>Baseline:</strong> ${esc(base ? base.name : c.baseSnapId)} &rarr; <strong>Target:</strong> ${esc(tgt ? tgt.name : c.targetSnapId)}<br>Generated: ${esc(c.createdAt)}</div>${d.sections.map((s) => `<h2>${esc(s.num)}. ${esc(s.title)}</h2><p>${renderDiffHtml(s.oldText, s.newText, 'all')}</p>`).join('')}</body></html>`;
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${d.id}-comparison-${c.id}.html`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      KS.toast('Track-change HTML downloaded.');
+    }
+
+    function openOutputPreview(snap, out, customStakeholderName) {
+      const d = doc();
+      const fmt = PD.fmtById(out.format);
+      const who = customStakeholderName || (snap.stakeholder ? snap.stakeholder.name : null);
+      KS.dialog({
+        title: `${fmt.label} preview · ${d.name}`,
+        size: 'max-w-4xl',
+        confirm: `Download ${fmt.short}`,
+        cancel: 'Close',
+        body: `
+          <div class="flex flex-col gap-md">
+            <div class="rounded-md border border-light-outline-subtle bg-light-surface-subtle p-sm flex flex-wrap items-center justify-between gap-sm text-body-sm">
+              <div class="flex items-center gap-xs flex-wrap">
+                ${formatChip(out.format)}
+                ${who ? chip(`Resolved for: ${who}`, 'purple') : chip('Standard output', 'neutral')}
+                ${(out.includes || []).map((t) => chip(t, 'info')).join('')}
+              </div>
+              <span class="text-label-sm text-light-on-surface-muted tabular-nums">${esc(out.size || '1.8 MB')} · ${esc(out.createdAt || snap.createdAt)}</span>
+            </div>
+            <div class="rounded-md border border-light-outline bg-white text-[#222] p-xl shadow-sm max-h-[54vh] overflow-y-auto flex flex-col gap-md">
+              <div class="border-b border-[#E5E7EB] pb-md flex items-start justify-between gap-md">
+                <div>
+                  <p class="text-xs uppercase tracking-wider text-[#5B6472]">Objective Keystone Published Rendition</p>
+                  <h2 class="text-xl font-bold mt-1">${esc(d.name)}</h2>
+                  <p class="text-sm text-[#5B6472] mt-0.5">${esc(snap.name)} · ${esc(snap.docVersion)}${who ? ' · Prepared for ' + esc(who) : ''}</p>
+                </div>
+                ${(out.includes || []).includes('Accessible (PDF/UA)') ? `<span class="px-2 py-1 rounded text-xs font-semibold bg-[#EEF3FC] text-[#3560C1]">PDF/UA Tagged</span>` : ''}
+              </div>
+              ${d.sections.map((sec) => `
+                <div>
+                  <h3 class="text-base font-semibold text-[#1F2933] mb-1">${esc(sec.num)}. ${esc(sec.title)}</h3>
+                  <p class="text-sm leading-relaxed text-[#374151]">${esc(sec.newText)}</p>
+                </div>
+              `).join('')}
+              ${(out.includes || []).includes('Certificates') ? `
+                <div class="mt-sm pt-sm border-t border-[#E5E7EB] text-xs text-[#2A7D2A] flex items-center gap-xs">
+                  ${icon('verified_user', 16)}Verification Certificate attached — Verified by Compliance Committee (${esc(snap.createdAt)}).
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        `,
+        onConfirm: () => {
+          KS.toast(`Downloaded ${d.name} (${fmt.short}).`);
+        },
+      });
+    }
+
+    function openSendToDialog(snapId) {
+      const s = data.snapshots.find((x) => x.id === snapId);
+      if (!s) return;
+      const d = doc();
+      const folders = [
+        `${d.path}Published\\`,
+        `${d.path}Board & Committee Papers\\`,
+        '\\Root\\00. CAB Demo\\Final Releases\\',
+        '\\Root\\Compliance & Archive\\2026\\',
+      ];
+      const ownerGroups = (window.KSO ? KSO.GROUPS : []).map((g) => ({
+        key: `group:${g.id}`,
+        kind: 'group',
+        name: g.name,
+        max: g.members.length,
+        min: 1,
+        sub: `${g.members.length} members`,
+      }));
+      const ownerUsers = (window.KSO ? KSO.PEOPLE : []).map((u) => ({
+        key: `user:${u.username}`,
+        kind: 'user',
+        name: u.name,
+        sub: `@${u.username}`,
+      }));
+      const allOwners = [...ownerGroups, ...ownerUsers];
+      const selectedOwners = new Map(ownerGroups[0] ? [[ownerGroups[0].key, ownerGroups[0]]] : []);
+      let ownerTab = 'all'; // 'all' | 'user' | 'group'
+      let ownerQ = '';
+      const verifyTemplates = [
+        'Standard Regulatory Sign-off',
+        'PDS & Fee Disclosure Verification',
+        'Legal & Compliance Check',
+        'Planning Scheme Statutory Review',
+        'Executive Pre-Publication Approval',
+      ];
+      const box = KS.dialog({
+        title: `Send to · ${s.name}`,
+        size: 'max-w-lg',
+        confirm: 'Send',
+        cancel: 'Cancel',
+        body: `
+          <div class="flex flex-col gap-md">
+            <p class="text-body-sm text-light-on-surface-variant">Choose where to send this publish. You can select one or both destinations.</p>
+
+            <div class="rounded-md border border-light-outline-subtle p-sm flex flex-col gap-sm">
+              <label class="flex items-center gap-sm text-label-lg cursor-pointer">
+                <input type="checkbox" id="stFolderChk" checked class="rounded-sm" />
+                ${icon('folder', 18, 'text-light-primary')}<span>Send to a Folder</span>
+              </label>
+              <div id="stFolderFields" class="pl-6 flex flex-col gap-xs">
+                <label for="stFolderSel" class="text-label-sm text-light-on-surface-variant">Destination folder</label>
+                <select id="stFolderSel" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-1.5 text-body-sm focus:border-light-primary focus:ring-0">
+                  ${folders.map((f) => `<option value="${esc(f)}">${esc(f)}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+
+            <div class="rounded-md border border-light-outline-subtle p-sm flex flex-col gap-sm">
+              <label class="flex items-center gap-sm text-label-lg cursor-pointer">
+                <input type="checkbox" id="stVerifyChk" class="rounded-sm" />
+                ${icon('verified_user', 18, 'text-light-success')}<span>Send for Verification</span>
+              </label>
+              <div id="stVerifyFields" class="hidden pl-6 flex flex-col gap-sm">
+                <div class="flex flex-col gap-xs">
+                  <div class="flex items-center justify-between gap-xs">
+                    <span class="text-label-sm text-light-on-surface-variant">Owners (users and/or groups)</span>
+                    <div role="tablist" aria-label="Filter owners by type" class="inline-flex rounded-sm border border-light-outline overflow-hidden text-[11px]">
+                      <button type="button" data-st-otab="all" aria-selected="true" class="px-sm py-0.5 bg-light-primary-container text-light-primary font-semibold">All</button>
+                      <button type="button" data-st-otab="user" aria-selected="false" class="px-sm py-0.5 border-l border-light-outline hover:bg-light-surface-subtle">Users</button>
+                      <button type="button" data-st-otab="group" aria-selected="false" class="px-sm py-0.5 border-l border-light-outline hover:bg-light-surface-subtle">Groups</button>
+                    </div>
+                  </div>
+                  <div id="stOwnerChips" class="flex flex-wrap gap-1"></div>
+                  <div class="relative">
+                    ${icon('search', 16, 'absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none')}
+                    <input id="stOwnerQ" type="search" placeholder="Search users or groups…" aria-label="Search owners" class="w-full rounded-sm border border-light-outline bg-light-surface pl-8 pr-sm py-1 text-body-sm focus:border-light-primary focus:ring-0" />
+                  </div>
+                  <div id="stOwnerList" class="max-h-36 overflow-y-auto rounded-sm border border-light-outline-subtle bg-light-surface divide-y divide-light-outline-subtle"></div>
+                </div>
+                <div>
+                  <label for="stTemplateSel" class="block text-label-sm text-light-on-surface-variant mb-0.5">Verification template</label>
+                  <select id="stTemplateSel" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-1.5 text-body-sm focus:border-light-primary focus:ring-0">
+                    ${verifyTemplates.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label for="stVerifyNote" class="block text-label-sm text-light-on-surface-variant mb-0.5">Note for owners</label>
+                  <textarea id="stVerifyNote" rows="2" placeholder="Optional instructions or context…" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-1 text-body-sm focus:border-light-primary focus:ring-0"></textarea>
+                </div>
+              </div>
+            </div>
+          </div>
+        `,
+        onConfirm: () => {
+          const toFolder = box.querySelector('#stFolderChk').checked;
+          const toVerify = box.querySelector('#stVerifyChk').checked;
+          if (!toFolder && !toVerify) {
+            KS.toast('Select at least one destination (Folder and/or Verification).');
+            return false;
+          }
+          const owners = [...selectedOwners.values()].map((o) => o.kind === 'group' ? `${o.name} (${o.min} of ${o.max} must act)` : o.name);
+          if (toVerify && !owners.length) {
+            KS.toast('Select at least one owner (user or group) for verification.');
+            return false;
+          }
+          const parts = [];
+          if (toFolder) parts.push(`folder ${box.querySelector('#stFolderSel').value}`);
+          if (toVerify) parts.push(`verification (${box.querySelector('#stTemplateSel').value}, owners: ${owners.join(', ')})`);
+          KS.toast(`Sent "${s.name}" to ${parts.join(' and ')}.`);
+        },
+      });
+
+      const paintOwners = () => {
+        const tok = ownerQ.trim().toLowerCase();
+        box.querySelectorAll('[data-st-otab]').forEach((b) => {
+          const on = b.dataset.stOtab === ownerTab;
+          b.setAttribute('aria-selected', String(on));
+          b.className = `px-sm py-0.5 ${b.dataset.stOtab !== 'all' ? 'border-l border-light-outline ' : ''}${on ? 'bg-light-primary-container text-light-primary font-semibold' : 'hover:bg-light-surface-subtle'}`;
+        });
+        const chipsEl = box.querySelector('#stOwnerChips');
+        chipsEl.innerHTML = selectedOwners.size
+          ? [...selectedOwners.values()].map((o) => `
+              <span class="inline-flex items-center gap-1.5 px-sm py-0.5 rounded-sm text-label-sm ${o.kind === 'group' ? 'bg-[#F0E4FD] text-[#5B1E96]' : 'bg-light-primary-container text-light-primary'}">
+                ${icon(o.kind === 'group' ? 'groups' : 'person', 13)}<span>${esc(o.name)}</span>
+                ${o.kind === 'group' ? `
+                  <label class="inline-flex items-center gap-1 ml-1 pl-1.5 border-l border-[#5B1E96]/25 text-[11px] font-normal">
+                    <span>Quorum</span>
+                    <input type="number" min="1" max="${o.max}" value="${o.min}" data-st-quorum="${esc(o.key)}" aria-label="Quorum for ${esc(o.name)} (of ${o.max})" class="w-11 px-1 py-0 text-center rounded-sm border border-[#5B1E96]/30 bg-white text-[#32373F] text-[11px] tabular-nums focus:border-light-primary focus:ring-0" />
+                    <span>of ${o.max}</span>
+                  </label>
+                ` : ''}
+                <button type="button" data-st-rm-owner="${esc(o.key)}" aria-label="Remove ${esc(o.name)}" class="hover:opacity-75">${icon('close', 13)}</button>
+              </span>
+            `).join('')
+          : `<span class="text-label-sm text-light-on-surface-muted italic">No owners selected</span>`;
+        const rows = allOwners.filter((o) => (ownerTab === 'all' || o.kind === ownerTab) && (!tok || `${o.name} ${o.sub}`.toLowerCase().includes(tok)));
+        box.querySelector('#stOwnerList').innerHTML = rows.length
+          ? rows.map((o) => `
+              <label class="flex items-center justify-between gap-sm px-sm py-1.5 text-body-sm cursor-pointer hover:bg-light-surface-subtle">
+                <span class="flex items-center gap-sm min-w-0">
+                  <input type="checkbox" data-st-ochk="${esc(o.key)}" ${selectedOwners.has(o.key) ? 'checked' : ''} class="rounded-sm shrink-0" />
+                  ${icon(o.kind === 'group' ? 'groups' : 'person', 15, o.kind === 'group' ? 'text-[#5B1E96] shrink-0' : 'text-light-primary shrink-0')}
+                  <span class="truncate font-medium">${esc(o.name)}</span>
+                </span>
+                <span class="text-label-sm text-light-on-surface-muted shrink-0">${esc(o.sub)}</span>
+              </label>
+            `).join('')
+          : `<p class="p-sm text-body-sm text-light-on-surface-muted text-center">No users or groups match "${esc(ownerQ)}".</p>`;
+      };
+
+      paintOwners();
+      box.addEventListener('click', (e) => {
+        const tb = e.target.closest('[data-st-otab]');
+        if (tb) { ownerTab = tb.dataset.stOtab; paintOwners(); return; }
+        const rm = e.target.closest('[data-st-rm-owner]');
+        if (rm) { selectedOwners.delete(rm.dataset.stRmOwner); paintOwners(); return; }
+      });
+      box.addEventListener('input', (e) => {
+        if (e.target.id === 'stOwnerQ') { ownerQ = e.target.value; paintOwners(); }
+      });
+      box.addEventListener('change', (e) => {
+        if (e.target.id === 'stFolderChk') box.querySelector('#stFolderFields').classList.toggle('hidden', !e.target.checked);
+        if (e.target.id === 'stVerifyChk') box.querySelector('#stVerifyFields').classList.toggle('hidden', !e.target.checked);
+        if (e.target.dataset.stOchk) {
+          const k = e.target.dataset.stOchk;
+          if (e.target.checked) { const o = allOwners.find((x) => x.key === k); if (o) selectedOwners.set(k, o); }
+          else selectedOwners.delete(k);
+          paintOwners();
+        }
+        if (e.target.dataset.stQuorum) {
+          const o = selectedOwners.get(e.target.dataset.stQuorum);
+          if (o) {
+            const v = Math.max(1, Math.min(o.max, Math.round(+e.target.value) || 1));
+            o.min = v;
+            e.target.value = v;
+          }
+        }
+      });
+    }
+
+    /* ---------- Actions ---------- */
+    function runComparison(baseId, targetId, format) {
+      if (!baseId || !targetId || baseId === targetId) return;
+      const base = data.snapshots.find((x) => x.id === baseId);
+      const tgt = data.snapshots.find((x) => x.id === targetId);
+      const d = doc();
+      const cmp = {
+        id: 'cmp-' + Date.now().toString(36),
+        docId: d.id,
+        baseSnapId: baseId,
+        targetSnapId: targetId,
+        format: format || 'webPdf',
+        createdAt: nowStamp(),
+        createdBy: 'Jennifer Park',
+        status: 'complete',
+        insertions: d.sections.length + 2,
+        deletions: d.sections.length + 1,
+        changedSections: d.sections.length,
+      };
+      data.comparisons.unshift(cmp);
+      PD.save(data);
+      S.checked.clear();
+      S.tab = 'comparisons';
+      S.selectedKind = 'comparison';
+      S.selectedId = cmp.id;
+      render();
+      announce(`Comparison publish created between ${base ? base.name : baseId} and ${tgt ? tgt.name : targetId}.`);
+      KS.toast('Track-change comparison publish created.', {
+        action: { label: 'Open view', onClick: () => openComparisonViewer(cmp.id) },
+      });
+      openComparisonViewer(cmp.id);
+    }
+
+    function handlePublishSubmit(e) {
+      e.preventDefault();
+      const d = doc();
+      const f = S.form;
+      const fmt = PD.fmtById(f.format);
+      const incTags = formatOptionsSummary({
+        accessiblePdf: f.accessiblePdf,
+        shellDocumentPreview: d.isDynamic && f.shellDocumentPreview,
+        generateSnapshotCommentPoints: f.generateSnapshotCommentPoints,
+        formOutputRequired: f.formOutputRequired,
+        verificationsOutputRequired: f.verificationsOutputRequired,
+        hideVerificationsWatermark: f.verificationsOutputRequired && f.hideVerificationsWatermark,
+        reviewNotesOutputRequired: f.reviewNotesOutputRequired,
+        includeLatestChanges: f.includeLatestChanges,
+        proposalsOutputRequired: f.proposalsOutputRequired,
+        proposalMode: f.proposalMode,
+        proposalDate: f.proposalDate,
+        proposalTime: f.proposalTime,
+        proposalStates: [...f.proposalStates],
+      });
+
+      /* Group batch publish */
+      if (hasStakeholders() && f.audienceMode === 'group') {
+        const grp = findGroup(f.groupId);
+        if (!grp) { KS.toast('Select a stakeholder group first.'); return; }
+        const batch = {
+          id: 'grp-' + Date.now().toString(36),
+          docId: d.id,
+          name: f.name.trim() || `${fmt.short} Batch – ${grp.name}`,
+          description: f.description.trim() || `Personalised ${fmt.label} outputs generated for ${grp.members.length} members of ${grp.name}.`,
+          groupName: grp.name,
+          format: f.format,
+          createdAt: nowStamp(),
+          createdBy: 'Jennifer Park',
+          locked: false,
+          status: 'complete',
+          includes: incTags,
+          members: grp.members.map((m) => ({
+            id: m.id,
+            personId: m.id,
+            name: (SD && SD.fullName ? SD.fullName(m) : m.fullName) || m.username || m.id,
+            org: m.organisation || '',
+            status: 'complete',
+            size: '1.9 MB',
+          })),
+        };
+        data.groupBatches.unshift(batch);
+        PD.save(data);
+        f.name = '';
+        f.description = '';
+        S.tab = 'group';
+        S.selectedKind = 'group';
+        S.selectedId = batch.id;
+        P.rightOpen = true;
+        render();
+        announce(`Group batch publish created for ${grp.name} with ${batch.members.length} PDFs.`);
+        KS.toast(`Batch publish complete: ${batch.members.length} PDFs ready for ${grp.name}.`);
+        return;
+      }
+
+      /* Individual / Standard publish or Snapshot */
+      const stk = hasStakeholders() && f.audienceMode === 'individual' ? findStakeholder(f.stakeholderId) : null;
+      if (hasStakeholders() && f.audienceMode === 'individual' && !stk) {
+        KS.toast('Select a stakeholder to publish for.');
+        return;
+      }
+      const snap = {
+        id: 'snap-' + Date.now().toString(36),
+        docId: d.id,
+        name: f.name.trim() || `${d.name.split(':')[0]} – ${stk ? stk.name : fmt.short} (${nowStamp().slice(5, 16)})`,
+        description: f.description.trim() || (f.format === 'snapshot' ? 'Frozen point-in-time snapshot.' : `Published as ${fmt.label}.`),
+        createdAt: nowStamp(),
+        createdBy: 'Jennifer Park',
+        docVersion: 'v' + d.version,
+        locked: false,
+        stakeholder: stk ? { id: stk.id, name: stk.name, personId: stk.personId } : null,
+        options: {
+          accessiblePdf: f.accessiblePdf,
+          shellDocumentPreview: d.isDynamic && f.shellDocumentPreview,
+          generateSnapshotCommentPoints: f.generateSnapshotCommentPoints,
+          formOutputRequired: f.formOutputRequired,
+          verificationsOutputRequired: f.verificationsOutputRequired,
+          hideVerificationsWatermark: f.verificationsOutputRequired && f.hideVerificationsWatermark,
+          reviewNotesOutputRequired: f.reviewNotesOutputRequired,
+          includeLatestChanges: f.includeLatestChanges,
+          proposalsOutputRequired: f.proposalsOutputRequired,
+          proposalMode: f.proposalMode,
+          proposalDate: f.proposalDate,
+          proposalTime: f.proposalTime,
+          proposalStates: [...f.proposalStates],
+        },
+        outputs: f.format === 'snapshot' ? [] : [
+          {
+            id: 'out-' + Date.now().toString(36),
+            format: f.format,
+            status: 'complete',
+            createdAt: nowStamp(),
+            size: f.format === 'portal' ? 'Live' : f.format === 'html' ? '680 KB' : f.format === 'webPdf' ? '1.9 MB' : '4.5 MB',
+            pages: d.sections.length * 3,
+            includes: incTags,
+          },
+        ],
+      };
+
+      data.snapshots.unshift(snap);
+      PD.save(data);
+      f.name = '';
+      f.description = '';
+      S.tab = 'individual';
+      S.selectedKind = 'snapshot';
+      S.selectedId = snap.id;
+      P.rightOpen = true;
+      render();
+      announce(`${fmt.label} created for ${d.name}.`);
+      KS.toast(
+        f.format === 'snapshot' ? 'Snapshot created.' : `${fmt.label} published successfully.`,
+        snap.outputs.length ? { action: { label: 'Preview', onClick: () => openOutputPreview(snap, snap.outputs[0]) } } : {}
+      );
+    }
+
+    /* ---------- Full Render ---------- */
+    function render() {
+      paintSplits();
+      renderHeader();
+      renderLeft();
+      renderCenter();
+      renderRight();
+      renderRail();
+    }
+
+    /* ---------- Delegated Events ---------- */
+    document.addEventListener('click', (e) => {
+      // Header controls
+      if (e.target.closest('#toggleLeftBtn') || e.target.closest('#collapseLeftBtn')) {
+        P.leftOpen = !P.leftOpen; savePanels(); render(); return;
+      }
+      if (e.target.closest('#closeRightBtn')) {
+        P.rightOpen = false; savePanels(); render(); return;
+      }
+
+      // Right rail
+      if (e.target.closest('#pubRail [data-rail-toggle]')) {
+        KS.toggleRightRail(); renderRail(); return;
+      }
+      const pr = e.target.closest('[data-pub-rail]');
+      if (pr) {
+        if (pr.dataset.pubRail === 'left') P.leftOpen = !P.leftOpen;
+        if (pr.dataset.pubRail === 'right') P.rightOpen = !P.rightOpen;
+        savePanels(); render(); return;
+      }
+
+      // Left form audience mode & stakeholder pick
+      const am = e.target.closest('[data-aud-mode]');
+      if (am) { S.form.audienceMode = am.dataset.audMode; renderLeft(); return; }
+      const ps = e.target.closest('[data-pick-stk]');
+      if (ps) { S.form.stakeholderId = ps.dataset.pickStk; S.form.stakeholderSearch = ''; renderLeft(); return; }
+      const pg = e.target.closest('[data-pick-grp]');
+      if (pg) { S.form.groupId = pg.dataset.pickGrp; renderLeft(); return; }
+
+      // KPI quick filters
+      const kpi = e.target.closest('[data-kpi]');
+      if (kpi) {
+        const k = kpi.dataset.kpi;
+        if (k === 'comparisons') S.tab = 'comparisons';
+        else if (k === 'locked') { S.tab = 'individual'; S.filterFormat = S.filterFormat === 'locked' ? 'all' : 'locked'; }
+        else { S.tab = 'individual'; S.filterFormat = 'all'; }
+        renderCenter(); return;
+      }
+
+      // Tabs
+      const tab = e.target.closest('[data-ptab]');
+      if (tab) {
+        S.tab = tab.dataset.ptab;
+        if (S.tab === 'group' && docGroups().length) { S.selectedKind = 'group'; S.selectedId = docGroups()[0].id; }
+        else if (S.tab === 'comparisons' && docComps().length) { S.selectedKind = 'comparison'; S.selectedId = docComps()[0].id; }
+        else if (S.tab === 'individual' && docSnaps().length) { S.selectedKind = 'snapshot'; S.selectedId = docSnaps()[0].id; }
+        renderCenter(); renderRight(); return;
+      }
+
+      // Filter pills & clickable grid tokens
+      const ff = e.target.closest('[data-ff]');
+      if (ff) { S.filterFormat = ff.dataset.ff; renderCenter(); return; }
+      const tf = e.target.closest('[data-tok-fmt]');
+      if (tf) { S.filterFormat = S.filterFormat === tf.dataset.tokFmt ? 'all' : tf.dataset.tokFmt; renderCenter(); return; }
+      const ts = e.target.closest('[data-tok-stk]');
+      if (ts) { S.filterStakeholder = S.filterStakeholder === ts.dataset.tokStk ? '' : ts.dataset.tokStk; renderCenter(); return; }
+      if (e.target.closest('#clearStkFilterBtn')) { S.filterStakeholder = ''; renderCenter(); return; }
+
+      // Lock toggle
+      const lk = e.target.closest('[data-toggle-lock]');
+      if (lk) {
+        const s = data.snapshots.find((x) => x.id === lk.dataset.toggleLock);
+        if (s) {
+          s.locked = !s.locked;
+          if (s.locked) S.editingField = null;
+          PD.save(data);
+          renderCenter(); renderRight();
+          KS.toast(s.locked ? 'Snapshot locked.' : 'Snapshot unlocked.');
+        }
+        return;
+      }
+
+      // Preview output
+      const pv = e.target.closest('[data-preview-out]');
+      if (pv) {
+        const [sid, oid] = pv.dataset.previewOut.split(':');
+        const s = data.snapshots.find((x) => x.id === sid);
+        const o = s && (s.outputs || []).find((x) => x.id === oid);
+        if (s && o) openOutputPreview(s, o);
+        return;
+      }
+
+      // Download output
+      const dl = e.target.closest('[data-dl-out]');
+      if (dl) {
+        const [sid, oid] = dl.dataset.dlOut.split(':');
+        const s = data.snapshots.find((x) => x.id === sid);
+        const o = s && (s.outputs || []).find((x) => x.id === oid);
+        if (s && o) KS.toast(`Downloaded ${PD.fmtById(o.format).label} (${o.size}).`);
+        return;
+      }
+
+      // Group ZIP & member preview/download
+      const dz = e.target.closest('[data-dl-zip]');
+      if (dz) {
+        const g = data.groupBatches.find((x) => x.id === dz.dataset.dlZip);
+        if (g) KS.toast(`Downloading ${g.groupName} (${g.members.length} PDFs) as ZIP…`);
+        return;
+      }
+      const pm = e.target.closest('[data-preview-grp-mem]');
+      if (pm) {
+        const [gid, mid] = pm.dataset.previewGrpMem.split(':');
+        const g = data.groupBatches.find((x) => x.id === gid);
+        const m = g && g.members.find((x) => x.id === mid);
+        if (g && m) openOutputPreview({ name: g.name, docVersion: 'v' + doc().version, createdAt: g.createdAt }, { format: g.format, size: m.size, includes: g.includes }, `${m.name} (${m.org})`);
+        return;
+      }
+      const dm = e.target.closest('[data-dl-grp-mem]');
+      if (dm) {
+        const [gid, mid] = dm.dataset.dlGrpMem.split(':');
+        const g = data.groupBatches.find((x) => x.id === gid);
+        const m = g && g.members.find((x) => x.id === mid);
+        if (g && m) KS.toast(`Downloaded personalised PDF for ${m.name}.`);
+        return;
+      }
+
+      // Row Download & Send to
+      const rdl = e.target.closest('[data-row-dl]');
+      if (rdl) {
+        const s = data.snapshots.find((x) => x.id === rdl.dataset.rowDl);
+        if (s) {
+          const out = (s.outputs || [])[0];
+          KS.toast(out ? `Downloaded ${PD.fmtById(out.format).label} (${out.size}) for "${s.name}".` : `Downloaded snapshot package for "${s.name}".`);
+        }
+        return;
+      }
+      const sto = e.target.closest('[data-send-to]');
+      if (sto) { openSendToDialog(sto.dataset.sendTo); return; }
+
+      // Multi-select compare bar & grid Delete selected actions
+      if (e.target.closest('#swapCompareBtn')) {
+        S.compareOrderSwapped = !S.compareOrderSwapped;
+        renderCenter(); return;
+      }
+      if (e.target.closest('#clearCheckedBtn')) {
+        S.checked.clear(); renderCenter(); return;
+      }
+      if (e.target.closest('#runCompareSelectedBtn')) {
+        const ids = [...S.checked].filter((id) => docSnaps().some((s) => s.id === id));
+        if (ids.length === 2) {
+          const sorted = ids.map((id) => docSnaps().find((s) => s.id === id)).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          const base = S.compareOrderSwapped ? sorted[1] : sorted[0];
+          const target = S.compareOrderSwapped ? sorted[0] : sorted[1];
+          runComparison(base.id, target.id, S.compareFormat);
+        }
+        return;
+      }
+      if (e.target.closest('#bulkDeleteBtn') || e.target.closest('#gridDeleteSelectedBtn')) {
+        const toDel = [...S.checked].filter((id) => { const s = data.snapshots.find((x) => x.id === id); return s && !s.locked; });
+        if (!toDel.length) return;
+        KS.dialog({
+          title: `Delete ${toDel.length} ${toDel.length === 1 ? 'snapshot' : 'snapshots'}?`,
+          body: `<p class="text-body-md">Locked snapshots will be kept. This cannot be undone.</p>`,
+          confirm: 'Delete',
+          danger: true,
+          onConfirm: () => {
+            data.snapshots = data.snapshots.filter((s) => !toDel.includes(s.id));
+            toDel.forEach((id) => S.checked.delete(id));
+            if (toDel.includes(S.selectedId)) S.selectedId = docSnaps()[0] ? docSnaps()[0].id : null;
+            PD.save(data);
+            render();
+            KS.toast(`Deleted ${toDel.length} ${toDel.length === 1 ? 'snapshot' : 'snapshots'}.`);
+          },
+        });
+        return;
+      }
+
+      // Open / Download / Delete comparison
+      const oc = e.target.closest('[data-open-cmp]');
+      if (oc) { openComparisonViewer(oc.dataset.openCmp); return; }
+      const dlc = e.target.closest('[data-dl-cmp]');
+      if (dlc) {
+        const c = data.comparisons.find((x) => x.id === dlc.dataset.dlCmp);
+        if (c) downloadComparisonHtml(c);
+        return;
+      }
+      const dc = e.target.closest('[data-del-cmp]');
+      if (dc) {
+        data.comparisons = data.comparisons.filter((x) => x.id !== dc.dataset.delCmp);
+        if (S.selectedId === dc.dataset.delCmp) S.selectedId = docComps()[0] ? docComps()[0].id : null;
+        PD.save(data);
+        renderCenter(); renderRight();
+        KS.toast('Comparison deleted.');
+        return;
+      }
+
+      // Inspector: edit/save name or desc
+      const ef = e.target.closest('[data-edit-field]');
+      if (ef) { S.editingField = ef.dataset.editField; renderRight(); const inp = $('editSnapInput'); if (inp) { inp.focus(); inp.select(); } return; }
+      if (e.target.closest('[data-cancel-field]')) { S.editingField = null; renderRight(); return; }
+      const sf = e.target.closest('[data-save-field]');
+      if (sf) {
+        const s = data.snapshots.find((x) => x.id === S.selectedId);
+        const inp = $('editSnapInput');
+        if (s && inp) {
+          if (sf.dataset.saveField === 'name' && inp.value.trim()) s.name = inp.value.trim();
+          if (sf.dataset.saveField === 'desc') s.description = inp.value.trim();
+          PD.save(data);
+        }
+        S.editingField = null;
+        renderCenter(); renderRight();
+        KS.toast('Snapshot updated.');
+        return;
+      }
+
+      // Inspector: generate another output format from existing snapshot
+      if (e.target.closest('#addFmtBtn')) {
+        const s = data.snapshots.find((x) => x.id === S.selectedId);
+        const fmtSel = $('addFmtSel');
+        if (s && fmtSel) {
+          const fmtId = fmtSel.value;
+          const inc = [];
+          if ($('addIncAcc') && $('addIncAcc').checked) inc.push('Accessible (PDF/UA)');
+          if ($('addIncCert') && $('addIncCert').checked) inc.push('Certificates');
+          if ($('addIncNotes') && $('addIncNotes').checked) inc.push('Review notes');
+          const out = {
+            id: 'out-' + Date.now().toString(36),
+            format: fmtId,
+            status: 'complete',
+            createdAt: nowStamp(),
+            size: fmtId === 'portal' ? 'Live' : fmtId === 'html' ? '660 KB' : fmtId === 'webPdf' ? '1.8 MB' : '4.4 MB',
+            pages: doc().sections.length * 3,
+            includes: inc,
+          };
+          s.outputs = s.outputs || [];
+          s.outputs.unshift(out);
+          PD.save(data);
+          renderCenter(); renderRight();
+          KS.toast(`${PD.fmtById(fmtId).label} generated from snapshot.`, {
+            action: { label: 'Preview', onClick: () => openOutputPreview(s, out) },
+          });
+        }
+        return;
+      }
+
+      // Inspector: run comparison from snapshot
+      if (e.target.closest('#runInspectorCmpBtn')) {
+        const s = data.snapshots.find((x) => x.id === S.selectedId);
+        const sel = $('cmpWithSel');
+        if (s && sel && sel.value) {
+          const other = data.snapshots.find((x) => x.id === sel.value);
+          const olderFirst = other && other.createdAt <= s.createdAt;
+          runComparison(olderFirst ? other.id : s.id, olderFirst ? s.id : other.id, 'webPdf');
+        }
+        return;
+      }
+
+      // Inspector: delete single snapshot
+      const ds = e.target.closest('[data-del-snap]');
+      if (ds) {
+        const s = data.snapshots.find((x) => x.id === ds.dataset.delSnap);
+        if (!s || s.locked) return;
+        KS.dialog({
+          title: 'Delete snapshot?',
+          body: `<p class="text-body-md">Delete <b>${esc(s.name)}</b> and its generated outputs? This cannot be undone.</p>`,
+          confirm: 'Delete',
+          danger: true,
+          onConfirm: () => {
+            data.snapshots = data.snapshots.filter((x) => x.id !== s.id);
+            S.checked.delete(s.id);
+            S.selectedId = docSnaps()[0] ? docSnaps()[0].id : null;
+            PD.save(data);
+            render();
+            KS.toast('Snapshot deleted.');
+          },
+        });
+        return;
+      }
+
+      // Row clicks
+      if (e.target.closest('[data-stop]')) return;
+      const rSnap = e.target.closest('[data-row-snap]');
+      if (rSnap) {
+        S.selectedKind = 'snapshot';
+        S.selectedId = rSnap.dataset.rowSnap;
+        S.editingField = null;
+        P.rightOpen = true;
+        savePanels();
+        renderCenter(); renderRight(); renderRail(); paintSplits(); return;
+      }
+      const rGrp = e.target.closest('[data-row-group]');
+      if (rGrp) {
+        S.selectedKind = 'group';
+        S.selectedId = rGrp.dataset.rowGroup;
+        S.groupMemberQ = '';
+        P.rightOpen = true;
+        savePanels();
+        renderCenter(); renderRight(); renderRail(); paintSplits(); return;
+      }
+      const rCmp = e.target.closest('[data-row-cmp]');
+      if (rCmp) {
+        S.selectedKind = 'comparison';
+        S.selectedId = rCmp.dataset.rowCmp;
+        P.rightOpen = true;
+        savePanels();
+        renderCenter(); renderRight(); renderRail(); paintSplits(); return;
+      }
+    });
+
+    document.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.id === 'docSwitcher') {
+        S.docId = t.value;
+        initDocDefaults();
+        render();
+        return;
+      }
+      if (t.name === 'pubFormat') { S.form.format = t.value; renderLeft(); return; }
+      if (t.id === 'groupSelect') { S.form.groupId = t.value; renderLeft(); return; }
+      if (t.dataset.inc) { S.form[t.dataset.inc] = t.checked; renderLeft(); return; }
+      if (t.id === 'incProposals') { S.form.proposalsOutputRequired = t.checked; renderLeft(); return; }
+      if (t.name === 'proposalMode') { S.form.proposalMode = t.value; renderLeft(); return; }
+      if (t.id === 'pitDate') { S.form.proposalDate = t.value; return; }
+      if (t.id === 'pitTime') { S.form.proposalTime = t.value; return; }
+      if (t.dataset.pstate) {
+        if (t.checked) S.form.proposalStates.add(t.dataset.pstate);
+        else S.form.proposalStates.delete(t.dataset.pstate);
+        return;
+      }
+      if (t.id === 'chkAllSnaps') {
+        const rows = filteredSnapshots();
+        rows.forEach((r) => { if (t.checked) S.checked.add(r.id); else S.checked.delete(r.id); });
+        renderCenter();
+        return;
+      }
+      if (t.dataset.chkSnap) {
+        if (t.checked) S.checked.add(t.dataset.chkSnap);
+        else S.checked.delete(t.dataset.chkSnap);
+        renderCenter();
+        return;
+      }
+      if (t.id === 'cmpFmtSel') { S.compareFormat = t.value; return; }
+      if (t.id === 'onlyLockedCmpChk') { S.onlyLockedCompare = t.checked; renderRight(); return; }
+      if (t.id === 'cmpWithSel') { S.compareTargetId = t.value; return; }
+    });
+
+    document.addEventListener('input', (e) => {
+      const t = e.target;
+      if (t.id === 'stkSearchInput') {
+        const pos = t.selectionStart;
+        S.form.stakeholderSearch = t.value;
+        renderLeft();
+        const el = $('stkSearchInput');
+        if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+        return;
+      }
+      if (t.id === 'pubNameInput') { S.form.name = t.value; return; }
+      if (t.id === 'pubDescInput') { S.form.description = t.value; return; }
+      if (t.id === 'pubSearch') {
+        const pos = t.selectionStart;
+        S.q = t.value;
+        renderCenter();
+        const el = $('pubSearch');
+        if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+        return;
+      }
+      if (t.id === 'grpMemSearch') {
+        const pos = t.selectionStart;
+        S.groupMemberQ = t.value;
+        renderRight();
+        const el = $('grpMemSearch');
+        if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+        return;
+      }
+    });
+
+    document.addEventListener('submit', (e) => {
+      if (e.target && e.target.id === 'publishForm') handlePublishSubmit(e);
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target && e.target.id === 'editSnapInput' && !KS.isComposing(e)) {
+        if (e.target.tagName === 'INPUT') {
+          e.preventDefault();
+          const btn = document.querySelector('[data-save-field]');
+          if (btn) btn.click();
+        }
+      }
+    });
+
+    document.addEventListener('toggle', (e) => {
+      if (e.target && e.target.id === 'incDetails') S.includeOpen = e.target.open;
+    }, { capture: true });
+
+    render();
+  })();
+  </script>
+</body>
+</html>
