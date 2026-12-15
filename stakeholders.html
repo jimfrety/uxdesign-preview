@@ -1,0 +1,2141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Stakeholders · Objective Keystone</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }
+    .ks-split { position:relative; flex:none; width:5px; margin:0 -2px; z-index:6; cursor:col-resize; touch-action:none; outline:none; }
+    .ks-split::after { content:''; position:absolute; top:0; bottom:0; left:1px; right:1px; background:transparent; transition:background .15s; }
+    .ks-split:hover::after, .ks-split.ks-drag::after, .ks-split:focus-visible::after { background:#3560C1; }
+    .ks-split-btn { position:absolute; top:14px; left:-8px; z-index:7; width:21px; height:21px; border-radius:50%; border:1px solid #CFD1D2; background:#fff; color:#4B5563; display:flex; align-items:center; justify-content:center; cursor:pointer; padding:0; box-shadow:0 1px 2px rgba(0,0,0,.12); }
+    .ks-split-btn:hover { background:#F2F5FA; color:#1D2127; }
+    .ks-split-btn:focus-visible { outline:2px solid #3560C1; outline-offset:2px; }
+    body.ks-dragging { cursor:col-resize; user-select:none; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="shared/ks.js"></script>
+  <script src="shared/feedback.js"></script>
+  <script src="shared/stakeholders-data.js"></script>
+  <script>
+  (() => {
+    'use strict';
+    const KS = window.KS, ST = window.KSStakeholders;
+    const { esc, icon, chip } = KS;
+    const $ = (id) => document.getElementById(id);
+
+    KS.mountShell('Stakeholders', { bare: true });
+
+    /* Parse initial ?view=...&hc=... query params + persist column visibility in localStorage so Person ID & User ID stay ticked */
+    const COLS_KEY = 'ks.stakeholders.cols.v1';
+    const params = new URLSearchParams(location.search);
+    const store = ST.get();
+    const initialViewId = params.get('view') || 'default';
+    const initialView = store.views.find((v) => v.id === initialViewId) || store.views[0];
+    const savedHidden = (() => {
+      try {
+        const raw = localStorage.getItem(COLS_KEY);
+        if (raw) return new Set(JSON.parse(raw));
+      } catch (e) { /* ignore */ }
+      return null;
+    })();
+    const saveHiddenCols = (set) => { try { localStorage.setItem(COLS_KEY, JSON.stringify([...set])); } catch (e) { /* ignore */ } };
+    const initialHidden = savedHidden || new Set(initialView.hiddenCols || ['phone', 'postcode', 'modified']);
+
+    const S = {
+      tab: 'stakeholders',      // 'stakeholders' | 'groups' | 'subjects'
+      viewId: initialView.id,
+      hiddenCols: initialHidden,
+      q: '',
+      fType: '',                // '' | 'Consultee' | 'Agent'
+      fStatutory: '',           // '' | 'yes' | 'no'
+      fContact: '',             // '' | 'Email' | 'Post' | 'Phone' | 'No preference' | 'No further contact'
+      fGroup: '',
+      fSubject: '',
+      fStatus: '',              // '' | 'Active' | 'Inactive'
+      sortBy: 'fullName',
+      sortDir: 'asc',
+      sel: new Set(),
+      activeId: store.stakeholders[0] ? store.stakeholders[0].id : null,
+      detailTab: 'profile',     // 'profile' | 'contact' | 'tags' | 'metadata' | 'comments'
+      metaWorkspace: false,     // full-canvas Metadata Form Library & multi-page runner
+      metaFormId: ST.METADATA_FORMS[0].id,
+      metaPageIdx: 0,
+      metaQ: '',
+      metaCat: '',
+      metaFilter: '',           // '' | 'filled' | 'empty'
+      metaFieldQ: '',
+      metaUnanswered: false,
+      colMenuOpen: false,
+      groupQ: '',
+      activeGroupId: null,      // opens Group Membership Manager when set
+      grpMemberQ: '',
+      grpPage: 1,
+      grpPageSize: 25,
+      grpSel: new Set(),
+      subjectQ: '',
+    };
+
+    /* Resizable + collapsible right panel state (remembered in localStorage) */
+    const PANEL_KEY = 'ks.panels.stakeholders';
+    const PANEL_DEF = 384, PANEL_MIN = 280, PANEL_MAX = 640;
+    const panelState = (() => {
+      let st = { width: PANEL_DEF, open: false };
+      try { st = Object.assign(st, JSON.parse(localStorage.getItem(PANEL_KEY) || '{}')); } catch (e) { /* ignore */ }
+      return st;
+    })();
+    const savePanelState = () => { try { localStorage.setItem(PANEL_KEY, JSON.stringify(panelState)); } catch (e) { /* ignore */ } };
+    const clampPanel = (w) => Math.round(Math.max(PANEL_MIN, Math.min(PANEL_MAX, window.innerWidth - 460, w)));
+
+    const RAIL_TABS = [
+      ['profile', 'person', 'Profile'],
+      ['contact', 'mail', 'Contact'],
+      ['tags', 'label', 'Groups & tags'],
+      ['metadata', 'assignment', 'Metadata'],
+      ['comments', 'chat_bubble_outline', 'Comments'],
+    ];
+
+    const today = () => new Date().toISOString().slice(0, 10);
+
+    function filteredStakeholders() {
+      const q = S.q.trim().toLowerCase();
+      return store.stakeholders.filter((s) => {
+        if (S.fType && s.personType !== S.fType) return false;
+        if (S.fStatutory === 'yes' && !s.statutory) return false;
+        if (S.fStatutory === 'no' && s.statutory) return false;
+        if (S.fContact && s.preferredContact !== S.fContact) return false;
+        if (S.fGroup && !(s.groups || []).includes(S.fGroup)) return false;
+        if (S.fSubject && !(s.subjects || []).includes(S.fSubject)) return false;
+        if (S.fStatus && s.status !== S.fStatus) return false;
+        if (q) {
+          const hay = [s.id, s.username, ST.fullName(s), s.organisation, s.email, s.phone, s.postcode, s.town]
+            .concat((s.groups || []).map((id) => ST.groupById(id)?.name || ''))
+            .concat((s.subjects || []).map((id) => ST.subjectById(id)?.name || ''))
+            .join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }).toSorted((a, b) => {
+        const sortCol = allColsForCurrentView().find((c) => c.key === S.sortBy);
+        const val = (x) => {
+          if (sortCol && sortCol.source === 'metadata') return String(rawColValue(x, sortCol)).toLowerCase();
+          if (S.sortBy === 'fullName') return (x.familyName + ' ' + x.givenName).toLowerCase();
+          if (S.sortBy === 'statutory') return x.statutory ? '1' : '0';
+          if (S.sortBy === 'groups') return String((x.groups || []).length);
+          if (S.sortBy === 'subjects') return String((x.subjects || []).length);
+          return String(x[S.sortBy] || '').toLowerCase();
+        };
+        const cmp = val(a).localeCompare(val(b), undefined, { numeric: true });
+        return S.sortDir === 'asc' ? cmp : -cmp;
+      });
+    }
+
+    function applyView(viewId) {
+      const v = store.views.find((x) => x.id === viewId);
+      if (!v) return;
+      S.viewId = v.id;
+      S.hiddenCols = new Set(v.hiddenCols || []);
+      saveHiddenCols(S.hiddenCols);
+      S.fType = (v.filters && v.filters.personType) || '';
+      S.fStatutory = (v.filters && v.filters.statutory) || '';
+      S.fContact = (v.filters && v.filters.preferredContact) || '';
+      S.fGroup = (v.filters && v.filters.group) || '';
+      S.fSubject = (v.filters && v.filters.subject) || '';
+      S.fStatus = (v.filters && v.filters.status) || '';
+      render();
+    }
+
+    const hasFilters = () => !!(S.q || S.fType || S.fStatutory || S.fContact || S.fGroup || S.fSubject || S.fStatus);
+
+    function clearFilters() {
+      S.q = ''; S.fType = ''; S.fStatutory = ''; S.fContact = ''; S.fGroup = ''; S.fSubject = ''; S.fStatus = '';
+      render();
+    }
+
+    const contactChip = (c) => {
+      if (c === 'No further contact') return chip(c, 'error');
+      if (c === 'Post') return chip(c, 'warning');
+      if (c === 'Phone') return chip(c, 'info');
+      return chip(c || 'No preference', 'neutral');
+    };
+
+    const statusChip = (st) => chip(st || 'Active', st === 'Inactive' ? 'neutral' : 'success');
+
+    const PROFILE_FIELDS = [
+      { id: 'id', label: 'Person ID' },
+      { id: 'username', label: 'User ID' },
+      { id: 'fullName', label: 'Full Name' },
+      { id: 'title', label: 'Title' },
+      { id: 'givenName', label: 'Given Name' },
+      { id: 'familyName', label: 'Family Name' },
+      { id: 'organisation', label: 'Organisation' },
+      { id: 'position', label: 'Position' },
+      { id: 'personType', label: 'Person Type' },
+      { id: 'email', label: 'Email' },
+      { id: 'phone', label: 'Phone Number' },
+      { id: 'mobile', label: 'Mobile Number' },
+      { id: 'address1', label: 'Address' },
+      { id: 'town', label: 'Town / City' },
+      { id: 'postcode', label: 'Postcode' },
+      { id: 'country', label: 'Country' },
+      { id: 'language', label: 'Language' },
+      { id: 'timezone', label: 'Timezone' },
+      { id: 'preferredContact', label: 'Preferred Contact' },
+      { id: 'emailFormat', label: 'Email Format' },
+      { id: 'emailFrequency', label: 'Email Frequency' },
+      { id: 'statutory', label: 'Statutory' },
+      { id: 'groups', label: 'Groups' },
+      { id: 'subjects', label: 'Subject Tags' },
+      { id: 'status', label: 'Status' },
+      { id: 'historicalId', label: 'Historical ID' },
+      { id: 'oldId', label: 'Old ID' },
+      { id: 'modified', label: 'Last Modified' },
+    ];
+
+    function activeTableCols() {
+      const curView = store.views.find((v) => v.id === S.viewId);
+      if (curView && Array.isArray(curView.customCols) && curView.customCols.length) {
+        return curView.customCols.filter((c) => !S.hiddenCols.has(c.key));
+      }
+      return ST.COLUMNS.filter((c) => !S.hiddenCols.has(c.id)).map((c) => ({
+        key: c.id, source: 'profile', fieldId: c.id, label: c.label,
+      }));
+    }
+
+    function allColsForCurrentView() {
+      const curView = store.views.find((v) => v.id === S.viewId);
+      if (curView && Array.isArray(curView.customCols) && curView.customCols.length) {
+        return curView.customCols;
+      }
+      return ST.COLUMNS.map((c) => ({ key: c.id, source: 'profile', fieldId: c.id, label: c.label }));
+    }
+
+    function rawColValue(s, col) {
+      if (col.source === 'metadata') {
+        const v = s.metadata && s.metadata[col.formId] ? s.metadata[col.formId][col.fieldId] : '';
+        if (Array.isArray(v)) return v.join(', ');
+        if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+        return v || '';
+      }
+      const id = col.fieldId;
+      if (id === 'fullName') return ST.fullName(s);
+      if (id === 'statutory') return s.statutory ? 'Yes' : 'No';
+      if (id === 'groups') return (s.groups || []).map((g) => ST.groupById(g)?.name || g).join('; ');
+      if (id === 'subjects') return (s.subjects || []).map((t) => ST.subjectById(t)?.name || t).join('; ');
+      return s[id] || '';
+    }
+
+    function downloadCsv(rows, filename) {
+      const visibleCols = activeTableCols();
+      const q = (v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+      const lines = [visibleCols.map((c) => q(c.label)).join(',')]
+        .concat(rows.map((s) => visibleCols.map((c) => q(rawColValue(s, c))).join(',')));
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv' }));
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
+    /* ---------- Renderers ---------- */
+    function renderHeader() {
+      const tabBtn = (id, label, count) => {
+        const on = S.tab === id;
+        return `<button type="button" role="tab" aria-selected="${on}" data-tab="${id}" class="pb-sm border-b-2 text-label-lg inline-flex items-center gap-xs transition-colors ${on ? 'border-light-primary text-light-primary font-semibold' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">${label}<span class="px-1.5 py-0.5 rounded-full text-label-sm ${on ? 'bg-light-primary-container text-light-primary' : 'bg-light-surface-container text-light-on-surface-variant'}">${count}</span></button>`;
+      };
+      return `
+        <div class="bg-light-surface border-b border-light-outline-subtle px-lg pt-md">
+          <div class="flex flex-wrap items-center justify-between gap-md pb-md">
+            <div>
+              <h1 class="font-headline text-headline-md">Stakeholders</h1>
+              <p class="text-body-sm text-light-on-surface-variant mt-0.5">Manage consultees, agents, groups and subject tags across consultations.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-sm">
+              <button type="button" data-act="metadata-io" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle">${icon('sync_alt', 16)}Metadata upload / download</button>
+              <button type="button" data-act="export-view" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle">${icon('download', 16)}Export view as CSV</button>
+              <button type="button" data-act="create-stakeholder" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('person_add', 16)}Create stakeholder</button>
+            </div>
+          </div>
+          <div role="tablist" aria-label="Stakeholder management sections" class="flex items-center gap-lg">
+            ${tabBtn('stakeholders', 'Stakeholders', store.stakeholders.length)}
+            ${tabBtn('groups', 'Groups', store.groups.length)}
+          </div>
+        </div>`;
+    }
+
+    function renderKpis() {
+      const all = store.stakeholders;
+      const nStat = all.filter((s) => s.statutory).length;
+      const nAgents = all.filter((s) => s.personType === 'Agent').length;
+      const nOptOut = all.filter((s) => s.preferredContact === 'No further contact').length;
+      const card = (id, label, n, ic, tone, active) => `
+        <button type="button" data-kpi="${id}" class="text-left bg-light-surface border rounded-md p-md flex items-center gap-md transition-colors ${active ? 'border-light-primary ring-1 ring-light-primary bg-light-primary-container/20' : 'border-light-outline-subtle hover:bg-light-surface-subtle'}">
+          <span class="w-9 h-9 rounded-sm flex items-center justify-center shrink-0 ${tone}">${icon(ic, 20)}</span>
+          <div class="min-w-0"><p class="text-headline-md tabular-nums leading-none">${n}</p><p class="text-body-sm text-light-on-surface-variant mt-xs truncate">${label}</p></div>
+        </button>`;
+      return `
+        <section aria-label="Stakeholder summary" class="grid grid-cols-2 lg:grid-cols-4 gap-md">
+          ${card('all', 'All stakeholders', all.length, 'people_outline', 'bg-light-primary-container text-light-primary', !S.fStatutory && !S.fType && !S.fContact)}
+          ${card('statutory', 'Statutory stakeholders', nStat, 'verified', 'bg-light-success-container text-light-on-success-container', S.fStatutory === 'yes')}
+          ${card('agents', 'Planning agents', nAgents, 'badge', 'bg-light-info-container text-light-on-info-container', S.fType === 'Agent')}
+          ${card('optout', 'No further contact', nOptOut, 'notifications_off', 'bg-light-error-container text-light-on-error-container', S.fContact === 'No further contact')}
+        </section>`;
+    }
+
+    function renderStakeholdersTab() {
+      const rows = filteredStakeholders();
+      const allViewCols = allColsForCurrentView();
+      const visibleCols = activeTableCols();
+      const allSelected = rows.length > 0 && rows.every((r) => S.sel.has(r.id));
+      const curView = store.views.find((v) => v.id === S.viewId) || store.views[0];
+
+      const selBox = (id, label, opts, val) => `
+        <select id="${id}" aria-label="${label}" class="rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-xs pl-sm pr-7 focus:border-light-primary focus:ring-0 ${val ? 'font-semibold text-light-primary border-light-primary/50' : 'text-light-on-surface-variant'}">
+          <option value="">${label}</option>
+          ${opts.map(([v, l]) => `<option value="${esc(v)}" ${val === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+        </select>`;
+
+      const colMenu = S.colMenuOpen ? `
+        <div id="colMenuPop" class="absolute right-0 mt-1 w-60 rounded-md border border-light-outline bg-light-surface shadow-lg p-sm z-30">
+          <div class="flex items-center justify-between mb-xs pb-xs border-b border-light-outline-subtle">
+            <span class="text-label-md">Toggle columns</span>
+            <button type="button" data-act="cols-reset" class="text-label-sm text-light-primary hover:underline">Reset</button>
+          </div>
+          <div class="max-h-64 overflow-y-auto flex flex-col gap-1">
+            ${allViewCols.map((c) => `
+              <label class="flex items-center gap-xs px-xs py-1 rounded-sm hover:bg-light-surface-subtle cursor-pointer text-body-sm">
+                <input type="checkbox" data-col-toggle="${esc(c.key)}" ${!S.hiddenCols.has(c.key) ? 'checked' : ''} class="rounded-sm border-light-outline text-light-primary focus:ring-0" />
+                <span class="truncate">${esc(c.label)}</span>
+              </label>`).join('')}
+          </div>
+        </div>` : '';
+
+      const bulkBar = S.sel.size ? `
+        <div class="px-md py-sm bg-light-primary-container/40 border-b border-light-primary/30 flex flex-wrap items-center justify-between gap-sm">
+          <div class="flex items-center gap-sm text-label-md text-light-primary">
+            <span>${S.sel.size} ${S.sel.size === 1 ? 'stakeholder' : 'stakeholders'} selected</span>
+            <button type="button" data-act="clear-sel" class="text-label-sm underline">Clear</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-xs">
+            <button type="button" data-act="bulk-group" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm bg-light-surface border border-light-outline text-label-sm hover:bg-light-surface-subtle">${icon('group_add', 15)}Add to group</button>
+            <button type="button" data-act="bulk-subject" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm bg-light-surface border border-light-outline text-label-sm hover:bg-light-surface-subtle">${icon('label', 15)}Add to subjects</button>
+            <button type="button" data-act="bulk-export" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm bg-light-surface border border-light-outline text-label-sm hover:bg-light-surface-subtle">${icon('download', 15)}Export selected</button>
+            <button type="button" data-act="bulk-delete" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm bg-light-surface border border-light-error/40 text-light-error text-label-sm hover:bg-light-error-container">${icon('delete_outline', 15)}Delete selected</button>
+          </div>
+        </div>` : '';
+
+      const cellHtml = (s, col) => {
+        if (col.source === 'metadata') {
+          const val = rawColValue(s, col);
+          return val ? `<span class="text-body-sm text-light-on-surface">${esc(val)}</span>` : '<span class="text-light-on-surface-muted">—</span>';
+        }
+        const colId = col.fieldId;
+        if (colId === 'id') return `<span class="font-mono text-mono-sm text-light-on-surface-variant">${esc(s.id)}</span>`;
+        if (colId === 'username') return `<span class="font-mono text-mono-sm text-light-on-surface-variant">${esc(s.username)}</span>`;
+        if (colId === 'fullName') return `<button type="button" data-open="${esc(s.id)}" class="text-left font-medium text-light-primary hover:underline">${esc(ST.fullName(s))}</button>`;
+        if (colId === 'organisation') return esc(s.organisation || '—');
+        const filterBtn = (key, val, inner, active) =>
+          `<button type="button" data-chip-filter="${esc(key)}" data-chip-val="${esc(val)}" title="${active ? 'Click to clear filter' : 'Click to filter by ' + esc(val)}" class="inline-flex items-center rounded-sm transition-shadow ${active ? 'ring-2 ring-light-primary ring-offset-1' : 'hover:opacity-85'}">${inner}</button>`;
+        if (colId === 'personType') return filterBtn('fType', s.personType, chip(s.personType, s.personType === 'Agent' ? 'info' : 'neutral'), S.fType === s.personType);
+        if (colId === 'email') return s.email ? `<span class="text-body-sm text-light-on-surface-variant">${esc(s.email)}</span>` : '—';
+        if (colId === 'preferredContact') return filterBtn('fContact', s.preferredContact, contactChip(s.preferredContact), S.fContact === s.preferredContact);
+        if (colId === 'statutory') return s.statutory ? filterBtn('fStatutory', 'yes', chip('Statutory', 'success'), S.fStatutory === 'yes') : '<span class="text-light-on-surface-muted">—</span>';
+        if (colId === 'groups') {
+          const gs = (s.groups || []).map((id) => ST.groupById(id)).filter(Boolean);
+          if (!gs.length) return '<span class="text-light-on-surface-muted">—</span>';
+          return `<div class="flex flex-wrap gap-1">${gs.slice(0, 2).map((g) => {
+            const on = S.fGroup === g.id;
+            return `<span class="inline-flex items-center rounded-sm bg-light-surface-container ${on ? 'ring-2 ring-light-primary' : ''}"><button type="button" data-chip-filter="fGroup" data-chip-val="${esc(g.id)}" title="${on ? 'Clear group filter' : 'Filter by ' + esc(g.name)}" class="px-1.5 py-0.5 text-label-sm ${on ? 'text-light-primary font-semibold' : 'text-light-on-surface-variant hover:text-light-primary'}">${esc(g.name)}</button><button type="button" data-open-group="${esc(g.id)}" title="Open group ${esc(g.name)}" aria-label="Open group ${esc(g.name)}" class="pr-1 text-light-on-surface-muted hover:text-light-primary">${icon('open_in_new', 12)}</button></span>`;
+          }).join('')}${gs.length > 2 ? `<span class="text-label-sm text-light-on-surface-muted">+${gs.length - 2}</span>` : ''}</div>`;
+        }
+        if (colId === 'subjects') {
+          const ts = (s.subjects || []).map((id) => ST.subjectById(id)).filter(Boolean);
+          if (!ts.length) return '<span class="text-light-on-surface-muted">—</span>';
+          return `<div class="flex flex-wrap gap-1">${ts.slice(0, 2).map((t) => {
+            const on = S.fSubject === t.id;
+            return `<button type="button" data-chip-filter="fSubject" data-chip-val="${esc(t.id)}" title="${on ? 'Clear subject filter' : 'Filter by ' + esc(t.name)}" class="px-1.5 py-0.5 rounded-sm bg-light-primary-container/60 text-label-sm text-light-primary hover:bg-light-primary-container ${on ? 'ring-2 ring-light-primary font-semibold' : ''}">${esc(t.name)}</button>`;
+          }).join('')}${ts.length > 2 ? `<span class="text-label-sm text-light-on-surface-muted">+${ts.length - 2}</span>` : ''}</div>`;
+        }
+        if (colId === 'status') return filterBtn('fStatus', s.status, statusChip(s.status), S.fStatus === s.status);
+        return esc(s[colId] || '—');
+      };
+
+      return `
+        <div class="p-lg flex flex-col gap-md">
+          ${renderKpis()}
+          <section aria-label="Stakeholders table" class="bg-light-surface border border-light-outline-subtle rounded-md overflow-hidden">
+            <!-- Table views & column toolbar -->
+            <div class="px-md py-sm border-b border-light-outline-subtle flex flex-wrap items-center justify-between gap-sm bg-light-surface-subtle/50">
+              <div class="flex flex-wrap items-center gap-sm">
+                <label class="inline-flex items-center gap-xs text-label-sm text-light-on-surface-variant">
+                  ${icon('table_view', 16)}<span>Table view</span>
+                  <select id="viewSel" aria-label="Table view" class="rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-1 pl-sm pr-7 focus:border-light-primary focus:ring-0">
+                    ${store.views.map((v) => `<option value="${esc(v.id)}" ${v.id === S.viewId ? 'selected' : ''}>${esc(v.name)}${v.system ? ' (System)' : ''}</option>`).join('')}
+                  </select>
+                </label>
+                <button type="button" data-act="create-view" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm text-light-primary hover:bg-light-primary-container">${icon('add_chart', 15)}Create custom view</button>
+                ${curView && !curView.system ? `<button type="button" data-act="edit-view" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm text-light-on-surface hover:bg-light-surface-subtle">${icon('edit', 15)}Edit view</button>` : ''}
+                ${curView && !curView.system ? `<button type="button" data-act="delete-view" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm text-light-error hover:bg-light-error-container">${icon('delete_outline', 15)}Delete view</button>` : ''}
+              </div>
+              <div class="relative">
+                <button type="button" data-act="toggle-col-menu" aria-expanded="${S.colMenuOpen}" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm text-light-on-surface hover:bg-light-surface-subtle">${icon('view_column', 16)}Columns (${visibleCols.length}/${allViewCols.length})</button>
+                ${colMenu}
+              </div>
+            </div>
+
+            <!-- Search & filters -->
+            <div class="px-md py-sm border-b border-light-outline-subtle flex flex-wrap items-center gap-sm">
+              <label class="relative flex-1 min-w-[220px] max-w-sm">
+                <span class="sr-only">Search stakeholders</span>
+                <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted">${icon('search', 18)}</span>
+                <input id="stkSearch" type="search" value="${esc(S.q)}" placeholder="Search name, organisation, email, username…" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-xs pl-8 pr-sm focus:border-light-primary focus:ring-0" />
+              </label>
+              ${selBox('fType', 'All person types', [['Consultee', 'Consultee'], ['Agent', 'Agent']], S.fType)}
+              ${selBox('fStatutory', 'Statutory', [['yes', 'Statutory only'], ['no', 'Non-statutory']], S.fStatutory)}
+              ${selBox('fContact', 'Preferred contact', [['Email', 'Email'], ['Post', 'Post'], ['Phone', 'Phone'], ['No preference', 'No preference'], ['No further contact', 'No further contact']], S.fContact)}
+              ${selBox('fGroup', 'All groups', store.groups.map((g) => [g.id, g.name]), S.fGroup)}
+              ${selBox('fSubject', 'All subjects', store.subjects.map((t) => [t.id, t.name]), S.fSubject)}
+              ${selBox('fStatus', 'All statuses', [['Active', 'Active'], ['Inactive', 'Inactive']], S.fStatus)}
+              ${hasFilters() ? '<button type="button" data-act="clear-filters" class="text-label-md text-light-primary hover:underline">Clear filters</button>' : ''}
+            </div>
+
+            ${bulkBar}
+
+            <!-- Data table -->
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant">
+                  <tr>
+                    <th class="w-10 px-md py-sm"><input type="checkbox" id="selAll" ${allSelected ? 'checked' : ''} aria-label="Select all visible rows" class="rounded-sm border-light-outline text-light-primary focus:ring-0" /></th>
+                    ${visibleCols.map((c) => {
+                      const sorted = S.sortBy === c.key;
+                      return `<th class="px-sm py-sm font-semibold whitespace-nowrap"><button type="button" data-sort="${esc(c.key)}" class="inline-flex items-center gap-0.5 hover:text-light-primary">${esc(c.label)}${c.source === 'metadata' ? `<span class="ml-0.5 text-[10px] font-normal px-1 rounded-sm bg-light-primary-container text-light-primary">Meta</span>` : ''}${sorted ? icon(S.sortDir === 'asc' ? 'arrow_upward' : 'arrow_downward', 14, 'text-light-primary') : ''}</button></th>`;
+                    }).join('')}
+                    <th class="w-12 px-sm py-sm"><span class="sr-only">Actions</span></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                  ${rows.length ? rows.map((s) => {
+                    const active = S.activeId === s.id;
+                    const checked = S.sel.has(s.id);
+                    return `<tr data-row="${esc(s.id)}" class="transition-colors ${active ? 'bg-light-primary-container/25' : 'hover:bg-light-surface-subtle/60'}">
+                      <td class="px-md py-sm"><input type="checkbox" data-sel="${esc(s.id)}" ${checked ? 'checked' : ''} aria-label="Select ${esc(ST.fullName(s))}" class="rounded-sm border-light-outline text-light-primary focus:ring-0" /></td>
+                      ${visibleCols.map((c) => `<td class="px-sm py-sm align-middle">${cellHtml(s, c)}</td>`).join('')}
+                      <td class="px-sm py-sm text-right"><button type="button" data-open="${esc(s.id)}" title="Open details" aria-label="Open details for ${esc(ST.fullName(s))}" class="p-1 rounded-sm text-light-on-surface-muted hover:text-light-primary hover:bg-light-surface-container">${icon('chevron_right', 18)}</button></td>
+                    </tr>`;
+                  }).join('') : `<tr><td colspan="${visibleCols.length + 2}" class="p-xl text-center text-body-md text-light-on-surface-variant">No stakeholders match these filters.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+            <div class="px-md py-xs border-t border-light-outline-subtle bg-light-surface-subtle/40 text-label-sm text-light-on-surface-muted flex items-center justify-between">
+              <span>Showing ${rows.length} of ${store.stakeholders.length} stakeholders</span>
+              <span>Hidden columns: ${S.hiddenCols.size ? [...S.hiddenCols].join(', ') : 'none'}</span>
+            </div>
+          </section>
+        </div>`;
+    }
+
+    function renderGroupManager(g) {
+      const allMembers = store.stakeholders
+        .filter((s) => (s.groups || []).includes(g.id))
+        .toSorted((a, b) => ST.fullName(a).localeCompare(ST.fullName(b)));
+      const q = S.grpMemberQ.trim().toLowerCase();
+      const matched = allMembers.filter((s) => !q || `${s.id} ${s.username} ${ST.fullName(s)} ${s.organisation} ${s.email}`.toLowerCase().includes(q));
+      const pageSize = S.grpPageSize === 'all' ? Math.max(1, matched.length) : Number(S.grpPageSize || 25);
+      const totalPages = Math.max(1, Math.ceil(matched.length / pageSize));
+      if (S.grpPage > totalPages) S.grpPage = totalPages;
+      if (S.grpPage < 1) S.grpPage = 1;
+      const start = (S.grpPage - 1) * pageSize;
+      const pageRows = matched.slice(start, start + pageSize);
+      const allPageSel = pageRows.length > 0 && pageRows.every((r) => S.grpSel.has(r.id));
+
+      return `
+        <div class="p-lg flex flex-col gap-md">
+          <div class="flex flex-wrap items-center justify-between gap-md">
+            <div class="flex items-center gap-md min-w-0">
+              <button type="button" data-act="back-to-groups" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline-subtle bg-light-surface text-label-md text-light-primary hover:bg-light-primary-container shrink-0">${icon('arrow_back', 16)}All groups</button>
+              <div class="min-w-0">
+                <div class="flex items-center gap-xs flex-wrap">
+                  <h2 class="text-title-md font-semibold truncate">${esc(g.name)}</h2>
+                  ${chip(`${allMembers.length} ${allMembers.length === 1 ? 'member' : 'members'}`, 'info')}
+                </div>
+                <p class="text-body-sm text-light-on-surface-variant truncate">${esc(g.description || 'Manage group members')}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-sm">
+              <button type="button" data-filter-group="${esc(g.id)}" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline bg-light-surface text-label-md hover:bg-light-surface-subtle">${icon('table_view', 16)}Open in main table</button>
+              <button type="button" data-act="group-add-members" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('person_add', 16)}Add stakeholders</button>
+            </div>
+          </div>
+
+          <section aria-label="Group members" class="bg-light-surface border border-light-outline-subtle rounded-md overflow-hidden">
+            <div class="px-md py-sm border-b border-light-outline-subtle flex flex-wrap items-center justify-between gap-sm">
+              <label class="relative flex-1 min-w-[240px] max-w-md">
+                <span class="sr-only">Search members by Person ID, User ID, name or organisation</span>
+                <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted">${icon('search', 18)}</span>
+                <input id="grpMemberSearch" type="search" value="${esc(S.grpMemberQ)}" placeholder="Search by Person ID, User ID, name or organisation…" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-xs pl-8 pr-sm focus:border-light-primary focus:ring-0" />
+              </label>
+              <div class="flex items-center gap-sm text-body-sm">
+                <label class="inline-flex items-center gap-xs text-light-on-surface-variant">
+                  <span>Rows per page</span>
+                  <select id="grpPageSizeSel" class="rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-1 pl-sm pr-7 focus:border-light-primary focus:ring-0">
+                    ${[['10', '10'], ['25', '25'], ['50', '50'], ['100', '100'], ['all', 'All']].map(([v, l]) => `<option value="${v}" ${String(S.grpPageSize) === v ? 'selected' : ''}>${l}</option>`).join('')}
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            ${S.grpSel.size ? `
+              <div class="px-md py-sm bg-light-primary-container/40 border-b border-light-primary/30 flex flex-wrap items-center justify-between gap-sm">
+                <div class="flex items-center gap-sm text-label-md text-light-primary">
+                  <span>${S.grpSel.size} ${S.grpSel.size === 1 ? 'member' : 'members'} selected</span>
+                  <button type="button" data-act="grp-clear-sel" class="text-label-sm underline">Clear</button>
+                </div>
+                <button type="button" data-act="grp-bulk-remove" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm bg-light-surface border border-light-error/40 text-light-error text-label-sm hover:bg-light-error-container">${icon('person_remove', 15)}Remove selected from group</button>
+              </div>` : ''}
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant">
+                  <tr>
+                    <th class="w-10 px-md py-sm"><input type="checkbox" id="grpSelAll" ${allPageSel ? 'checked' : ''} aria-label="Select all on this page" class="rounded-sm border-light-outline text-light-primary focus:ring-0" /></th>
+                    <th class="px-sm py-sm font-semibold">Person ID</th>
+                    <th class="px-sm py-sm font-semibold">User ID</th>
+                    <th class="px-sm py-sm font-semibold">Full Name</th>
+                    <th class="px-sm py-sm font-semibold">Organisation</th>
+                    <th class="px-sm py-sm font-semibold">Person Type</th>
+                    <th class="w-24 px-sm py-sm text-right font-semibold">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                  ${pageRows.length ? pageRows.map((s) => `
+                    <tr class="hover:bg-light-surface-subtle/60">
+                      <td class="px-md py-sm"><input type="checkbox" data-grp-sel="${esc(s.id)}" ${S.grpSel.has(s.id) ? 'checked' : ''} aria-label="Select ${esc(ST.fullName(s))}" class="rounded-sm border-light-outline text-light-primary focus:ring-0" /></td>
+                      <td class="px-sm py-sm font-mono text-mono-sm text-light-on-surface-variant">${esc(s.id)}</td>
+                      <td class="px-sm py-sm font-mono text-mono-sm font-medium text-light-on-surface">${esc(s.username)}</td>
+                      <td class="px-sm py-sm"><button type="button" data-open-from-group="${esc(s.id)}" class="text-left text-light-primary hover:underline font-medium">${esc(ST.fullName(s))}</button></td>
+                      <td class="px-sm py-sm">${esc(s.organisation || '—')}</td>
+                      <td class="px-sm py-sm">${chip(s.personType, s.personType === 'Agent' ? 'info' : 'neutral')}</td>
+                      <td class="px-sm py-sm text-right"><button type="button" data-grp-remove-one="${esc(s.id)}" class="text-label-sm text-light-error hover:underline">Remove</button></td>
+                    </tr>`).join('') : `<tr><td colspan="7" class="p-xl text-center text-body-md text-light-on-surface-variant">No members match your search.</td></tr>`}
+                </tbody>
+              </table>
+            </div>
+
+            <div class="px-md py-sm border-t border-light-outline-subtle bg-light-surface-subtle/40 flex flex-wrap items-center justify-between gap-sm text-label-sm text-light-on-surface-variant">
+              <span>Showing ${matched.length ? start + 1 : 0}–${Math.min(start + pageSize, matched.length)} of ${matched.length} members · Page ${S.grpPage} of ${totalPages} (stays on your page when adding/removing)</span>
+              <div class="flex items-center gap-xs">
+                <button type="button" data-grp-page="1" ${S.grpPage <= 1 ? 'disabled' : ''} class="px-sm py-1 rounded-sm border border-light-outline-subtle bg-light-surface disabled:opacity-40">First</button>
+                <button type="button" data-grp-page="${S.grpPage - 1}" ${S.grpPage <= 1 ? 'disabled' : ''} class="px-sm py-1 rounded-sm border border-light-outline-subtle bg-light-surface disabled:opacity-40">Prev</button>
+                <button type="button" data-grp-page="${S.grpPage + 1}" ${S.grpPage >= totalPages ? 'disabled' : ''} class="px-sm py-1 rounded-sm border border-light-outline-subtle bg-light-surface disabled:opacity-40">Next</button>
+                <button type="button" data-grp-page="${totalPages}" ${S.grpPage >= totalPages ? 'disabled' : ''} class="px-sm py-1 rounded-sm border border-light-outline-subtle bg-light-surface disabled:opacity-40">Last</button>
+              </div>
+            </div>
+          </section>
+        </div>`;
+    }
+
+    function renderGroupsTab() {
+      if (S.activeGroupId) {
+        const g = ST.groupById(S.activeGroupId);
+        if (g) return renderGroupManager(g);
+        S.activeGroupId = null;
+      }
+      const q = S.groupQ.trim().toLowerCase();
+      const list = store.groups.filter((g) => !q || `${g.name} ${g.description || ''}`.toLowerCase().includes(q));
+      return `
+        <div class="p-lg flex flex-col gap-md max-w-5xl">
+          <div class="flex flex-wrap items-center justify-between gap-sm">
+            <label class="relative w-72">
+              <span class="sr-only">Search groups</span>
+              <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted">${icon('search', 18)}</span>
+              <input id="grpSearch" type="search" value="${esc(S.groupQ)}" placeholder="Search groups…" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-xs pl-8 pr-sm focus:border-light-primary focus:ring-0" />
+            </label>
+            <button type="button" data-act="create-group" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('group_add', 16)}Create group</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+            ${list.map((g) => {
+              const members = store.stakeholders.filter((s) => (s.groups || []).includes(g.id));
+              return `
+                <article class="bg-light-surface border border-light-outline-subtle rounded-md p-md flex flex-col gap-sm">
+                  <div class="flex items-start justify-between gap-sm">
+                    <div class="min-w-0">
+                      <button type="button" data-open-group="${esc(g.id)}" class="text-left text-title-sm font-semibold text-light-primary hover:underline">${esc(g.name)}</button>
+                      <p class="text-body-sm text-light-on-surface-variant mt-0.5">${esc(g.description || 'No description')}</p>
+                    </div>
+                    ${chip(`${members.length} ${members.length === 1 ? 'member' : 'members'}`, 'info')}
+                  </div>
+                  <div class="flex items-center justify-between pt-sm border-t border-light-outline-subtle text-label-sm">
+                    <div class="flex items-center gap-md">
+                      <button type="button" data-open-group="${esc(g.id)}" class="text-light-primary hover:underline inline-flex items-center gap-xs font-medium">${icon('group', 15)}Manage members</button>
+                      <button type="button" data-filter-group="${esc(g.id)}" class="text-light-on-surface-variant hover:text-light-primary hover:underline inline-flex items-center gap-xs">${icon('filter_list', 15)}Filter table</button>
+                    </div>
+                    <button type="button" data-del-group="${esc(g.id)}" class="text-light-on-surface-muted hover:text-light-error inline-flex items-center gap-0.5">${icon('delete_outline', 15)}Delete</button>
+                  </div>
+                </article>`;
+            }).join('') || '<p class="text-body-md text-light-on-surface-variant">No groups found.</p>'}
+          </div>
+        </div>`;
+    }
+
+    function renderSubjectsTab() {
+      const q = S.subjectQ.trim().toLowerCase();
+      const list = store.subjects.filter((t) => !q || t.name.toLowerCase().includes(q));
+      return `
+        <div class="p-lg flex flex-col gap-md max-w-4xl">
+          <div class="flex flex-wrap items-center justify-between gap-sm">
+            <label class="relative w-72">
+              <span class="sr-only">Search subjects</span>
+              <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted">${icon('search', 18)}</span>
+              <input id="subSearch" type="search" value="${esc(S.subjectQ)}" placeholder="Search subject tags…" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-xs pl-8 pr-sm focus:border-light-primary focus:ring-0" />
+            </label>
+            <button type="button" data-act="create-subject" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('new_label', 16)}Add subject</button>
+          </div>
+          <div class="bg-light-surface border border-light-outline-subtle rounded-md divide-y divide-light-outline-subtle">
+            ${list.map((t) => {
+              const count = store.stakeholders.filter((s) => (s.subjects || []).includes(t.id)).length;
+              return `
+                <div class="px-md py-sm flex items-center justify-between gap-md">
+                  <div class="flex items-center gap-sm min-w-0">
+                    <span class="w-8 h-8 rounded-sm bg-light-primary-container text-light-primary flex items-center justify-center shrink-0">${icon('label', 18)}</span>
+                    <div class="min-w-0">
+                      <p class="text-body-md font-medium truncate">${esc(t.name)}</p>
+                      <p class="text-label-sm text-light-on-surface-muted">${count} ${count === 1 ? 'stakeholder' : 'stakeholders'}</p>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-md shrink-0 text-label-sm">
+                    <button type="button" data-filter-subject="${esc(t.id)}" class="text-light-primary hover:underline">Filter table</button>
+                    <button type="button" data-del-subject="${esc(t.id)}" class="text-light-on-surface-muted hover:text-light-error">Delete</button>
+                  </div>
+                </div>`;
+            }).join('') || '<p class="p-md text-body-md text-light-on-surface-variant">No subject tags found.</p>'}
+          </div>
+        </div>`;
+    }
+
+    function renderInspector() {
+      const s = S.activeId ? ST.stakeholderById(S.activeId) : null;
+      if (!s) return '';
+      const agents = store.stakeholders.filter((x) => x.personType === 'Agent' && x.id !== s.id);
+      const represented = store.stakeholders.filter((x) => x.agentId === s.id);
+      const dTab = (id, label) => `<button type="button" data-dtab="${id}" class="pb-xs border-b-2 text-label-sm ${S.detailTab === id ? 'border-light-primary text-light-primary font-semibold' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">${label}</button>`;
+      const field = (label, id, val, extra = '') => `
+        <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">${label}</span>
+          <input id="${id}" type="text" value="${esc(val || '')}" ${extra} class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+        </label>`;
+
+      let body = '';
+      const radioYN = (name, checked) => `
+        <div class="flex items-center gap-md py-1">
+          <label class="inline-flex items-center gap-xs text-body-sm cursor-pointer"><input type="radio" name="${name}" value="yes" ${checked ? 'checked' : ''} class="border-light-outline text-light-primary focus:ring-0" />Yes</label>
+          <label class="inline-flex items-center gap-xs text-body-sm cursor-pointer"><input type="radio" name="${name}" value="no" ${!checked ? 'checked' : ''} class="border-light-outline text-light-primary focus:ring-0" />No</label>
+        </div>`;
+
+      if (S.detailTab === 'profile') {
+        const isActive = s.status !== 'Inactive';
+        body = `
+          <form id="frmProfile" class="flex flex-col gap-md">
+            <section class="flex flex-col gap-sm">
+              <h3 class="text-label-md font-semibold text-light-on-surface uppercase tracking-wider pb-xs border-b border-light-outline-subtle">General</h3>
+              <div class="grid grid-cols-2 gap-sm text-label-sm bg-light-surface-subtle rounded-sm p-sm">
+                <div><span class="text-light-on-surface-muted block">ID</span><span class="font-mono">${esc(s.id)}</span></div>
+                <div><span class="text-light-on-surface-muted block">Person type</span><span>${esc(s.personType)}</span></div>
+              </div>
+              <div>
+                <span class="block text-label-sm text-light-on-surface-variant">Active</span>
+                ${radioYN('edActive', isActive)}
+              </div>
+              <div class="grid grid-cols-3 gap-sm">
+                ${field('Title', 'edTitle', s.title)}
+                <div class="col-span-2">${field('Username *', 'edUsername', s.username, 'required')}</div>
+              </div>
+              <div class="grid grid-cols-2 gap-sm">
+                ${field('Given name', 'edGiven', s.givenName)}
+                ${field('Family name *', 'edFamily', s.familyName, 'required')}
+              </div>
+              <div class="grid grid-cols-2 gap-sm">
+                ${field('Organisation', 'edOrg', s.organisation)}
+                ${field('Position', 'edPosition', s.position)}
+              </div>
+              ${field('Address', 'edAddr1', s.address1)}
+              <div class="grid grid-cols-2 gap-sm">
+                ${field('Town / City', 'edTown', s.town)}
+                ${field('Postcode', 'edPost', s.postcode)}
+              </div>
+              <div class="grid grid-cols-2 gap-sm">
+                <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Country</span>
+                  <select id="edCountry" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                    ${['United Kingdom', 'Australia', 'New Zealand', 'Ireland', 'United States', 'Canada'].map((c) => `<option value="${c}" ${(s.country || 'United Kingdom') === c ? 'selected' : ''}>${c}</option>`).join('')}
+                  </select>
+                </label>
+                <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Language</span>
+                  <select id="edLang" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                    ${['English', 'Welsh', 'French', 'German', 'Spanish'].map((l) => `<option value="${l}" ${(s.language || 'English') === l ? 'selected' : ''}>${l}</option>`).join('')}
+                  </select>
+                </label>
+              </div>
+              <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Timezone *</span>
+                <select id="edTz" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                  ${['GMT', 'Europe/London', 'Australia/Sydney', 'Australia/Melbourne', 'Pacific/Auckland', 'UTC'].map((tz) => `<option value="${tz}" ${(s.timezone || 'GMT') === tz ? 'selected' : ''}>${tz}</option>`).join('')}
+                </select>
+              </label>
+            </section>
+
+            <section class="flex flex-col gap-sm pt-xs">
+              <h3 class="text-label-md font-semibold text-light-on-surface uppercase tracking-wider pb-xs border-b border-light-outline-subtle">Advanced</h3>
+              <div class="grid grid-cols-2 gap-sm">
+                ${field('Historical ID', 'edHistId', s.historicalId)}
+                <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Old ID</span>
+                  <input id="edOldId" type="number" value="${esc(String(s.oldId || '').replace(/\D/g, ''))}" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+                </label>
+              </div>
+              ${s.personType === 'Consultee' ? `
+                <div>
+                  <span class="block text-label-sm text-light-on-surface-variant">Is Statutory Stakeholder</span>
+                  ${radioYN('edStat', !!s.statutory)}
+                </div>
+                <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Linked planning agent</span>
+                  <select id="edAgent" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                    <option value="">None</option>
+                    ${agents.map((a) => `<option value="${esc(a.id)}" ${s.agentId === a.id ? 'selected' : ''}>${esc(ST.fullName(a))} (${esc(a.organisation || a.username)})</option>`).join('')}
+                  </select>
+                </label>` : represented.length ? `
+                <div class="rounded-sm border border-light-outline-subtle p-sm">
+                  <p class="text-label-sm text-light-on-surface-variant mb-xs">Representing consultees (${represented.length})</p>
+                  <ul class="flex flex-col gap-1 text-body-sm">${represented.map((r) => `<li><button type="button" data-open="${esc(r.id)}" class="text-light-primary hover:underline">${esc(ST.fullName(r))}</button> <span class="text-light-on-surface-muted">${esc(r.organisation)}</span></li>`).join('')}</ul>
+                </div>` : ''}
+              <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Notes</span>
+                <textarea id="edNotes" rows="3" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">${esc(s.notes || '')}</textarea>
+              </label>
+            </section>
+
+            <div class="flex items-center justify-between pt-sm border-t border-light-outline-subtle">
+              <span class="text-label-sm text-light-on-surface-muted">Modified ${esc(s.modified || '—')}</span>
+              <button type="submit" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Save profile</button>
+            </div>
+          </form>`;
+      } else if (S.detailTab === 'contact') {
+        const notifyOn = s.notify !== false;
+        body = `
+          <form id="frmContact" class="flex flex-col gap-sm">
+            <h3 class="text-label-md font-semibold text-light-on-surface uppercase tracking-wider pb-xs border-b border-light-outline-subtle">Contact preferences</h3>
+            ${field('Mobile number', 'edMobile', s.mobile)}
+            ${field('Phone number', 'edPhone', s.phone)}
+            <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Email</span>
+              <input id="edEmail" type="email" value="${esc(s.email || '')}" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+            </label>
+            <div>
+              <span class="block text-label-sm text-light-on-surface-variant">Notify</span>
+              ${radioYN('edNotify', notifyOn)}
+            </div>
+            <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Method of contact *</span>
+              <select id="edPref" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                ${['Email', 'Post', 'Phone', 'Mobile', 'No preference', 'No further contact'].map((o) => `<option value="${o}" ${s.preferredContact === o ? 'selected' : ''}>${o}</option>`).join('')}
+              </select>
+            </label>
+            <div>
+              <span class="block text-label-sm text-light-on-surface-variant">Send me emails using</span>
+              <div class="flex items-center gap-md py-1">
+                <label class="inline-flex items-center gap-xs text-body-sm cursor-pointer"><input type="radio" name="edFmt" value="HTML" ${(s.emailFormat || 'HTML') === 'HTML' ? 'checked' : ''} class="border-light-outline text-light-primary focus:ring-0" />HTML</label>
+                <label class="inline-flex items-center gap-xs text-body-sm cursor-pointer"><input type="radio" name="edFmt" value="Plain text" ${s.emailFormat === 'Plain text' ? 'checked' : ''} class="border-light-outline text-light-primary focus:ring-0" />Plain text</label>
+              </div>
+            </div>
+            <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Send me an email</span>
+              <select id="edFreq" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                ${['Immediately', 'Daily digest', 'When the consultation event closes'].map((o) => `<option value="${o}" ${s.emailFrequency === o ? 'selected' : ''}>${o}</option>`).join('')}
+              </select>
+            </label>
+            <label class="flex items-center gap-xs py-xs cursor-pointer text-body-sm">
+              <input id="edNoCmt" type="checkbox" ${s.noCommentEmails ? 'checked' : ''} class="rounded-sm border-light-outline text-light-primary focus:ring-0" />
+              <span>Do not send emails regarding my comments</span>
+            </label>
+            <p id="contactErr" role="alert" class="hidden text-body-sm text-light-error"></p>
+            <div class="flex justify-end pt-sm border-t border-light-outline-subtle">
+              <button type="submit" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Save preferences</button>
+            </div>
+          </form>`;
+      } else if (S.detailTab === 'tags') {
+        body = `
+          <div class="flex flex-col gap-md">
+            <div>
+              <p class="text-label-md mb-xs">Groups</p>
+              <div class="flex flex-col gap-1">
+                ${store.groups.map((g) => {
+                  const on = (s.groups || []).includes(g.id);
+                  return `<div class="flex items-center gap-xs px-sm py-xs rounded-sm border ${on ? 'border-light-primary/40 bg-light-primary-container/25' : 'border-light-outline-subtle hover:bg-light-surface-subtle'} text-body-sm">
+                    <input type="checkbox" data-toggle-grp="${esc(g.id)}" ${on ? 'checked' : ''} aria-label="Member of ${esc(g.name)}" class="rounded-sm border-light-outline text-light-primary focus:ring-0 cursor-pointer" />
+                    <button type="button" data-open-group="${esc(g.id)}" title="Open group ${esc(g.name)}" class="flex-1 text-left truncate ${on ? 'text-light-primary hover:underline font-medium' : 'text-light-on-surface hover:text-light-primary hover:underline'}">${esc(g.name)}</button>
+                    <button type="button" data-open-group="${esc(g.id)}" aria-label="Open ${esc(g.name)}" class="text-light-on-surface-muted hover:text-light-primary shrink-0">${icon('open_in_new', 14)}</button>
+                  </div>`;
+                }).join('')}
+              </div>
+            </div>
+            <div>
+              <p class="text-label-md mb-xs">Subject tags</p>
+              <div class="flex flex-wrap gap-xs">
+                ${store.subjects.map((t) => {
+                  const on = (s.subjects || []).includes(t.id);
+                  return `<button type="button" data-toggle-sub="${esc(t.id)}" aria-pressed="${on}" class="inline-flex items-center gap-1 px-sm py-1 rounded-full text-label-sm border transition-colors ${on ? 'bg-light-primary-container text-light-primary border-light-primary' : 'bg-light-surface text-light-on-surface-variant border-light-outline-subtle hover:bg-light-surface-subtle'}">${icon(on ? 'check' : 'add', 14)}${esc(t.name)}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>`;
+      } else if (S.detailTab === 'metadata') {
+        const vals = s.metadata || {};
+        const formStats = (form) => {
+          const allFields = form.pages.flatMap((p) => p.fields);
+          const fvals = vals[form.id] || {};
+          const filled = allFields.filter((fl) => {
+            const v = fvals[fl.id];
+            return Array.isArray(v) ? v.length > 0 : (v !== undefined && v !== '' && v !== false);
+          }).length;
+          return { filled, total: allFields.length, pages: form.pages.length };
+        };
+        body = `
+          <div class="flex flex-col gap-sm">
+            <div class="rounded-md bg-light-surface-subtle border border-light-outline-subtle p-sm">
+              <p class="text-body-sm text-light-on-surface-variant">Metadata forms can span multiple pages and dozens of fields. Open the full Metadata Library to search, browse and complete forms comfortably.</p>
+              <button type="button" data-act="open-meta-workspace" class="mt-sm w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('open_in_full', 16)}Open metadata library</button>
+            </div>
+            <ul class="flex flex-col gap-xs">
+              ${ST.METADATA_FORMS.map((form) => {
+                const st = formStats(form);
+                const pct = st.total ? Math.round((st.filled / st.total) * 100) : 0;
+                return `
+                  <li>
+                    <button type="button" data-open-meta-form="${esc(form.id)}" class="w-full text-left rounded-md border border-light-outline-subtle bg-light-surface hover:border-light-primary/50 hover:bg-light-surface-subtle p-sm transition-colors">
+                      <div class="flex items-start justify-between gap-xs">
+                        <span class="text-label-md text-light-on-surface leading-snug">${esc(form.name)}</span>
+                        ${chip(`${st.filled}/${st.total}`, st.filled === st.total ? 'success' : st.filled > 0 ? 'info' : 'neutral')}
+                      </div>
+                      <p class="text-label-sm text-light-on-surface-muted mt-0.5">${esc(form.category)} · ${st.pages} ${st.pages === 1 ? 'page' : 'pages'}</p>
+                      <div class="mt-xs h-1 rounded-full bg-light-surface-container overflow-hidden"><div class="h-full bg-light-primary rounded-full" style="width:${pct}%"></div></div>
+                    </button>
+                  </li>`;
+              }).join('')}
+            </ul>
+          </div>`;
+      } else if (S.detailTab === 'comments') {
+        const cmts = s.comments || [];
+        body = cmts.length ? `
+          <ul class="flex flex-col gap-sm">
+            ${cmts.map((c) => `
+              <li class="rounded-md border border-light-outline-subtle p-sm bg-light-surface">
+                <div class="flex items-center justify-between gap-xs">
+                  <span class="font-mono text-mono-sm text-light-primary">${esc(c.number)}</span>
+                  ${chip(c.status, c.status === 'Accepted' ? 'success' : c.status === 'Reviewed' ? 'info' : 'warning')}
+                </div>
+                <p class="text-label-md mt-xs">${esc(c.event)}</p>
+                <p class="text-body-sm text-light-on-surface-variant mt-0.5">${esc(c.point)}</p>
+                <p class="text-label-sm text-light-on-surface-muted mt-xs">${esc(c.date)}</p>
+              </li>`).join('')}
+          </ul>` : `<p class="text-body-sm text-light-on-surface-muted py-md text-center">No consultation comments recorded for this stakeholder.</p>`;
+      }
+
+      return `
+        <div class="px-md py-sm border-b border-light-outline-subtle flex items-start justify-between gap-sm">
+          <div class="min-w-0">
+            <div class="flex items-center gap-xs flex-wrap">
+              <h2 class="text-title-sm font-semibold truncate">${esc(ST.fullName(s))}</h2>
+              ${s.statutory ? chip('Statutory', 'success') : ''}
+            </div>
+            <p class="text-body-sm text-light-on-surface-variant truncate">${esc(s.organisation || s.personType)} · <span class="font-mono text-mono-sm">${esc(s.username)}</span></p>
+          </div>
+          <button type="button" data-act="close-detail" aria-label="Collapse details panel" title="Collapse panel" class="p-1 rounded-sm text-light-on-surface-muted hover:bg-light-surface-subtle hover:text-light-on-surface">${icon('close', 18)}</button>
+        </div>
+        <div class="px-md pt-sm border-b border-light-outline-subtle flex items-center gap-sm overflow-x-auto">
+          ${dTab('profile', 'Profile')}
+          ${dTab('contact', 'Contact')}
+          ${dTab('tags', 'Groups & tags')}
+          ${dTab('metadata', 'Metadata')}
+          ${dTab('comments', `Comments (${(s.comments || []).length})`)}
+        </div>
+        <div class="flex-1 overflow-y-auto p-md">${body}</div>`;
+    }
+
+    function renderRail() {
+      const s = S.activeId ? ST.stakeholderById(S.activeId) : null;
+      const wide = KS.rightRailOpen();
+      const rail = $('stkRail');
+      if (!rail) return;
+      rail.className = KS.railCls(wide);
+      const cmtCount = s ? (s.comments || []).length : 0;
+      rail.innerHTML = RAIL_TABS.map(([id, ic, label]) => {
+        const on = panelState.open && S.detailTab === id;
+        const bdg = (id === 'comments' && cmtCount)
+          ? (wide ? `<span class="ml-auto min-w-[18px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${cmtCount}</span>` : `<span class="absolute top-1.5 right-2 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${cmtCount}</span>`)
+          : '';
+        return `<button type="button" data-rail-tab="${id}" title="${label}" aria-label="${label}" aria-pressed="${on}" class="${KS.railItemCls(on, wide)}">${icon(ic, 20)}${wide ? `<span class="text-[15px] truncate">${label}</span>` : ''}${bdg}</button>`;
+      }).join('') + KS.railToggleBtn(wide);
+    }
+
+    function renderMetadataWorkspace() {
+      const s = S.activeId ? ST.stakeholderById(S.activeId) : store.stakeholders[0];
+      if (!s) return '';
+      const vals = s.metadata || {};
+      const countForm = (form) => {
+        const all = form.pages.flatMap((p) => p.fields);
+        const fv = vals[form.id] || {};
+        const filled = all.filter((fl) => {
+          const v = fv[fl.id];
+          return Array.isArray(v) ? v.length > 0 : (v !== undefined && v !== '' && v !== false);
+        }).length;
+        return { filled, total: all.length };
+      };
+      const categories = [...new Set(ST.METADATA_FORMS.map((f) => f.category))];
+      const mq = S.metaQ.trim().toLowerCase();
+      const library = ST.METADATA_FORMS.filter((f) => {
+        if (S.metaCat && f.category !== S.metaCat) return false;
+        const st = countForm(f);
+        if (S.metaFilter === 'filled' && st.filled === 0) return false;
+        if (S.metaFilter === 'empty' && st.filled > 0) return false;
+        if (mq && !`${f.name} ${f.description} ${f.category}`.toLowerCase().includes(mq)) return false;
+        return true;
+      });
+      const activeForm = ST.METADATA_FORMS.find((f) => f.id === S.metaFormId) || library[0] || ST.METADATA_FORMS[0];
+      const pageIdx = Math.max(0, Math.min(activeForm.pages.length - 1, S.metaPageIdx || 0));
+      const activePage = activeForm.pages[pageIdx];
+      const fvals = vals[activeForm.id] || {};
+      const activeStats = countForm(activeForm);
+      const fq = S.metaFieldQ.trim().toLowerCase();
+      const pageFields = activePage.fields.filter((fl) => {
+        if (fq && !fl.label.toLowerCase().includes(fq)) return false;
+        if (S.metaUnanswered) {
+          const v = fvals[fl.id];
+          const has = Array.isArray(v) ? v.length > 0 : (v !== undefined && v !== '' && v !== false);
+          if (has) return false;
+        }
+        return true;
+      });
+
+      const fieldControl = (fl) => {
+        const key = `mf__${activeForm.id}__${fl.id}`;
+        const v = fvals[fl.id];
+        if (fl.type === 'textarea') {
+          return `<label class="block md:col-span-2"><span class="block text-label-sm text-light-on-surface-variant mb-1">${esc(fl.label)}</span>
+            <textarea name="${esc(key)}" rows="3" placeholder="${esc(fl.placeholder || '')}" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">${esc(v || '')}</textarea></label>`;
+        }
+        if (fl.type === 'select') {
+          return `<label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-1">${esc(fl.label)}</span>
+            <select name="${esc(key)}" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+              <option value="">Not selected</option>
+              ${fl.options.map((o) => `<option value="${esc(o)}" ${v === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}
+            </select></label>`;
+        }
+        if (fl.type === 'radio') {
+          return `<fieldset class="block"><legend class="block text-label-sm text-light-on-surface-variant mb-1">${esc(fl.label)}</legend>
+            <div class="flex flex-wrap items-center gap-md py-1">
+              ${fl.options.map((o) => `<label class="inline-flex items-center gap-xs text-body-sm cursor-pointer"><input type="radio" name="${esc(key)}" value="${esc(o)}" ${v === o ? 'checked' : ''} class="border-light-outline text-light-primary focus:ring-0" />${esc(o)}</label>`).join('')}
+            </div></fieldset>`;
+        }
+        if (fl.type === 'multicheck') {
+          const arr = Array.isArray(v) ? v : [];
+          return `<fieldset class="block md:col-span-2"><legend class="block text-label-sm text-light-on-surface-variant mb-1">${esc(fl.label)}</legend>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-xs">
+              ${fl.options.map((o) => `<label class="flex items-center gap-xs px-sm py-xs rounded-sm border ${arr.includes(o) ? 'border-light-primary/40 bg-light-primary-container/25' : 'border-light-outline-subtle bg-light-surface'} cursor-pointer text-body-sm">
+                <input type="checkbox" name="${esc(key)}" value="${esc(o)}" ${arr.includes(o) ? 'checked' : ''} class="rounded-sm border-light-outline text-light-primary focus:ring-0" />
+                <span>${esc(o)}</span></label>`).join('')}
+            </div></fieldset>`;
+        }
+        if (fl.type === 'checkbox') {
+          return `<div class="flex items-end pb-1"><label class="inline-flex items-center gap-xs cursor-pointer text-body-sm">
+            <input type="checkbox" name="${esc(key)}" ${v ? 'checked' : ''} class="rounded-sm border-light-outline text-light-primary focus:ring-0" />
+            <span>${esc(fl.label)}</span></label></div>`;
+        }
+        if (fl.type === 'date' || fl.type === 'number') {
+          return `<label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-1">${esc(fl.label)}</span>
+            <input type="${fl.type}" name="${esc(key)}" value="${esc(v || '')}" placeholder="${esc(fl.placeholder || '')}" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" /></label>`;
+        }
+        return `<label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-1">${esc(fl.label)}</span>
+          <input type="text" name="${esc(key)}" value="${esc(v || '')}" placeholder="${esc(fl.placeholder || '')}" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" /></label>`;
+      };
+
+      return `
+        <div class="bg-light-surface border-b border-light-outline-subtle px-lg py-md flex flex-wrap items-center justify-between gap-md shrink-0">
+          <div class="flex items-center gap-md min-w-0">
+            <button type="button" data-act="close-meta-workspace" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-primary hover:bg-light-primary-container shrink-0">${icon('arrow_back', 16)}Back to stakeholders</button>
+            <div class="min-w-0">
+              <div class="flex items-center gap-xs flex-wrap">
+                <h1 class="font-headline text-title-lg truncate">Metadata forms · ${esc(ST.fullName(s))}</h1>
+                ${chip(s.id, 'neutral')}
+              </div>
+              <p class="text-body-sm text-light-on-surface-variant truncate">${esc(s.organisation || s.personType)} · ${ST.METADATA_FORMS.length} forms in library</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-sm">
+            <button type="button" data-act="metadata-io" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('sync_alt', 16)}Bulk upload / download</button>
+          </div>
+        </div>
+        <div class="flex-1 min-h-0 flex">
+          <!-- Left: Form library -->
+          <aside aria-label="Metadata form library" class="w-80 shrink-0 bg-light-surface border-r border-light-outline-subtle flex flex-col min-h-0">
+            <div class="p-md border-b border-light-outline-subtle flex flex-col gap-xs">
+              <label class="relative block">
+                <span class="sr-only">Search metadata forms</span>
+                <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted">${icon('search', 16)}</span>
+                <input id="metaSearch" type="search" value="${esc(S.metaQ)}" placeholder="Search metadata form…" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-xs pl-8 pr-sm focus:border-light-primary focus:ring-0" />
+              </label>
+              <div class="grid grid-cols-2 gap-xs">
+                <select id="metaCatSel" aria-label="Form category" class="rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm py-1 pl-xs pr-6 focus:border-light-primary focus:ring-0">
+                  <option value="">All categories</option>
+                  ${categories.map((c) => `<option value="${esc(c)}" ${S.metaCat === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                </select>
+                <select id="metaFilterSel" aria-label="Completion filter" class="rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm py-1 pl-xs pr-6 focus:border-light-primary focus:ring-0">
+                  <option value="">All statuses</option>
+                  <option value="filled" ${S.metaFilter === 'filled' ? 'selected' : ''}>Has answers</option>
+                  <option value="empty" ${S.metaFilter === 'empty' ? 'selected' : ''}>Not started</option>
+                </select>
+              </div>
+            </div>
+            <ul class="flex-1 overflow-y-auto divide-y divide-light-outline-subtle">
+              ${library.map((form) => {
+                const st = countForm(form);
+                const on = form.id === activeForm.id;
+                const pct = st.total ? Math.round((st.filled / st.total) * 100) : 0;
+                return `
+                  <li>
+                    <button type="button" data-select-meta-form="${esc(form.id)}" class="w-full text-left px-md py-sm transition-colors ${on ? 'bg-light-primary-container/35 border-l-2 border-light-primary' : 'hover:bg-light-surface-subtle'}">
+                      <div class="flex items-start justify-between gap-xs">
+                        <span class="text-label-md ${on ? 'text-light-primary font-semibold' : 'text-light-on-surface'} leading-snug">${esc(form.name)}</span>
+                        <span class="text-label-sm tabular-nums text-light-on-surface-muted shrink-0">${st.filled}/${st.total}</span>
+                      </div>
+                      <p class="text-label-sm text-light-on-surface-muted mt-0.5">${esc(form.category)} · ${form.pages.length} ${form.pages.length === 1 ? 'page' : 'pages'}</p>
+                      <div class="mt-xs h-1 rounded-full bg-light-surface-container overflow-hidden"><div class="h-full bg-light-primary rounded-full" style="width:${pct}%"></div></div>
+                    </button>
+                  </li>`;
+              }).join('') || '<li class="p-md text-body-sm text-light-on-surface-muted text-center">No forms match your search.</li>'}
+            </ul>
+          </aside>
+
+          <!-- Right: Multi-page form runner -->
+          <div class="flex-1 min-w-0 flex flex-col min-h-0 bg-light-surface-wave">
+            <form id="frmMetadata" class="flex-1 min-h-0 flex flex-col">
+              <div class="bg-light-surface border-b border-light-outline-subtle px-lg py-md">
+                <div class="flex flex-wrap items-start justify-between gap-md">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-xs flex-wrap">
+                      <h2 class="text-title-md font-semibold">${esc(activeForm.name)}</h2>
+                      ${chip(activeForm.category, 'neutral')}
+                      ${chip(`${activeStats.filled} of ${activeStats.total} answered`, activeStats.filled === activeStats.total ? 'success' : activeStats.filled > 0 ? 'info' : 'neutral')}
+                    </div>
+                    <p class="text-body-sm text-light-on-surface-variant mt-0.5">${esc(activeForm.description)}</p>
+                  </div>
+                  <button type="submit" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0">${icon('save', 16)}Save form</button>
+                </div>
+
+                ${activeForm.pages.length > 1 ? `
+                  <nav aria-label="Form pages" class="mt-md flex items-center gap-xs flex-wrap">
+                    ${activeForm.pages.map((pg, idx) => {
+                      const on = idx === pageIdx;
+                      const pFilled = pg.fields.filter((fl) => {
+                        const v = fvals[fl.id];
+                        return Array.isArray(v) ? v.length > 0 : (v !== undefined && v !== '' && v !== false);
+                      }).length;
+                      return `<button type="button" data-meta-page="${idx}" aria-current="${on ? 'step' : 'false'}" class="inline-flex items-center gap-xs px-md py-xs rounded-sm text-label-md border transition-colors ${on ? 'bg-light-primary-container text-light-primary border-light-primary font-semibold' : 'bg-light-surface text-light-on-surface-variant border-light-outline-subtle hover:bg-light-surface-subtle'}">
+                        <span>${esc(pg.title)}</span>
+                        <span class="text-label-sm opacity-80">(${pFilled}/${pg.fields.length})</span>
+                      </button>`;
+                    }).join('')}
+                  </nav>` : ''}
+
+                <div class="mt-sm pt-sm border-t border-light-outline-subtle flex flex-wrap items-center justify-between gap-sm">
+                  <label class="relative w-64">
+                    <span class="sr-only">Filter fields on this page</span>
+                    <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted">${icon('filter_list', 16)}</span>
+                    <input id="metaFieldSearch" type="search" value="${esc(S.metaFieldQ)}" placeholder="Filter fields on this page…" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-1 pl-8 pr-sm focus:border-light-primary focus:ring-0" />
+                  </label>
+                  <label class="inline-flex items-center gap-xs text-body-sm text-light-on-surface-variant cursor-pointer">
+                    <input id="metaUnansweredChk" type="checkbox" ${S.metaUnanswered ? 'checked' : ''} class="rounded-sm border-light-outline text-light-primary focus:ring-0" />
+                    <span>Show unanswered fields only</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="flex-1 overflow-y-auto p-lg">
+                <div class="max-w-4xl bg-light-surface border border-light-outline-subtle rounded-md p-lg">
+                  <h3 class="text-title-sm font-semibold mb-md">${esc(activePage.title)}</h3>
+                  ${pageFields.length
+                    ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-md">${pageFields.map(fieldControl).join('')}</div>`
+                    : `<p class="text-body-sm text-light-on-surface-muted py-lg text-center">No fields on this page match your filter.</p>`}
+                </div>
+              </div>
+
+              <div class="bg-light-surface border-t border-light-outline-subtle px-lg py-sm flex items-center justify-between gap-md shrink-0">
+                <span class="text-label-sm text-light-on-surface-muted">Page ${pageIdx + 1} of ${activeForm.pages.length}</span>
+                <div class="flex items-center gap-sm">
+                  ${pageIdx > 0 ? `<button type="button" data-meta-page="${pageIdx - 1}" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('chevron_left', 16)}Previous page</button>` : ''}
+                  ${pageIdx < activeForm.pages.length - 1
+                    ? `<button type="button" data-meta-page="${pageIdx + 1}" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Next page${icon('chevron_right', 16)}</button>`
+                    : `<button type="submit" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('save', 16)}Save form</button>`}
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>`;
+    }
+
+    function captureActiveMetadataPage() {
+      const formEl = $('frmMetadata');
+      const s = S.activeId ? ST.stakeholderById(S.activeId) : null;
+      if (!formEl || !s) return;
+      const activeForm = ST.METADATA_FORMS.find((f) => f.id === S.metaFormId);
+      if (!activeForm) return;
+      const activePage = activeForm.pages[S.metaPageIdx || 0];
+      if (!activePage) return;
+      s.metadata = s.metadata || {};
+      s.metadata[activeForm.id] = s.metadata[activeForm.id] || {};
+      activePage.fields.forEach((fl) => {
+        const key = `mf__${activeForm.id}__${fl.id}`;
+        if (fl.type === 'multicheck') {
+          const boxes = [...formEl.querySelectorAll(`input[name="${CSS.escape(key)}"]`)];
+          if (boxes.length) s.metadata[activeForm.id][fl.id] = boxes.filter((b) => b.checked).map((b) => b.value);
+        } else if (fl.type === 'radio') {
+          const radios = [...formEl.querySelectorAll(`input[name="${CSS.escape(key)}"]`)];
+          if (radios.length) {
+            const picked = radios.find((r) => r.checked);
+            if (picked) s.metadata[activeForm.id][fl.id] = picked.value;
+          }
+        } else if (fl.type === 'checkbox') {
+          const el = formEl.querySelector(`input[name="${CSS.escape(key)}"]`);
+          if (el) s.metadata[activeForm.id][fl.id] = el.checked;
+        } else {
+          const el = formEl.querySelector(`[name="${CSS.escape(key)}"]`);
+          if (el) s.metadata[activeForm.id][fl.id] = el.value.trim();
+        }
+      });
+    }
+
+    function paintSplit() {
+      const show = S.tab === 'stakeholders' && !S.metaWorkspace;
+      const panel = $('stkPanel'), split = $('stkSplit'), rail = $('stkRail');
+      if (!panel || !split || !rail) return;
+      rail.style.display = show ? '' : 'none';
+      split.style.display = show ? '' : 'none';
+      const open = show && panelState.open && !!S.activeId;
+      panel.style.display = open ? '' : 'none';
+      panel.style.width = clampPanel(panelState.width) + 'px';
+      split.style.cursor = open ? 'col-resize' : 'default';
+      split.setAttribute('aria-valuenow', open ? panelState.width : 0);
+      const btn = split.querySelector('button');
+      if (btn) {
+        btn.setAttribute('aria-expanded', String(open));
+        btn.setAttribute('aria-label', `${open ? 'Collapse' : 'Expand'} details panel`);
+        btn.title = `${open ? 'Collapse' : 'Expand'} details panel`;
+        btn.firstElementChild.textContent = open ? 'chevron_right' : 'chevron_left';
+      }
+    }
+
+    /* Mount stable layout once so drag-resize works smoothly */
+    $('bareMain').innerHTML = `
+      <div class="flex-1 min-h-0 flex">
+        <div id="stkMain" class="flex-1 min-w-0 flex flex-col min-h-0 bg-light-surface-wave"></div>
+        <div id="stkSplit" class="ks-split" role="separator" aria-orientation="vertical" tabindex="0" aria-controls="stkPanel" aria-valuemin="${PANEL_MIN}" aria-valuemax="${PANEL_MAX}" aria-label="Resize stakeholder details panel. Press Enter to collapse or expand.">
+          <button type="button" class="ks-split-btn"><span class="material-symbols-outlined" style="font-size:16px" aria-hidden="true">chevron_left</span></button>
+        </div>
+        <aside id="stkPanel" aria-label="Stakeholder details" class="shrink-0 bg-light-surface border-l border-light-outline-subtle flex flex-col min-h-0"></aside>
+        <aside id="stkRail" aria-label="Stakeholder tools"></aside>
+      </div>`;
+
+    /* Wire splitter drag + keyboard + double-click reset + collapse button */
+    (() => {
+      const split = $('stkSplit');
+      const btn = split.querySelector('button');
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!S.activeId && store.stakeholders[0]) S.activeId = store.stakeholders[0].id;
+        panelState.open = !panelState.open;
+        savePanelState();
+        render();
+      });
+      split.addEventListener('dblclick', (e) => {
+        if (e.target.closest('button')) return;
+        panelState.width = PANEL_DEF;
+        panelState.open = true;
+        savePanelState();
+        paintSplit();
+      });
+      split.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button') || !panelState.open) return;
+        e.preventDefault();
+        split.setPointerCapture(e.pointerId);
+        const startX = e.clientX, startW = panelState.width;
+        split.classList.add('ks-drag');
+        document.body.classList.add('ks-dragging');
+        const move = (ev) => {
+          panelState.width = clampPanel(startW + (startX - ev.clientX));
+          paintSplit();
+        };
+        const up = () => {
+          split.classList.remove('ks-drag');
+          document.body.classList.remove('ks-dragging');
+          split.removeEventListener('pointermove', move);
+          split.removeEventListener('pointerup', up);
+          split.removeEventListener('pointercancel', up);
+          savePanelState();
+        };
+        split.addEventListener('pointermove', move);
+        split.addEventListener('pointerup', up);
+        split.addEventListener('pointercancel', up);
+      });
+      split.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (!S.activeId && store.stakeholders[0]) S.activeId = store.stakeholders[0].id;
+          panelState.open = !panelState.open;
+          savePanelState();
+          render();
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          panelState.width = PANEL_DEF;
+          savePanelState();
+          paintSplit();
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          const step = e.shiftKey ? 40 : 16;
+          panelState.open = true;
+          panelState.width = clampPanel(panelState.width + (e.key === 'ArrowLeft' ? step : -step));
+          savePanelState();
+          paintSplit();
+        }
+      });
+      window.addEventListener('resize', paintSplit);
+      document.addEventListener('ks:rail', renderRail);
+    })();
+
+    function render() {
+      if (S.metaWorkspace) {
+        $('stkMain').innerHTML = renderMetadataWorkspace();
+        $('stkPanel').innerHTML = '';
+        paintSplit();
+        return;
+      }
+      const mainBody = S.tab === 'stakeholders' ? renderStakeholdersTab()
+        : S.tab === 'groups' ? renderGroupsTab()
+        : renderSubjectsTab();
+
+      $('stkMain').innerHTML = `${renderHeader()}<div class="flex-1 min-h-0 overflow-y-auto">${mainBody}</div>`;
+      $('stkPanel').innerHTML = S.tab === 'stakeholders' && panelState.open ? renderInspector() : '';
+      renderRail();
+      paintSplit();
+    }
+
+    /* ---------- Dialogs ---------- */
+    function openCreateStakeholder() {
+      KS.dialog({
+        title: 'Create stakeholder',
+        confirm: 'Create stakeholder',
+        size: 'max-w-lg',
+        body: `
+          <div class="flex flex-col gap-sm">
+            <div class="grid grid-cols-2 gap-sm">
+              <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Person type</span>
+                <select id="csType" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm">
+                  <option value="Consultee">Consultee</option>
+                  <option value="Agent">Agent</option>
+                </select>
+              </label>
+              <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Username *</span>
+                <input id="csUser" type="text" placeholder="e.g. j.smith" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm" />
+              </label>
+            </div>
+            <div class="grid grid-cols-2 gap-sm">
+              <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Given name</span>
+                <input id="csGiven" type="text" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm" />
+              </label>
+              <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Family name *</span>
+                <input id="csFamily" type="text" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm" />
+              </label>
+            </div>
+            <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Organisation</span>
+              <input id="csOrg" type="text" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm" />
+            </label>
+            <div class="grid grid-cols-2 gap-sm">
+              <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Email</span>
+                <input id="csEmail" type="email" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm" />
+              </label>
+              <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Preferred contact</span>
+                <select id="csPref" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm">
+                  <option value="Email">Email</option>
+                  <option value="Post">Post</option>
+                  <option value="Phone">Phone</option>
+                  <option value="No preference">No preference</option>
+                  <option value="No further contact">No further contact</option>
+                </select>
+              </label>
+            </div>
+            <label class="flex items-center gap-xs text-body-sm cursor-pointer">
+              <input id="csStat" type="checkbox" class="rounded-sm border-light-outline text-light-primary focus:ring-0" />
+              <span>Is Statutory Stakeholder</span>
+            </label>
+            <p id="csErr" role="alert" class="hidden text-body-sm text-light-error"></p>
+          </div>`,
+        onConfirm: (b) => {
+          const username = b.querySelector('#csUser').value.trim();
+          const familyName = b.querySelector('#csFamily').value.trim();
+          const err = b.querySelector('#csErr');
+          if (!username) { err.textContent = 'Username is required.'; err.classList.remove('hidden'); return false; }
+          if (!familyName) { err.textContent = 'Family name is required.'; err.classList.remove('hidden'); return false; }
+          const rec = {
+            id: ST.nextId(), oldId: '', username, title: '',
+            givenName: b.querySelector('#csGiven').value.trim(),
+            familyName,
+            organisation: b.querySelector('#csOrg').value.trim(),
+            personType: b.querySelector('#csType').value,
+            statutory: b.querySelector('#csStat').checked,
+            status: 'Active',
+            email: b.querySelector('#csEmail').value.trim(),
+            phone: '', address1: '', address2: '', address3: '', town: '', postcode: '', addressType: 'Work',
+            preferredContact: b.querySelector('#csPref').value,
+            emailFormat: 'HTML', emailFrequency: 'Immediately', noCommentEmails: false,
+            groups: [], subjects: [], agentId: '', notes: '',
+            created: today(), modified: today(), comments: [],
+          };
+          store.stakeholders.unshift(rec);
+          ST.save();
+          S.tab = 'stakeholders';
+          S.activeId = rec.id;
+          S.detailTab = 'profile';
+          panelState.open = true;
+          savePanelState();
+          render();
+          KS.toast(`Created stakeholder ${ST.fullName(rec)}`);
+        },
+      });
+    }
+
+    function openCustomViewBuilder(existingView = null) {
+      const isUpdate = !!existingView;
+      let selectedCols = existingView && Array.isArray(existingView.customCols) && existingView.customCols.length
+        ? structuredClone(existingView.customCols)
+        : activeTableCols().map((c) => ({ ...c, defaultLabel: c.label }));
+      let sourceMode = 'profile'; // 'profile' | 'metadata'
+      let chosenFormId = ST.METADATA_FORMS[0].id;
+      let fieldQ = '';
+
+      const box = KS.dialog({
+        title: isUpdate ? 'Update Custom View' : 'Create Custom View',
+        confirm: isUpdate ? 'Update table view' : 'Create table view',
+        size: 'max-w-4xl',
+        body: `
+          <div class="flex flex-col gap-md">
+            <div class="flex flex-wrap items-end gap-md pb-sm border-b border-light-outline-subtle">
+              <label class="flex-1 min-w-[220px]">
+                <span class="block text-label-sm text-light-on-surface-variant mb-0.5">Table view name (max 30 characters) *</span>
+                <input id="cvName" type="text" maxlength="30" value="${esc(existingView ? existingView.name : '')}" placeholder="e.g. Statutory + Flood Remit" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+              </label>
+              <label class="inline-flex items-center gap-xs py-xs cursor-pointer text-body-sm" title="View available to all users">
+                <input id="cvSystem" type="checkbox" ${existingView && existingView.system ? 'checked' : ''} class="rounded-sm border-light-outline text-light-primary focus:ring-0" />
+                <span>System View <span class="text-light-on-surface-muted">(available to all)</span></span>
+              </label>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+              <!-- Left column: Select fields -->
+              <div class="flex flex-col gap-sm border border-light-outline-subtle rounded-md p-sm bg-light-surface-subtle/40">
+                <h3 class="text-label-md font-semibold">Select fields for your table view</h3>
+                <div class="flex items-center gap-md text-body-sm">
+                  <label class="inline-flex items-center gap-xs cursor-pointer"><input type="radio" name="cvSource" value="profile" checked class="border-light-outline text-light-primary focus:ring-0" />Profile data</label>
+                  <label class="inline-flex items-center gap-xs cursor-pointer"><input type="radio" name="cvSource" value="metadata" class="border-light-outline text-light-primary focus:ring-0" />Metadata form</label>
+                </div>
+                <div id="cvFormPickWrap" class="hidden">
+                  <select id="cvFormSel" aria-label="Search metadata form" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                    ${ST.METADATA_FORMS.map((f) => `<option value="${esc(f.id)}">${esc(f.name)} (${f.category})</option>`).join('')}
+                  </select>
+                </div>
+                <label class="relative block">
+                  <span class="sr-only">Filter available fields</span>
+                  <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted">${icon('search', 16)}</span>
+                  <input id="cvFieldSearch" type="search" placeholder="Search fields…" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-1 pl-8 pr-sm focus:border-light-primary focus:ring-0" />
+                </label>
+                <div id="cvAvailable" class="h-72 overflow-y-auto bg-light-surface border border-light-outline-subtle rounded-sm divide-y divide-light-outline-subtle"></div>
+              </div>
+
+              <!-- Right column: Reorder and rename -->
+              <div class="flex flex-col gap-sm border border-light-outline-subtle rounded-md p-sm bg-light-surface-subtle/40">
+                <div class="flex items-center justify-between gap-xs">
+                  <h3 class="text-label-md font-semibold">Reorder and rename selected fields</h3>
+                  <span id="cvCount" class="text-label-sm text-light-on-surface-muted"></span>
+                </div>
+                <p class="text-label-sm text-light-on-surface-muted">Drag rows or use arrows to reorder. Edit any label to rename the column header.</p>
+                <ul id="cvSelected" class="h-[316px] overflow-y-auto flex flex-col gap-xs"></ul>
+              </div>
+            </div>
+            <p id="cvErr" role="alert" class="hidden text-body-sm text-light-error"></p>
+          </div>`,
+        onConfirm: (b) => {
+          const name = b.querySelector('#cvName').value.trim();
+          const err = b.querySelector('#cvErr');
+          if (!name) { err.textContent = 'Table view name is required.'; err.classList.remove('hidden'); return false; }
+          if (!selectedCols.length) { err.textContent = 'Select at least one field for your table view.'; err.classList.remove('hidden'); return false; }
+          const system = b.querySelector('#cvSystem').checked;
+          const filters = { personType: S.fType, statutory: S.fStatutory, preferredContact: S.fContact, group: S.fGroup, subject: S.fSubject, status: S.fStatus };
+          if (isUpdate) {
+            existingView.name = name;
+            existingView.system = system;
+            existingView.customCols = selectedCols;
+            existingView.hiddenCols = [];
+            existingView.filters = filters;
+            S.viewId = existingView.id;
+            S.hiddenCols = new Set();
+            ST.save();
+            render();
+            KS.toast(`Updated custom view "${name}"`);
+          } else {
+            const id = 'view-' + Date.now().toString(36);
+            store.views.push({ id, name, system, customCols: selectedCols, hiddenCols: [], filters });
+            S.viewId = id;
+            S.hiddenCols = new Set();
+            ST.save();
+            render();
+            KS.toast(`Created custom view "${name}"`);
+          }
+        },
+      });
+
+      const paintAvailable = () => {
+        const q = fieldQ.trim().toLowerCase();
+        const availEl = box.querySelector('#cvAvailable');
+        const hasKey = (k) => selectedCols.some((c) => c.key === k);
+        if (sourceMode === 'profile') {
+          const list = PROFILE_FIELDS.filter((f) => !q || f.label.toLowerCase().includes(q));
+          availEl.innerHTML = list.map((f) => `
+            <label class="flex items-center gap-xs px-sm py-xs hover:bg-light-surface-subtle cursor-pointer text-body-sm">
+              <input type="checkbox" data-cv-add-profile="${esc(f.id)}" ${hasKey(f.id) ? 'checked' : ''} class="rounded-sm border-light-outline text-light-primary focus:ring-0" />
+              <span class="flex-1 truncate">${esc(f.label)}</span>
+            </label>`).join('') || '<p class="p-md text-body-sm text-light-on-surface-muted text-center">No matching profile fields.</p>';
+        } else {
+          const form = ST.METADATA_FORMS.find((f) => f.id === chosenFormId) || ST.METADATA_FORMS[0];
+          const fields = form.pages.flatMap((pg) => pg.fields.map((fl) => ({ ...fl, pageTitle: pg.title })))
+            .filter((fl) => !q || `${fl.label} ${fl.pageTitle}`.toLowerCase().includes(q));
+          availEl.innerHTML = fields.map((fl) => {
+            const key = `meta:${form.id}:${fl.id}`;
+            return `<label class="flex items-center gap-xs px-sm py-xs hover:bg-light-surface-subtle cursor-pointer text-body-sm">
+              <input type="checkbox" data-cv-add-meta="${esc(key)}" data-form-id="${esc(form.id)}" data-field-id="${esc(fl.id)}" data-label="${esc(fl.label)}" ${hasKey(key) ? 'checked' : ''} class="rounded-sm border-light-outline text-light-primary focus:ring-0" />
+              <span class="flex-1 min-w-0"><span class="block truncate">${esc(fl.label)}</span><span class="block text-label-sm text-light-on-surface-muted truncate">${esc(fl.pageTitle)}</span></span>
+            </label>`;
+          }).join('') || '<p class="p-md text-body-sm text-light-on-surface-muted text-center">No matching form fields.</p>';
+        }
+      };
+
+      const paintSelected = () => {
+        box.querySelector('#cvCount').textContent = `${selectedCols.length} ${selectedCols.length === 1 ? 'column' : 'columns'}`;
+        box.querySelector('#cvSelected').innerHTML = selectedCols.map((c, idx) => {
+          const srcLabel = c.source === 'metadata'
+            ? (ST.METADATA_FORMS.find((f) => f.id === c.formId)?.name || 'Metadata')
+            : 'Profile';
+          return `
+            <li draggable="true" data-cv-idx="${idx}" class="flex items-center gap-xs p-xs rounded-sm border border-light-outline-subtle bg-light-surface">
+              <span class="cursor-grab text-light-on-surface-muted shrink-0" title="Drag to reorder">${icon('drag_indicator', 16)}</span>
+              <div class="flex-1 min-w-0">
+                <input type="text" data-cv-rename="${idx}" value="${esc(c.label)}" aria-label="Column label" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface px-xs py-0.5 text-body-sm focus:border-light-primary focus:ring-0" />
+                <span class="block text-[11px] text-light-on-surface-muted truncate mt-0.5">${esc(srcLabel)}</span>
+              </div>
+              <div class="flex items-center gap-0.5 shrink-0">
+                <button type="button" data-cv-move="${idx}" data-dir="-1" ${idx === 0 ? 'disabled' : ''} title="Move up" class="p-0.5 rounded-sm hover:bg-light-surface-subtle disabled:opacity-30">${icon('arrow_upward', 15)}</button>
+                <button type="button" data-cv-move="${idx}" data-dir="1" ${idx === selectedCols.length - 1 ? 'disabled' : ''} title="Move down" class="p-0.5 rounded-sm hover:bg-light-surface-subtle disabled:opacity-30">${icon('arrow_downward', 15)}</button>
+                <button type="button" data-cv-rem="${idx}" title="Remove column" class="p-0.5 rounded-sm text-light-on-surface-muted hover:text-light-error">${icon('close', 15)}</button>
+              </div>
+            </li>`;
+        }).join('') || '<li class="p-md text-body-sm text-light-on-surface-muted text-center">No fields selected yet.</li>';
+      };
+
+      let dragIdx = null;
+      box.addEventListener('dragstart', (e) => {
+        const li = e.target.closest('[data-cv-idx]');
+        if (li) dragIdx = Number(li.dataset.cvIdx);
+      });
+      box.addEventListener('dragover', (e) => { if (e.target.closest('[data-cv-idx]')) e.preventDefault(); });
+      box.addEventListener('drop', (e) => {
+        const li = e.target.closest('[data-cv-idx]');
+        if (!li || dragIdx === null) return;
+        e.preventDefault();
+        const to = Number(li.dataset.cvIdx);
+        if (to !== dragIdx) {
+          const [moved] = selectedCols.splice(dragIdx, 1);
+          selectedCols.splice(to, 0, moved);
+          paintSelected();
+        }
+        dragIdx = null;
+      });
+
+      box.addEventListener('change', (e) => {
+        const t = e.target;
+        if (t.name === 'cvSource') {
+          sourceMode = t.value;
+          box.querySelector('#cvFormPickWrap').classList.toggle('hidden', sourceMode !== 'metadata');
+          paintAvailable();
+          return;
+        }
+        if (t.id === 'cvFormSel') { chosenFormId = t.value; paintAvailable(); return; }
+        if (t.dataset.cvAddProfile) {
+          const id = t.dataset.cvAddProfile;
+          if (t.checked) {
+            const pf = PROFILE_FIELDS.find((x) => x.id === id);
+            if (pf && !selectedCols.some((c) => c.key === id)) selectedCols.push({ key: id, source: 'profile', fieldId: id, label: pf.label, defaultLabel: pf.label });
+          } else {
+            selectedCols = selectedCols.filter((c) => c.key !== id);
+          }
+          paintSelected();
+          return;
+        }
+        if (t.dataset.cvAddMeta) {
+          const key = t.dataset.cvAddMeta;
+          if (t.checked) {
+            if (!selectedCols.some((c) => c.key === key)) {
+              selectedCols.push({ key, source: 'metadata', formId: t.dataset.formId, fieldId: t.dataset.fieldId, label: t.dataset.label, defaultLabel: t.dataset.label });
+            }
+          } else {
+            selectedCols = selectedCols.filter((c) => c.key !== key);
+          }
+          paintSelected();
+        }
+      });
+
+      box.addEventListener('input', (e) => {
+        const t = e.target;
+        if (t.id === 'cvFieldSearch') { fieldQ = t.value; paintAvailable(); return; }
+        if (t.dataset.cvRename !== undefined) {
+          const idx = Number(t.dataset.cvRename);
+          if (selectedCols[idx]) selectedCols[idx].label = t.value;
+        }
+      });
+
+      box.addEventListener('click', (e) => {
+        const mv = e.target.closest('[data-cv-move]');
+        if (mv && !mv.disabled) {
+          const i = Number(mv.dataset.cvMove), j = i + Number(mv.dataset.dir);
+          if (j >= 0 && j < selectedCols.length) {
+            [selectedCols[i], selectedCols[j]] = [selectedCols[j], selectedCols[i]];
+            paintSelected();
+          }
+          return;
+        }
+        const rm = e.target.closest('[data-cv-rem]');
+        if (rm) {
+          selectedCols.splice(Number(rm.dataset.cvRem), 1);
+          paintAvailable();
+          paintSelected();
+        }
+      });
+
+      paintAvailable();
+      paintSelected();
+    }
+
+    function openMetadataDialog() {
+      KS.dialog({
+        title: 'Metadata upload / download',
+        confirm: 'Download metadata CSV',
+        cancel: 'Close',
+        body: `
+          <p class="text-body-sm text-light-on-surface-variant mb-md">Download stakeholder metadata as CSV for bulk editing, or upload a metadata zip file to update records.</p>
+          <div class="rounded-md border border-dashed border-light-outline p-md text-center">
+            ${icon('upload_file', 28, 'text-light-on-surface-muted')}
+            <p class="text-body-sm mt-xs">Choose a metadata CSV or zip file to upload (simulated in prototype)</p>
+            <input id="metaFile" type="file" accept=".csv,.zip" class="mt-sm text-body-sm" />
+          </div>`,
+        onConfirm: () => {
+          downloadCsv(filteredStakeholders(), `stakeholder-metadata-${today()}.csv`);
+          KS.toast('Downloaded stakeholder metadata CSV');
+        },
+      });
+    }
+
+    function openAddMembersToGroup(g) {
+      const picked = new Set();
+      const box = KS.dialog({
+        title: `Add stakeholders to "${g.name}"`,
+        confirm: 'Add selected (0)',
+        size: 'max-w-3xl',
+        body: `
+          <div class="flex flex-col gap-sm">
+            <p class="text-body-sm text-light-on-surface-variant">Search by <b>Person ID</b>, <b>User ID</b>, name, organisation or email. All matching records are shown (no 10-item cap).</p>
+            <div class="flex items-center gap-sm">
+              <label class="relative flex-1">
+                <span class="sr-only">Search stakeholders to add</span>
+                <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted">${icon('search', 16)}</span>
+                <input id="gmAddSearch" type="search" placeholder="e.g. IOOF Pension, 94769, CIMIC, BHP…" class="w-full rounded-sm border border-light-outline bg-light-surface text-body-sm py-xs pl-8 pr-sm focus:border-light-primary focus:ring-0" />
+              </label>
+              <button type="button" id="gmSelAll" class="px-sm py-xs rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle shrink-0">Select all matching</button>
+            </div>
+            <div id="gmMeta" class="text-label-sm text-light-on-surface-muted"></div>
+            <div class="border border-light-outline-subtle rounded-md max-h-80 overflow-y-auto">
+              <table class="w-full text-left border-collapse text-body-sm">
+                <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant sticky top-0">
+                  <tr>
+                    <th class="w-9 px-sm py-xs"></th>
+                    <th class="px-sm py-xs font-semibold">Person ID</th>
+                    <th class="px-sm py-xs font-semibold">User ID</th>
+                    <th class="px-sm py-xs font-semibold">Full Name</th>
+                    <th class="px-sm py-xs font-semibold">Organisation</th>
+                  </tr>
+                </thead>
+                <tbody id="gmAddRows" class="divide-y divide-light-outline-subtle"></tbody>
+              </table>
+            </div>
+          </div>`,
+        onConfirm: () => {
+          if (!picked.size) return false;
+          let added = 0;
+          store.stakeholders.forEach((s) => {
+            if (picked.has(s.id)) {
+              s.groups = s.groups || [];
+              if (!s.groups.includes(g.id)) { s.groups.push(g.id); added++; }
+            }
+          });
+          ST.save();
+          render();
+          KS.toast(`Added ${added} ${added === 1 ? 'stakeholder' : 'stakeholders'} to ${g.name}`);
+        },
+      });
+      const confirmBtn = box.querySelector('[data-confirm]');
+      const paint = () => {
+        const q = (box.querySelector('#gmAddSearch')?.value || '').trim().toLowerCase();
+        const candidates = store.stakeholders
+          .filter((s) => !(s.groups || []).includes(g.id))
+          .filter((s) => !q || `${s.id} ${s.username} ${ST.fullName(s)} ${s.organisation} ${s.email}`.toLowerCase().includes(q))
+          .toSorted((a, b) => a.username.localeCompare(b.username));
+        box.querySelector('#gmMeta').textContent = `${candidates.length} available ${candidates.length === 1 ? 'stakeholder' : 'stakeholders'} match${q ? ` "${q}"` : ''} · ${picked.size} selected`;
+        if (confirmBtn) confirmBtn.textContent = `Add selected (${picked.size})`;
+        box.querySelector('#gmAddRows').innerHTML = candidates.length ? candidates.map((s) => `
+          <tr class="hover:bg-light-surface-subtle cursor-pointer" data-gm-row="${esc(s.id)}">
+            <td class="px-sm py-xs"><input type="checkbox" data-gm-pick="${esc(s.id)}" ${picked.has(s.id) ? 'checked' : ''} class="rounded-sm border-light-outline text-light-primary focus:ring-0" /></td>
+            <td class="px-sm py-xs font-mono text-mono-sm text-light-on-surface-variant">${esc(s.id)}</td>
+            <td class="px-sm py-xs font-mono text-mono-sm font-medium text-light-on-surface">${esc(s.username)}</td>
+            <td class="px-sm py-xs">${esc(ST.fullName(s))}</td>
+            <td class="px-sm py-xs text-light-on-surface-variant">${esc(s.organisation || '—')}</td>
+          </tr>`).join('') : `<tr><td colspan="5" class="p-md text-center text-light-on-surface-muted">No matching stakeholders available to add.</td></tr>`;
+      };
+      box.addEventListener('input', (e) => { if (e.target.id === 'gmAddSearch') paint(); });
+      box.addEventListener('click', (e) => {
+        if (e.target.id === 'gmSelAll') {
+          box.querySelectorAll('[data-gm-pick]').forEach((cb) => picked.add(cb.dataset.gmPick));
+          paint();
+          return;
+        }
+        const cb = e.target.closest('[data-gm-pick]');
+        if (cb) {
+          if (cb.checked) picked.add(cb.dataset.gmPick); else picked.delete(cb.dataset.gmPick);
+          paint();
+          return;
+        }
+        const row = e.target.closest('[data-gm-row]');
+        if (row) {
+          const id = row.dataset.gmRow;
+          if (picked.has(id)) picked.delete(id); else picked.add(id);
+          paint();
+        }
+      });
+      paint();
+      box.querySelector('#gmAddSearch')?.focus();
+    }
+
+    function openBulkGroup() {
+      KS.dialog({
+        title: `Add ${S.sel.size} selected to group`,
+        confirm: 'Add to group',
+        body: `
+          <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-xs">Choose an existing group</span>
+            <select id="bgSel" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm">
+              ${store.groups.map((g) => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}
+            </select>
+          </label>`,
+        onConfirm: (b) => {
+          const gid = b.querySelector('#bgSel').value;
+          store.stakeholders.forEach((s) => {
+            if (S.sel.has(s.id)) {
+              s.groups = s.groups || [];
+              if (!s.groups.includes(gid)) s.groups.push(gid);
+            }
+          });
+          ST.save();
+          render();
+          KS.toast(`Added ${S.sel.size} stakeholders to ${ST.groupById(gid)?.name || 'group'}`);
+        },
+      });
+    }
+
+    function openBulkSubject() {
+      KS.dialog({
+        title: `Add subject tag to ${S.sel.size} selected`,
+        confirm: 'Add subject',
+        body: `
+          <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-xs">Choose a subject tag</span>
+            <select id="bsSel" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm">
+              ${store.subjects.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}
+            </select>
+          </label>`,
+        onConfirm: (b) => {
+          const tid = b.querySelector('#bsSel').value;
+          store.stakeholders.forEach((s) => {
+            if (S.sel.has(s.id)) {
+              s.subjects = s.subjects || [];
+              if (!s.subjects.includes(tid)) s.subjects.push(tid);
+            }
+          });
+          ST.save();
+          render();
+          KS.toast(`Tagged ${S.sel.size} stakeholders with ${ST.subjectById(tid)?.name || 'subject'}`);
+        },
+      });
+    }
+
+    /* ---------- Events ---------- */
+    document.addEventListener('click', (e) => {
+      if (S.colMenuOpen && !e.target.closest('#colMenuPop') && !e.target.closest('[data-act="toggle-col-menu"]')) {
+        S.colMenuOpen = false;
+        render();
+      }
+      const tab = e.target.closest('[data-tab]');
+      if (tab) { S.tab = tab.dataset.tab; render(); return; }
+
+      const dtab = e.target.closest('[data-dtab]');
+      if (dtab) { S.detailTab = dtab.dataset.dtab; render(); return; }
+
+      const kpi = e.target.closest('[data-kpi]');
+      if (kpi) {
+        const k = kpi.dataset.kpi;
+        S.fStatutory = k === 'statutory' ? 'yes' : '';
+        S.fType = k === 'agents' ? 'Agent' : '';
+        S.fContact = k === 'optout' ? 'No further contact' : '';
+        render();
+        return;
+      }
+
+      const sort = e.target.closest('[data-sort]');
+      if (sort) {
+        const col = sort.dataset.sort;
+        if (S.sortBy === col) S.sortDir = S.sortDir === 'asc' ? 'desc' : 'asc';
+        else { S.sortBy = col; S.sortDir = 'asc'; }
+        render();
+        return;
+      }
+
+      if (e.target.closest('#stkRail [data-rail-toggle]')) {
+        KS.toggleRightRail();
+        renderRail();
+        return;
+      }
+
+      const railTab = e.target.closest('[data-rail-tab]');
+      if (railTab) {
+        const id = railTab.dataset.railTab;
+        if (!S.activeId && store.stakeholders[0]) S.activeId = store.stakeholders[0].id;
+        if (panelState.open && S.detailTab === id) panelState.open = false;
+        else { S.detailTab = id; panelState.open = true; }
+        savePanelState();
+        render();
+        return;
+      }
+
+      const openMetaForm = e.target.closest('[data-open-meta-form]');
+      if (openMetaForm) {
+        S.metaFormId = openMetaForm.dataset.openMetaForm;
+        S.metaPageIdx = 0;
+        S.metaFieldQ = '';
+        S.metaUnanswered = false;
+        S.metaWorkspace = true;
+        render();
+        return;
+      }
+
+      const selMetaForm = e.target.closest('[data-select-meta-form]');
+      if (selMetaForm) {
+        captureActiveMetadataPage();
+        S.metaFormId = selMetaForm.dataset.selectMetaForm;
+        S.metaPageIdx = 0;
+        S.metaFieldQ = '';
+        render();
+        return;
+      }
+
+      const metaPage = e.target.closest('[data-meta-page]');
+      if (metaPage) {
+        captureActiveMetadataPage();
+        S.metaPageIdx = parseInt(metaPage.dataset.metaPage, 10) || 0;
+        render();
+        return;
+      }
+
+      const openBtn = e.target.closest('[data-open]');
+      if (openBtn) {
+        S.activeId = openBtn.dataset.open;
+        panelState.open = true;
+        savePanelState();
+        render();
+        return;
+      }
+
+      const chipFlt = e.target.closest('[data-chip-filter]');
+      if (chipFlt) {
+        const key = chipFlt.dataset.chipFilter, val = chipFlt.dataset.chipVal;
+        S[key] = S[key] === val ? '' : val;
+        render();
+        return;
+      }
+
+      const openGrp = e.target.closest('[data-open-group]');
+      if (openGrp) {
+        S.tab = 'groups';
+        S.activeGroupId = openGrp.dataset.openGroup;
+        S.grpMemberQ = '';
+        S.grpPage = 1;
+        S.grpSel.clear();
+        render();
+        return;
+      }
+
+      const openFromGrp = e.target.closest('[data-open-from-group]');
+      if (openFromGrp) {
+        S.tab = 'stakeholders';
+        S.activeId = openFromGrp.dataset.openFromGroup;
+        S.detailTab = 'profile';
+        panelState.open = true;
+        savePanelState();
+        render();
+        return;
+      }
+
+      const grpPg = e.target.closest('[data-grp-page]');
+      if (grpPg && !grpPg.disabled) {
+        S.grpPage = Math.max(1, parseInt(grpPg.dataset.grpPage, 10) || 1);
+        render();
+        return;
+      }
+
+      const grpRemOne = e.target.closest('[data-grp-remove-one]');
+      if (grpRemOne && S.activeGroupId) {
+        const gid = S.activeGroupId, sid = grpRemOne.dataset.grpRemoveOne;
+        const s = ST.stakeholderById(sid), g = ST.groupById(gid);
+        if (!s) return;
+        s.groups = (s.groups || []).filter((x) => x !== gid);
+        S.grpSel.delete(sid);
+        ST.save();
+        render();
+        KS.toast(`Removed ${ST.fullName(s)} from ${g?.name || 'group'}`, {
+          action: { label: 'Undo', onClick: () => { s.groups = s.groups || []; if (!s.groups.includes(gid)) s.groups.push(gid); ST.save(); render(); } },
+        });
+        return;
+      }
+
+      const fGrp = e.target.closest('[data-filter-group]');
+      if (fGrp) { S.tab = 'stakeholders'; S.fGroup = fGrp.dataset.filterGroup; render(); return; }
+
+      const fSub = e.target.closest('[data-filter-subject]');
+      if (fSub) { S.tab = 'stakeholders'; S.fSubject = fSub.dataset.filterSubject; render(); return; }
+
+      const tSub = e.target.closest('[data-toggle-sub]');
+      if (tSub && S.activeId) {
+        const s = ST.stakeholderById(S.activeId);
+        if (!s) return;
+        const tid = tSub.dataset.toggleSub;
+        s.subjects = s.subjects || [];
+        const idx = s.subjects.indexOf(tid);
+        if (idx >= 0) s.subjects.splice(idx, 1); else s.subjects.push(tid);
+        s.modified = today();
+        ST.save();
+        render();
+        return;
+      }
+
+      const dGrp = e.target.closest('[data-del-group]');
+      if (dGrp) {
+        const gid = dGrp.dataset.delGroup, g = ST.groupById(gid);
+        KS.dialog({
+          title: `Delete group "${g?.name || ''}"?`, confirm: 'Delete', danger: true,
+          body: 'Stakeholders in this group will not be deleted, only removed from the group.',
+          onConfirm: () => {
+            store.groups = store.groups.filter((x) => x.id !== gid);
+            store.stakeholders.forEach((s) => { s.groups = (s.groups || []).filter((x) => x !== gid); });
+            if (S.fGroup === gid) S.fGroup = '';
+            ST.save(); render(); KS.toast('Group deleted');
+          },
+        });
+        return;
+      }
+
+      const dSub = e.target.closest('[data-del-subject]');
+      if (dSub) {
+        const tid = dSub.dataset.delSubject, t = ST.subjectById(tid);
+        KS.dialog({
+          title: `Delete subject "${t?.name || ''}"?`, confirm: 'Delete', danger: true,
+          body: 'This removes the tag from all stakeholders.',
+          onConfirm: () => {
+            store.subjects = store.subjects.filter((x) => x.id !== tid);
+            store.stakeholders.forEach((s) => { s.subjects = (s.subjects || []).filter((x) => x !== tid); });
+            if (S.fSubject === tid) S.fSubject = '';
+            ST.save(); render(); KS.toast('Subject tag deleted');
+          },
+        });
+        return;
+      }
+
+      const actEl = e.target.closest('[data-act]');
+      if (!actEl) return;
+      const act = actEl.dataset.act;
+      if (act === 'create-stakeholder') return openCreateStakeholder();
+      if (act === 'metadata-io') return openMetadataDialog();
+      if (act === 'export-view') { downloadCsv(filteredStakeholders(), `stakeholders-${S.viewId}-${today()}.csv`); return KS.toast('Exported current view as CSV'); }
+      if (act === 'toggle-col-menu') { S.colMenuOpen = !S.colMenuOpen; return render(); }
+      if (act === 'cols-reset') { S.hiddenCols = new Set(['phone', 'postcode', 'modified']); saveHiddenCols(S.hiddenCols); return render(); }
+      if (act === 'back-to-groups') { S.activeGroupId = null; S.grpSel.clear(); return render(); }
+      if (act === 'grp-clear-sel') { S.grpSel.clear(); return render(); }
+      if (act === 'group-add-members' && S.activeGroupId) {
+        const g = ST.groupById(S.activeGroupId);
+        if (g) openAddMembersToGroup(g);
+        return;
+      }
+      if (act === 'grp-bulk-remove' && S.activeGroupId && S.grpSel.size) {
+        const gid = S.activeGroupId, g = ST.groupById(gid), ids = [...S.grpSel];
+        ids.forEach((sid) => {
+          const s = ST.stakeholderById(sid);
+          if (s) s.groups = (s.groups || []).filter((x) => x !== gid);
+        });
+        S.grpSel.clear();
+        ST.save();
+        render();
+        KS.toast(`Removed ${ids.length} ${ids.length === 1 ? 'member' : 'members'} from ${g?.name || 'group'}`, {
+          action: {
+            label: 'Undo',
+            onClick: () => {
+              ids.forEach((sid) => {
+                const s = ST.stakeholderById(sid);
+                if (s) { s.groups = s.groups || []; if (!s.groups.includes(gid)) s.groups.push(gid); }
+              });
+              ST.save(); render();
+            },
+          },
+        });
+        return;
+      }
+      if (act === 'create-view') return openCustomViewBuilder(null);
+      if (act === 'edit-view') {
+        const v = store.views.find((x) => x.id === S.viewId);
+        if (v && !v.system) return openCustomViewBuilder(v);
+        return;
+      }
+      if (act === 'delete-view') {
+        const v = store.views.find((x) => x.id === S.viewId);
+        if (!v || v.system) return;
+        store.views = store.views.filter((x) => x.id !== v.id);
+        S.viewId = 'default';
+        ST.save(); applyView('default'); KS.toast(`Deleted view "${v.name}"`);
+        return;
+      }
+      if (act === 'clear-filters') return clearFilters();
+      if (act === 'clear-sel') { S.sel.clear(); return render(); }
+      if (act === 'open-meta-workspace') { S.metaWorkspace = true; S.metaPageIdx = 0; return render(); }
+      if (act === 'close-meta-workspace') { captureActiveMetadataPage(); ST.save(); S.metaWorkspace = false; return render(); }
+      if (act === 'close-detail') { panelState.open = false; savePanelState(); return render(); }
+      if (act === 'bulk-group') return openBulkGroup();
+      if (act === 'bulk-subject') return openBulkSubject();
+      if (act === 'bulk-export') {
+        const rows = store.stakeholders.filter((s) => S.sel.has(s.id));
+        downloadCsv(rows, `stakeholders-selected-${today()}.csv`);
+        return KS.toast(`Exported ${rows.length} selected stakeholders`);
+      }
+      if (act === 'bulk-delete') {
+        const ids = new Set(S.sel);
+        const removed = store.stakeholders.filter((s) => ids.has(s.id));
+        KS.dialog({
+          title: `Delete ${ids.size} selected ${ids.size === 1 ? 'stakeholder' : 'stakeholders'}?`,
+          confirm: 'Delete selected', danger: true,
+          body: 'This removes the selected stakeholder records from this prototype session.',
+          onConfirm: () => {
+            store.stakeholders = store.stakeholders.filter((s) => !ids.has(s.id));
+            if (ids.has(S.activeId)) S.activeId = null;
+            S.sel.clear();
+            ST.save(); render();
+            KS.toast(`Deleted ${removed.length} stakeholders`, {
+              action: { label: 'Undo', onClick: () => { store.stakeholders = removed.concat(store.stakeholders); ST.save(); render(); } },
+            });
+          },
+        });
+        return;
+      }
+      if (act === 'create-group') {
+        KS.dialog({
+          title: 'Create group', confirm: 'Create group',
+          body: `
+            <div class="flex flex-col gap-sm">
+              <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Group name *</span>
+                <input id="ngName" type="text" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm" />
+              </label>
+              <label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Description</span>
+                <input id="ngDesc" type="text" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm" />
+              </label>
+            </div>`,
+          onConfirm: (b) => {
+            const name = b.querySelector('#ngName').value.trim();
+            if (!name) return false;
+            store.groups.push({ id: 'grp-' + Date.now().toString(36), name, description: b.querySelector('#ngDesc').value.trim(), created: today() });
+            ST.save(); render(); KS.toast(`Created group "${name}"`);
+          },
+        });
+        return;
+      }
+      if (act === 'create-subject') {
+        KS.dialog({
+          title: 'Add subject tag', confirm: 'Add subject',
+          body: `<label class="block"><span class="block text-label-sm text-light-on-surface-variant mb-0.5">Subject tag name *</span>
+            <input id="nsName" type="text" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm" /></label>`,
+          onConfirm: (b) => {
+            const name = b.querySelector('#nsName').value.trim();
+            if (!name) return false;
+            store.subjects.push({ id: 'sub-' + Date.now().toString(36), name });
+            ST.save(); render(); KS.toast(`Added subject "${name}"`);
+          },
+        });
+      }
+    });
+
+    document.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.id === 'viewSel') return applyView(t.value);
+      if (t.id === 'fType') { S.fType = t.value; return render(); }
+      if (t.id === 'fStatutory') { S.fStatutory = t.value; return render(); }
+      if (t.id === 'fContact') { S.fContact = t.value; return render(); }
+      if (t.id === 'fGroup') { S.fGroup = t.value; return render(); }
+      if (t.id === 'fSubject') { S.fSubject = t.value; return render(); }
+      if (t.id === 'fStatus') { S.fStatus = t.value; return render(); }
+      if (t.id === 'metaCatSel') { captureActiveMetadataPage(); S.metaCat = t.value; return render(); }
+      if (t.id === 'metaFilterSel') { captureActiveMetadataPage(); S.metaFilter = t.value; return render(); }
+      if (t.id === 'metaUnansweredChk') { captureActiveMetadataPage(); S.metaUnanswered = t.checked; return render(); }
+      if (t.id === 'selAll') {
+        const rows = filteredStakeholders();
+        if (t.checked) rows.forEach((r) => S.sel.add(r.id)); else rows.forEach((r) => S.sel.delete(r.id));
+        return render();
+      }
+      if (t.dataset.sel) {
+        if (t.checked) S.sel.add(t.dataset.sel); else S.sel.delete(t.dataset.sel);
+        return render();
+      }
+      if (t.dataset.colToggle) {
+        const id = t.dataset.colToggle;
+        if (t.checked) S.hiddenCols.delete(id); else S.hiddenCols.add(id);
+        saveHiddenCols(S.hiddenCols);
+        return render();
+      }
+      if (t.id === 'grpPageSizeSel') {
+        S.grpPageSize = t.value === 'all' ? 'all' : parseInt(t.value, 10) || 25;
+        S.grpPage = 1;
+        return render();
+      }
+      if (t.id === 'grpSelAll' && S.activeGroupId) {
+        document.querySelectorAll('[data-grp-sel]').forEach((cb) => {
+          if (t.checked) S.grpSel.add(cb.dataset.grpSel); else S.grpSel.delete(cb.dataset.grpSel);
+        });
+        return render();
+      }
+      if (t.dataset.grpSel) {
+        if (t.checked) S.grpSel.add(t.dataset.grpSel); else S.grpSel.delete(t.dataset.grpSel);
+        return render();
+      }
+      if (t.dataset.toggleGrp && S.activeId) {
+        const s = ST.stakeholderById(S.activeId);
+        if (!s) return;
+        const gid = t.dataset.toggleGrp;
+        s.groups = s.groups || [];
+        if (t.checked && !s.groups.includes(gid)) s.groups.push(gid);
+        if (!t.checked) s.groups = s.groups.filter((x) => x !== gid);
+        s.modified = today();
+        ST.save();
+        return render();
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      const t = e.target;
+      if (t.id === 'stkSearch' || t.id === 'grpSearch' || t.id === 'grpMemberSearch' || t.id === 'subSearch' || t.id === 'metaSearch' || t.id === 'metaFieldSearch') {
+        const pos = t.selectionStart;
+        if (t.id === 'metaSearch' || t.id === 'metaFieldSearch') captureActiveMetadataPage();
+        if (t.id === 'stkSearch') S.q = t.value;
+        else if (t.id === 'grpSearch') S.groupQ = t.value;
+        else if (t.id === 'grpMemberSearch') { S.grpMemberQ = t.value; S.grpPage = 1; }
+        else if (t.id === 'metaSearch') S.metaQ = t.value;
+        else if (t.id === 'metaFieldSearch') S.metaFieldQ = t.value;
+        else S.subjectQ = t.value;
+        render();
+        const el = $(t.id);
+        if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+      }
+    });
+
+    document.addEventListener('submit', (e) => {
+      if (e.target.id === 'frmProfile' && S.activeId) {
+        e.preventDefault();
+        const s = ST.stakeholderById(S.activeId);
+        if (!s) return;
+        const activeVal = e.target.querySelector('input[name="edActive"]:checked')?.value;
+        s.status = activeVal === 'no' ? 'Inactive' : 'Active';
+        s.title = $('edTitle').value.trim();
+        s.username = $('edUsername').value.trim() || s.username;
+        s.givenName = $('edGiven').value.trim();
+        s.familyName = $('edFamily').value.trim() || s.familyName;
+        s.organisation = $('edOrg').value.trim();
+        s.position = $('edPosition').value.trim();
+        s.address1 = $('edAddr1').value.trim();
+        s.town = $('edTown').value.trim();
+        s.postcode = $('edPost').value.trim();
+        s.country = $('edCountry').value;
+        s.language = $('edLang').value;
+        s.timezone = $('edTz').value;
+        s.historicalId = $('edHistId').value.trim();
+        s.oldId = $('edOldId').value.trim();
+        const statVal = e.target.querySelector('input[name="edStat"]:checked')?.value;
+        if (statVal) s.statutory = statVal === 'yes';
+        if ($('edAgent')) s.agentId = $('edAgent').value;
+        s.notes = $('edNotes').value.trim();
+        s.modified = today();
+        ST.save(); render(); KS.toast('Stakeholder profile saved');
+      }
+      if (e.target.id === 'frmContact' && S.activeId) {
+        e.preventDefault();
+        const s = ST.stakeholderById(S.activeId);
+        if (!s) return;
+        const pref = $('edPref').value;
+        const mobile = $('edMobile').value.trim();
+        const phone = $('edPhone').value.trim();
+        const email = $('edEmail').value.trim();
+        const err = $('contactErr');
+        if (pref === 'Mobile' && !mobile) { err.textContent = 'Mobile Number is required as per preferred contact.'; err.classList.remove('hidden'); return; }
+        if (pref === 'Phone' && !phone) { err.textContent = 'Phone Number is required as per preferred contact.'; err.classList.remove('hidden'); return; }
+        if (pref === 'Email' && !email) { err.textContent = 'Email is required as per preferred contact.'; err.classList.remove('hidden'); return; }
+        if (pref === 'Post' && (!s.address1 || !s.town || !s.postcode)) { err.textContent = 'Address, Town/City and Postcode (in Profile) are required as per preferred contact.'; err.classList.remove('hidden'); return; }
+        s.mobile = mobile;
+        s.phone = phone;
+        s.email = email;
+        s.notify = e.target.querySelector('input[name="edNotify"]:checked')?.value !== 'no';
+        s.preferredContact = pref;
+        s.emailFormat = e.target.querySelector('input[name="edFmt"]:checked')?.value || 'HTML';
+        s.emailFrequency = $('edFreq').value;
+        s.noCommentEmails = $('edNoCmt').checked;
+        s.modified = today();
+        ST.save(); render(); KS.toast('Contact preferences saved');
+      }
+      if (e.target.id === 'frmMetadata' && S.activeId) {
+        e.preventDefault();
+        const s = ST.stakeholderById(S.activeId);
+        if (!s) return;
+        captureActiveMetadataPage();
+        s.modified = today();
+        ST.save(); render(); KS.toast('Metadata form saved');
+      }
+    });
+
+    render();
+  })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Feedback board · Objective Keystone (prototype)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }
+  </style>
+</head>
+<body class="bg-light-surface-wave text-light-on-surface font-body antialiased min-h-screen">
+  <header class="h-14 px-lg bg-light-surface border-b border-light-outline-subtle flex items-center justify-between">
+    <div class="flex items-center gap-sm">
+      <div class="w-7 h-7 rounded-sm bg-brand-teal flex items-center justify-center text-light-on-primary"><span class="material-symbols-outlined text-[18px]" aria-hidden="true">layers</span></div>
+      <div class="flex items-baseline gap-xs"><span class="font-headline text-title-md">Objective</span><span class="text-label-md text-brand-teal uppercase tracking-wider">KEYSTONE</span></div>
+      <button type="button" data-feedback aria-haspopup="dialog" aria-label="Share feedback" title="Share feedback" class="ml-xs p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-primary"><span class="material-symbols-outlined text-[20px]" aria-hidden="true">lightbulb</span></button>
+    </div>
+    <a href="dashboard.html" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-primary hover:bg-light-primary-container"><span class="material-symbols-outlined text-[16px]" aria-hidden="true">arrow_back</span>Back to the prototype</a>
+  </header>
+  <main id="page" class="max-w-5xl mx-auto p-lg flex flex-col gap-lg"></main>
+
+  <script src="shared/ks.js"></script>
+  <script src="shared/feedback.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    const { esc, icon, chip } = KS, FB = window.KSFeedback, $ = (id) => document.getElementById(id);
+
+    /* What the team calls each status, for people using the prototype */
+    const LABEL = { New: 'Received', Reviewed: 'Being looked at', Done: 'Done' };
+    const STATUS_TONE = { New: 'info', Reviewed: 'warning', Done: 'success' };
+
+    const S = { kind: '', status: '', q: '', items: [], error: false, loading: !!FB.ENDPOINT };
+
+    const visible = () => S.items.filter((f) => (!S.kind || f.kind === S.kind) && (!S.status || f.status === S.status) &&
+      (!S.q || `${f.text} ${f.response} ${f.screen}`.toLowerCase().includes(S.q.toLowerCase())));
+
+    const notice = () => {
+      if (!FB.ENDPOINT) return `<div class="rounded-md bg-light-info-container text-light-on-info-container px-md py-sm text-body-sm flex items-start gap-sm">${icon('info', 18, 'mt-0.5 shrink-0')}<p>The feedback board is not connected to the feedback service yet, so there is nothing to show.</p></div>`;
+      if (S.loading) return `<div class="rounded-md bg-light-info-container text-light-on-info-container px-md py-sm text-body-sm flex items-start gap-sm">${icon('progress_activity', 18, 'mt-0.5 shrink-0')}<p>Loading feedback…</p></div>`;
+      if (S.error) return `<div class="rounded-md bg-light-warning-container text-light-on-warning-container px-md py-sm text-body-sm flex items-start gap-sm">${icon('warning_amber', 18, 'mt-0.5 shrink-0')}<p><b class="font-semibold">The feedback could not be loaded.</b> Reload the page to try again.</p></div>`;
+      return '';
+    };
+
+    const tile = (label, n, ic, tone) => `<div class="bg-light-surface border border-light-outline-subtle rounded-md p-md flex items-center gap-md"><span class="w-9 h-9 rounded-sm flex items-center justify-center ${FB.TONE[tone] || 'bg-light-surface-subtle text-light-on-surface-variant'}">${icon(ic, 20)}</span>
+      <div><p class="text-headline-md tabular-nums leading-none">${n}</p><p class="text-body-sm text-light-on-surface-variant mt-xs">${label}</p></div></div>`;
+
+    const sel = (id, label, opts, v) => `<select id="${id}" aria-label="${label}" class="rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm text-light-on-surface-variant py-xs pl-sm pr-8 focus:ring-1 focus:ring-light-primary ${v ? 'font-semibold text-light-primary' : ''}">
+      <option value="">${label}</option>${opts.map(([val, text]) => `<option value="${esc(val)}" ${v === val ? 'selected' : ''}>${esc(text)}</option>`).join('')}</select>`;
+
+    const itemHtml = (f) => {
+      const [, ic, tone] = FB.kindOf(f.kind);
+      const responseBlock = f.response
+        ? `<div class="mt-sm rounded-sm bg-light-surface-subtle border-l-2 border-light-primary px-md py-sm"><p class="text-label-md text-light-primary flex items-center gap-xs">${icon('reply', 16)}What we have done</p><p class="text-body-md mt-xs whitespace-pre-wrap break-words">${esc(f.response)}</p></div>`
+        : `<p class="mt-sm text-body-sm text-light-on-surface-muted">${f.status === 'Done' ? '' : 'No update yet.'}</p>`;
+      return `<li class="p-md flex items-start gap-md">
+        <span class="shrink-0 w-8 h-8 rounded-sm flex items-center justify-center ${FB.TONE[tone]}" title="${esc(f.kind)}">${icon(ic, 18)}</span>
+        <div class="flex-1 min-w-0">
+          <div class="flex flex-wrap items-center gap-x-sm gap-y-xs">${chip(f.kind, tone)}${chip(LABEL[f.status] || f.status, STATUS_TONE[f.status] || 'neutral')}
+            <span class="text-label-md text-light-on-surface-variant">${esc(f.screen)}</span>
+            <span class="text-body-sm text-light-on-surface-muted">${esc(FB.when(f.at))}</span></div>
+          <p class="text-body-md mt-xs whitespace-pre-wrap break-words">${esc(f.text)}</p>
+          ${responseBlock}
+        </div></li>`;
+    };
+
+    function render() {
+      const all = S.items, shown = visible();
+      const count = (st) => all.filter((f) => f.status === st).length;
+      const kindOpts = FB.KINDS.map((k) => [k[0], k[0]]);
+      const statusOpts = FB.STATUSES.map((s) => [s, LABEL[s]]);
+      const rows = shown.map(itemHtml).join('');
+      const empty = all.length
+        ? '<p class="p-lg text-center text-body-md text-light-on-surface-variant">No feedback matches these filters.</p>'
+        : `<div class="p-xl text-center flex flex-col items-center gap-sm">${icon('lightbulb', 36, 'text-light-on-surface-muted')}<p class="text-title-sm">${FB.ENDPOINT && !S.loading && !S.error ? 'No feedback on the board yet' : 'Nothing to show yet'}</p>
+          <p class="text-body-md text-light-on-surface-variant max-w-md">Use the lightbulb in the top bar of any screen to share feedback. What the team does with it appears here.</p></div>`;
+
+      $('page').innerHTML = `
+        <div><h1 class="font-headline text-headline-lg">What we have heard, and what we have done</h1>
+          <p class="text-body-md text-light-on-surface-variant mt-xs max-w-3xl">Feedback from people using this prototype, and what the team has done with it. Names are not shown.</p></div>
+        ${notice()}
+        <section aria-label="Summary" class="grid grid-cols-2 md:grid-cols-4 gap-md">
+          ${tile('All feedback', all.length, 'forum', '')}${tile(LABEL.New, count('New'), 'inbox', 'info')}${tile(LABEL.Reviewed, count('Reviewed'), 'visibility', 'warning')}${tile(LABEL.Done, count('Done'), 'task_alt', 'success')}</section>
+        <section aria-label="Feedback" class="bg-light-surface border border-light-outline-subtle rounded-md">
+          <div class="px-md py-sm border-b border-light-outline-subtle flex flex-wrap items-center gap-sm">
+            <label class="relative"><span class="sr-only">Search feedback</span><span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted">${icon('search', 18)}</span>
+              <input id="fbSearch" type="search" value="${esc(S.q)}" placeholder="Search feedback" class="rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm py-xs pl-8 pr-sm w-56 focus:ring-1 focus:ring-light-primary"></label>
+            ${sel('fbKind', 'All types', kindOpts, S.kind)}${sel('fbStatus', 'All statuses', statusOpts, S.status)}
+            ${S.kind || S.status || S.q ? '<button type="button" data-act="clear" class="text-label-md text-light-primary hover:underline">Clear filters</button>' : ''}</div>
+          ${rows ? `<ul class="divide-y divide-light-outline-subtle">${rows}</ul>` : empty}</section>`;
+    }
+
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-act="clear"]');
+      if (a) { S.kind = ''; S.status = ''; S.q = ''; render(); }
+    });
+    document.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.id === 'fbKind') { S.kind = t.value; render(); } else if (t.id === 'fbStatus') { S.status = t.value; render(); }
+    });
+    document.addEventListener('input', (e) => {
+      if (e.target.id !== 'fbSearch') return;
+      S.q = e.target.value; const pos = e.target.selectionStart; render();
+      const el = $('fbSearch'); el.focus(); el.setSelectionRange(pos, pos);
+    });
+
+    render();
+    if (FB.ENDPOINT) {
+      FB.loadBoard()
+        .then((rows) => { S.items = (rows || []).sort((a, b) => String(b.at).localeCompare(String(a.at))); S.loading = false; render(); })
+        .catch(() => { S.error = true; S.loading = false; render(); });
+    }
+  })();
+  </script>
+</body>
+</html>
