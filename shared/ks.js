@@ -116,7 +116,7 @@
   }
   KS.dialog = ({ title, body, confirm = 'Apply', cancel = 'Cancel', danger = false, size = 'max-w-md', onConfirm, onClose }) => {
     const id = 'dlg' + Math.random().toString(36).slice(2, 7);
-    const width = ({ 'max-w-sm': '24rem', 'max-w-md': '28rem', 'max-w-lg': '32rem', 'max-w-xl': '36rem', 'max-w-2xl': '42rem', 'max-w-4xl': '56rem' })[size] || '28rem';
+    const width = ({ 'max-w-sm': '24rem', 'max-w-md': '28rem', 'max-w-lg': '32rem', 'max-w-xl': '36rem', 'max-w-2xl': '42rem', 'max-w-3xl': '48rem', 'max-w-4xl': '56rem', 'max-w-5xl': '64rem', 'max-w-6xl': '72rem', 'max-w-7xl': '80rem' })[size] || '28rem';
     const dlg = document.createElement('dialog');
     dlg.className = 'ks-dialog flex flex-col';
     dlg.style.setProperty('--ks-dlg-w', width);
@@ -630,9 +630,9 @@
   KS.mountShell = (active, opts = {}) => {
     document.body.className = 'bg-light-surface text-light-on-surface font-body antialiased';
     const nav = [['dashboard', 'Dashboard'], ['folder_open', 'Browse & find'], ['verified_user', 'Verifications'], ['inventory_2', 'Evidence library'],
-      ['task_alt', 'My tasks'], ['work_outline', 'Portfolio management'], ['people_outline', 'Stakeholders'], ['edit_document', 'Editor'], ['edit_note', 'DTP editor'], ['pin_drop', 'Keyplan editor'], ['group', 'Users & teams'], ['tune', 'Settings']];
-    const hrefs = { Dashboard: 'dashboard.html', 'Browse & find': 'browse.html', Verifications: 'verifications.html', 'Evidence library': 'evidence-library.html', 'My tasks': 'my-tasks.html', 'Portfolio management': 'process-control.html', Stakeholders: 'stakeholders.html', Editor: 'editor.html', 'DTP editor': 'editor-dtp.html', 'Keyplan editor': 'editor-keyplan.html' };
-    const activeNav = ['Editor', 'DTP editor', 'Keyplan editor', 'Publishing', 'Dashboard', 'Browse & find', 'Verifications', 'Evidence library', 'My tasks', 'Stakeholders'].includes(active) ? active : 'Portfolio management';
+      ['task_alt', 'My tasks'], ['work_outline', 'Portfolio management'], ['people_outline', 'Stakeholders'], ['edit_document', 'Editor'], ['edit_note', 'DTP editor'], ['pin_drop', 'Keyplan editor'], ['tune', 'Settings']];
+    const hrefs = { Dashboard: 'dashboard.html', 'Browse & find': 'browse.html', Verifications: 'verifications.html', 'Evidence library': 'evidence-library.html', 'My tasks': 'my-tasks.html', 'Portfolio management': 'process-control.html', Stakeholders: 'stakeholders.html', Editor: 'editor.html', 'DTP editor': 'editor-dtp.html', 'Keyplan editor': 'editor-keyplan.html', Settings: 'settings.html' };
+    const activeNav = ['Editor', 'DTP editor', 'Keyplan editor', 'Publishing', 'Dashboard', 'Browse & find', 'Verifications', 'Evidence library', 'My tasks', 'Stakeholders', 'Settings'].includes(active) ? active : 'Portfolio management';
     const navOpen = (() => { try { return localStorage.getItem('ks.nav.open') === '1'; } catch (e) { return false; } })();
     const navItemCls = (on, wide) => KS.railItemCls(on, wide);
     const leftNavCls = (wide) => wide

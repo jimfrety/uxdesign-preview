@@ -88,14 +88,31 @@
     return { wfName, steps, history, pct: Math.round((curIdx / (steps.length - 1)) * 100) };
   }
 
-  function analyse(pkg) {
-    const all = pkg.items || [];
-    if (!all.length) return KS.dialog({ title: 'Package analysis', confirm: null, size: 'max-w-md', body: `<p class="text-body-md text-light-on-surface-variant">${esc(pkg.name)} has no items yet. Add items to see how they are verified.</p>` });
+  function systemItemsFor(pkg) {
+    const out = [], seen = new Set();
+    const push = (it, pkgName) => {
+      if (!it || seen.has(it.id)) return;
+      seen.add(it.id);
+      out.push(Object.assign({}, it, { _pkgName: pkgName }));
+    };
+    (pkg.items || []).forEach((it) => push(it, pkg.name));
+    const pkgs = (KS.PACKAGES && Array.isArray(KS.PACKAGES) ? KS.PACKAGES : []);
+    pkgs.forEach((p) => (p.items || p.docs || []).forEach((it) => push(it, p.name || 'System')));
+    [
+      { id: 'sys-1924617', title: 'Demonstration Plan (Keyplan)', type: 'Regional Plan', owner: 'Jennifer Park', stage: 'review', verif: 'Unverified', state: 'Not set', risk: 'Medium', _pkgName: 'Keystone live' },
+      { id: 'sys-2749165', title: 'MyOrg Monthly Fact Sheet Foundation Document', type: 'Fact Sheet', owner: 'Sarah Chen', stage: 'draft', verif: 'Verified', state: 'Not set', risk: 'Low', _pkgName: '00. CAB Demo' },
+      { id: 'sys-7102300', title: 'Credit Fund: Privacy notice', type: 'Content item', owner: 'Priya Nair', stage: 'review', verif: 'Unverified', state: 'Not set', risk: 'High', _pkgName: 'Annual PDS review 2026' },
+      { id: 'sys-8841201', title: 'Balanced Fund: Short Form PDS', type: 'PDS', owner: 'Michael Torres', stage: 'approved', verif: 'Verified', state: 'Not set', risk: 'Low', _pkgName: 'Disclosure roll — Q2 2026' },
+    ].forEach((it) => push(it, it._pkgName));
+    return out;
+  }
 
-    const F = { q: '', stage: '', owner: '', verif: '', state: '', risk: '', activeId: all[0].id };
-    const stages = [...new Set(all.map((i) => i.stage).filter(Boolean))].sort((a, b) => KS.STATES.findIndex((s) => s.id === a) - KS.STATES.findIndex((s) => s.id === b));
-    const owners = [...new Set(all.map((i) => i.owner).filter(Boolean))].sort();
-    const risks = [...new Set(all.map((i) => i.risk).filter(Boolean))];
+  function analyse(pkg) {
+    const pkgItems = (pkg.items || []).map((i) => Object.assign({}, i, { _pkgName: pkg.name }));
+    const sysItems = systemItemsFor(pkg);
+    if (!pkgItems.length && !sysItems.length) return KS.dialog({ title: 'Package analysis', confirm: null, size: 'max-w-md', body: `<p class="text-body-md text-light-on-surface-variant">${esc(pkg.name)} has no items yet. Add items to see how they are verified.</p>` });
+
+    const F = { scope: pkgItems.length ? 'pkg' : 'all', q: '', stage: '', owner: '', verif: '', state: '', risk: '', activeId: (pkgItems[0] || sysItems[0]).id };
 
     const box = KS.dialog({
       title: `Analyse verification · ${pkg.name}`,
@@ -108,6 +125,10 @@
     const root = box.querySelector('#anRoot');
 
     function paint() {
+      const all = F.scope === 'all' ? sysItems : pkgItems;
+      const stages = [...new Set(all.map((i) => i.stage).filter(Boolean))].sort((a, b) => KS.STATES.findIndex((s) => s.id === a) - KS.STATES.findIndex((s) => s.id === b));
+      const owners = [...new Set(all.map((i) => i.owner).filter(Boolean))].sort();
+      const risks = [...new Set(all.map((i) => i.risk).filter(Boolean))];
       const q = F.q.trim().toLowerCase();
       const list = all.filter((i) => {
         if (F.stage && i.stage !== F.stage) return false;
@@ -115,7 +136,7 @@
         if (F.verif && i.verif !== F.verif) return false;
         if (F.state && stateOf(i) !== F.state) return false;
         if (F.risk && (i.risk || '') !== F.risk) return false;
-        if (q && !(i.title + ' ' + (i.type || '') + ' ' + (i.issuer || '') + ' ' + (i.owner || '') + ' ' + (i.tags || []).join(' ')).toLowerCase().includes(q)) return false;
+        if (q && !(i.title + ' ' + (i.type || '') + ' ' + (i.issuer || '') + ' ' + (i.owner || '') + ' ' + (i._pkgName || '') + ' ' + (i.tags || []).join(' ')).toLowerCase().includes(q)) return false;
         return true;
       });
       if (!list.find((i) => i.id === F.activeId)) F.activeId = list[0] ? list[0].id : null;
@@ -161,17 +182,25 @@
 
       root.innerHTML = `
         <!-- Filter bar -->
-        <div class="flex flex-wrap items-center gap-sm bg-light-surface-subtle/70 border border-light-outline-subtle rounded-md p-sm">
-          <div class="relative flex-1 min-w-[220px]">
-            <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
-            <input id="anSearch" type="search" value="${esc(F.q)}" placeholder="Search item by title, owner, type or tag…" class="w-full rounded-sm border border-light-outline-input bg-light-surface pl-xl pr-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+        <div class="flex flex-col gap-sm bg-light-surface-subtle/70 border border-light-outline-subtle rounded-md p-md">
+          <div class="flex flex-wrap items-center gap-sm">
+            <div role="group" aria-label="Search scope" class="inline-flex rounded-sm border border-light-outline-subtle overflow-hidden shrink-0">
+              <button type="button" data-anscope="pkg" aria-pressed="${F.scope === 'pkg'}" class="px-sm py-xs text-label-sm ${F.scope === 'pkg' ? 'bg-light-primary-container text-light-primary font-medium' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">Current package (${pkgItems.length})</button>
+              <button type="button" data-anscope="all" aria-pressed="${F.scope === 'all'}" class="px-sm py-xs text-label-sm border-l border-light-outline-subtle ${F.scope === 'all' ? 'bg-light-primary-container text-light-primary font-medium' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">Entire system (${sysItems.length})</button>
+            </div>
+            <div class="relative flex-1 min-w-[220px]">
+              <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
+              <input id="anSearch" type="search" value="${esc(F.q)}" placeholder="${F.scope === 'all' ? 'Search entire system by title, owner, package or tag…' : 'Search package by title, owner, type or tag…'}" class="w-full rounded-sm border border-light-outline-input bg-light-surface pl-xl pr-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+            </div>
+            ${hasF ? '<button type="button" data-anclear class="px-sm py-xs rounded-sm text-label-md text-light-primary hover:bg-light-primary-container/50 shrink-0">Clear filters</button>' : ''}
           </div>
-          ${stages.length ? sel('stage', 'All stages', stages.map((s) => [s, (KS.state(s) || { label: s }).label]), F.stage) : ''}
-          ${sel('owner', 'All owners', owners.map((o) => [o, o]), F.owner)}
-          ${sel('verif', 'Verification', [['Verified', 'Verified'], ['Unverified', 'Unverified']], F.verif)}
-          ${sel('state', 'Verification state', [['Not set', 'Not set'], ['Paused', 'Paused'], ['Deactivated', 'Deactivated']], F.state)}
-          ${risks.length ? sel('risk', 'All risks', risks.map((r) => [r, r]), F.risk) : ''}
-          ${hasF ? '<button type="button" data-anclear class="px-sm py-xs text-label-md text-light-primary hover:underline">Clear</button>' : ''}
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-sm [&>select]:w-full">
+            ${stages.length ? sel('stage', 'All stages', stages.map((s) => [s, (KS.state(s) || { label: s }).label]), F.stage) : ''}
+            ${sel('owner', 'All owners', owners.map((o) => [o, o]), F.owner)}
+            ${sel('verif', 'Verification', [['Verified', 'Verified'], ['Unverified', 'Unverified']], F.verif)}
+            ${sel('state', 'Verification state', [['Not set', 'Not set'], ['Paused', 'Paused'], ['Deactivated', 'Deactivated']], F.state)}
+            ${risks.length ? sel('risk', 'All risks', risks.map((r) => [r, r]), F.risk) : ''}
+          </div>
         </div>
 
         <!-- Live KPI summary strip -->
@@ -211,7 +240,7 @@
                     ${list.length ? list.map((i) => {
                       const on = i.id === F.activeId;
                       return `<tr data-anitem="${esc(i.id)}" class="cursor-pointer transition-colors ${on ? 'bg-light-primary-container/60' : 'hover:bg-light-surface-subtle'}">
-                        <td class="px-md py-sm"><p class="font-medium text-light-on-surface">${esc(i.title)}</p><p class="text-label-sm text-light-on-surface-muted">${esc(i.type || '')}${i.issuer ? ' · ' + esc(i.issuer) : ''}</p></td>
+                        <td class="px-md py-sm"><p class="font-medium text-light-on-surface">${esc(i.title)}</p><p class="text-label-sm text-light-on-surface-muted">${esc(i.type || '')}${F.scope === 'all' && i._pkgName ? ' · ' + esc(i._pkgName) : (i.issuer ? ' · ' + esc(i.issuer) : '')}</p></td>
                         <td class="px-sm py-sm whitespace-nowrap text-light-on-surface-variant">${esc(i.owner || '—')}</td>
                         <td class="px-sm py-sm whitespace-nowrap text-light-on-surface-variant">${esc(i.stage ? (KS.state(i.stage) || { label: i.stage }).label : '—')}</td>
                         <td class="px-sm py-sm whitespace-nowrap">${KS.verifChip(i.verif)}</td>
@@ -227,6 +256,7 @@
           <div class="lg:col-span-5 min-w-0">${detailHtml}</div>
         </div>`;
 
+      root.querySelectorAll('[data-anscope]').forEach((b) => b.addEventListener('click', () => { F.scope = b.dataset.anscope; paint(); }));
       const inp = root.querySelector('#anSearch');
       if (inp) {
         inp.addEventListener('input', (e) => {
@@ -245,23 +275,25 @@
 
   /* ---------- Analyse workflow (single item steps & history) ---------- */
   function analyseWorkflow(pkg) {
-    const items = pkg.items || [];
-    if (!items.length) return KS.dialog({ title: 'Analyse workflow', confirm: null, size: 'max-w-md', body: `<p class="text-body-md text-light-on-surface-variant">${esc(pkg.name)} has no items yet.</p>` });
-    const pre = pkg.selected && pkg.selected.length ? pkg.selected[0].id : items[0].id;
-    let activeId = pre, q = '';
+    const pkgItems = (pkg.items || []).map((i) => Object.assign({}, i, { _pkgName: pkg.name }));
+    const sysItems = systemItemsFor(pkg);
+    if (!pkgItems.length && !sysItems.length) return KS.dialog({ title: 'Analyse workflow', confirm: null, size: 'max-w-md', body: `<p class="text-body-md text-light-on-surface-variant">${esc(pkg.name)} has no items yet.</p>` });
+    const pre = pkg.selected && pkg.selected.length ? pkg.selected[0].id : (pkgItems[0] || sysItems[0]).id;
+    let activeId = pre, q = '', scope = pkgItems.length ? 'pkg' : 'all';
 
     const box = KS.dialog({
       title: `Analyse workflow · ${pkg.name}`,
       confirm: null,
       cancel: 'Close',
-      size: 'max-w-4xl',
+      size: 'max-w-5xl',
       body: '<div id="wfAnRoot" class="flex flex-col gap-md"></div>',
     });
     if (!box) return;
     const root = box.querySelector('#wfAnRoot');
 
     function paint() {
-      const filt = items.filter((i) => !q || (i.title + ' ' + (i.owner || '') + ' ' + (i.type || '')).toLowerCase().includes(q.toLowerCase()));
+      const items = scope === 'all' ? sysItems : pkgItems;
+      const filt = items.filter((i) => !q || (i.title + ' ' + (i.owner || '') + ' ' + (i.type || '') + ' ' + (i._pkgName || '')).toLowerCase().includes(q.toLowerCase()));
       const active = items.find((i) => i.id === activeId) || filt[0] || items[0];
       const wf = workflowDetailsFor(active, pkg.runs);
 
@@ -269,9 +301,13 @@
         <div class="grid grid-cols-1 md:grid-cols-12 gap-md items-start">
           <!-- Left: pick a single item -->
           <div class="md:col-span-5 flex flex-col gap-sm">
+            <div role="group" aria-label="Search scope" class="grid grid-cols-2 rounded-sm border border-light-outline-subtle overflow-hidden">
+              <button type="button" data-wfscope="pkg" aria-pressed="${scope === 'pkg'}" class="px-sm py-xs text-label-sm text-center ${scope === 'pkg' ? 'bg-light-primary-container text-light-primary font-medium' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">Current package (${pkgItems.length})</button>
+              <button type="button" data-wfscope="all" aria-pressed="${scope === 'all'}" class="px-sm py-xs text-label-sm text-center border-l border-light-outline-subtle ${scope === 'all' ? 'bg-light-primary-container text-light-primary font-medium' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">Entire system (${sysItems.length})</button>
+            </div>
             <div class="relative">
               <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
-              <input id="wfAnSearch" type="search" value="${esc(q)}" placeholder="Filter items…" class="w-full rounded-sm border border-light-outline-input bg-light-surface pl-xl pr-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+              <input id="wfAnSearch" type="search" value="${esc(q)}" placeholder="${scope === 'all' ? 'Search entire system…' : 'Filter package items…'}" class="w-full rounded-sm border border-light-outline-input bg-light-surface pl-xl pr-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
             </div>
             <ul class="rounded-md border border-light-outline-subtle divide-y divide-light-outline-subtle max-h-[420px] overflow-y-auto">
               ${filt.map((i) => {
@@ -279,7 +315,7 @@
                 return `<li><button type="button" data-wfitem="${esc(i.id)}" class="w-full text-left px-md py-sm flex items-start justify-between gap-sm transition-colors ${on ? 'bg-light-primary-container text-light-primary' : 'hover:bg-light-surface-subtle text-light-on-surface'}">
                   <div class="min-w-0">
                     <p class="text-body-sm font-medium truncate">${esc(i.title)}</p>
-                    <p class="text-label-sm ${on ? 'text-light-primary/80' : 'text-light-on-surface-muted'} truncate">${esc(i.owner || 'Unassigned')} · ${esc(i.stage ? (KS.state(i.stage) || { label: i.stage }).label : 'In process')}</p>
+                    <p class="text-label-sm ${on ? 'text-light-primary/80' : 'text-light-on-surface-muted'} truncate">${esc(i.owner || 'Unassigned')} · ${esc(scope === 'all' && i._pkgName ? i._pkgName : (i.stage ? (KS.state(i.stage) || { label: i.stage }).label : 'In process'))}</p>
                   </div>
                   ${on ? icon('chevron_right', 18) : ''}
                 </button></li>`;
@@ -342,6 +378,7 @@
           if (ni) { ni.focus(); ni.setSelectionRange(ni.value.length, ni.value.length); }
         });
       }
+      root.querySelectorAll('[data-wfscope]').forEach((b) => b.addEventListener('click', () => { scope = b.dataset.wfscope; paint(); }));
       root.querySelectorAll('[data-wfitem]').forEach((b) => b.addEventListener('click', () => { activeId = b.dataset.wfitem; paint(); }));
     }
     paint();

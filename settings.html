@@ -1,0 +1,1688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings &amp; Administration · Objective Keystone (prototype)</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display:inline-block; width:1em; height:1em; line-height:1 !important; box-sizing:content-box; overflow:hidden; white-space:nowrap; direction:ltr; vertical-align:middle; }
+    .ks-split { position: relative; width: 0; flex-shrink: 0; z-index: 25; }
+    .ks-split-drag { position: absolute; top: 0; bottom: 0; left: -3px; width: 6px; cursor: ew-resize; }
+    .ks-split-drag:hover, .ks-split-drag.dragging { background: rgba(53, 96, 193, .22); }
+    .ks-split-btn { position: absolute; top: 50%; left: 0; transform: translate(-50%, -50%); width: 22px; height: 22px; border-radius: 9999px; border: 1px solid #C6CCD4; background: #fff; color: #546070; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: background .12s, color .12s, border-color .12s; cursor: pointer; z-index: 2; }
+    .ks-split-btn:hover { background: #F0F3F8; color: #3560C1; border-color: #3560C1; }
+    .ks-split-btn .material-symbols-outlined { font-size: 16px; }
+    html[data-theme="dark"] .ks-split-btn { background: #262E3D; border-color: #3A4359; color: #B4BDD0; }
+    .ks-field { font-family:'Source Code Pro',monospace; font-size:12px; line-height:1; background:#E0F3FE; color:#002B73; border:1px solid #9CC9F0; border-radius:4px; padding:2px 6px; margin:0 1px; white-space:nowrap; cursor:pointer; user-select:all; display:inline-block; }
+    .ks-field::before { content:'\00AB\00A0'; opacity:.55; }
+    .ks-field::after { content:'\00A0\00BB'; opacity:.55; }
+    html[data-theme="dark"] .ks-field { background:#1D3157; color:#B3CEFF; border-color:#3B66B8; }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script src="shared/ks.js"></script>
+  <script>
+  (function () {
+    'use strict';
+    const { esc, icon, chip } = KS;
+    const $ = (id) => document.getElementById(id);
+    const STORE_KEY = 'ks.settings.admin.v9';
+    const MSG_TARGETS = [
+      { id: 'evt-local-plan-2026', name: 'Local Plan 2026 — Reg 19 Consultation', kind: 'Keyplan Event', status: 'Open', tone: 'success' },
+      { id: 'evt-housing-2026',    name: 'Housing Land Supply Consultation',      kind: 'Keyplan Event', status: 'Open', tone: 'success' },
+      { id: 'evt-transport-2026',  name: 'Transport & Active Travel Strategy',    kind: 'Keyplan Event', status: 'Draft', tone: 'neutral' },
+      { id: 'evt-green-belt-2026', name: 'Green Belt Review — Issues & Options',  kind: 'Keyplan Event', status: 'Scheduled', tone: 'info' },
+      { id: 'evt-climate-2025',    name: 'Climate Action Plan 2025',              kind: 'Keyplan Event', status: 'Closed', tone: 'neutral' },
+      { id: 'ver-statutory',       name: 'Statutory Policy Verification',         kind: 'Verification',  status: 'Active', tone: 'success' },
+      { id: 'ver-legal-review',    name: 'Legal & Privacy Clause Verification',   kind: 'Verification',  status: 'Active', tone: 'success' },
+      { id: 'wf-doc-approval',     name: 'Document Sign-Off Workflow',            kind: 'Workflow',      status: 'Active', tone: 'success' },
+      { id: 'wf-exhibition-pub',   name: 'Exhibition Publish Workflow',           kind: 'Workflow',      status: 'Active', tone: 'success' },
+      { id: 'sys-portal',          name: 'Consultation Portal (Public)',          kind: 'Portal',        status: 'Active', tone: 'success' },
+      { id: 'sys-internal',        name: 'Keystone Authoring Workspace',          kind: 'Workspace',     status: 'Active', tone: 'success' },
+      { id: 'sys-sso',             name: 'SAML 2.0 / Entra ID Provisioning',      kind: 'Identity',      status: 'Active', tone: 'info' },
+    ];
+    const isKeyplanMsgGroup = (g) => ['Keyplan Submissions', 'Event Notifications', 'Submission Status Change'].includes(g);
+
+    KS.mountShell('Settings', { bare: true });
+
+    const TABS = [
+      { id: 'users',              label: 'Users',              icon: 'person',            scope: 'admin' },
+      { id: 'groups',             label: 'Groups',             icon: 'group',             scope: 'admin' },
+      { id: 'roles',              label: 'Roles',              icon: 'admin_panel_settings', scope: 'support' },
+      { id: 'support-accounts',   label: 'Support Accounts',   icon: 'support_agent',     scope: 'support' },
+      { id: 'templates',          label: 'Templates',          icon: 'description',       scope: 'admin' },
+      { id: 'batch',              label: 'Batch',              icon: 'batch_prediction',  scope: 'admin' },
+      { id: 'custom-values',      label: 'Custom Values',      icon: 'list_alt',          scope: 'admin' },
+      { id: 'message-management', label: 'Message Management', icon: 'mail',              scope: 'admin' },
+      { id: 'sso',                label: 'SSO',                icon: 'vpn_key',           scope: 'support' },
+      { id: 'policies',           label: 'Policies',           icon: 'policy',            scope: 'support' },
+      { id: 'ecm-config',         label: 'ECM Config',         icon: 'hub',               scope: 'admin' },
+    ];
+
+    const DEFAULT_DATA = {
+      users: [
+        { id: '109000', name: 'Jennifer Park',   username: 'j.park',     email: 'jennifer.park@myorg.com.au',   role: 'System Admin', status: 'Active',   lastActive: 'Today, 2:45 pm',   groups: ['grp-pds', 'grp-legal', 'grp-admin'] },
+        { id: '109001', name: 'Sarah Chen',      username: 's.chen',     email: 'sarah.chen@myorg.com.au',      role: 'Author',       status: 'Active',   lastActive: 'Today, 1:18 pm',   groups: ['grp-pds', 'grp-comp'] },
+        { id: '109002', name: 'Michael Torres',  username: 'm.torres',   email: 'michael.torres@myorg.com.au',  role: 'Reviewer',     status: 'Active',   lastActive: 'Yesterday',        groups: ['grp-legal', 'grp-act'] },
+        { id: '109003', name: 'Priya Nair',      username: 'p.nair',     email: 'priya.nair@myorg.com.au',      role: 'Verifier',     status: 'Active',   lastActive: 'Today, 11:05 am',  groups: ['grp-comp', 'grp-act'] },
+        { id: '109004', name: 'David Okafor',    username: 'd.okafor',   email: 'david.okafor@myorg.com.au',    role: 'Publisher',    status: 'Active',   lastActive: '14 Dec 2026',      groups: ['grp-pds'] },
+        { id: '109005', name: 'Claire Beaumont', username: 'c.beaumont', email: 'claire.beaumont@myorg.com.au', role: 'Author',       status: 'Inactive', lastActive: '02 Nov 2026',      groups: ['grp-legal'] },
+      ],
+      groups: [
+        { id: 'grp-pds',   name: 'Product Disclosure',    type: 'Team',     desc: 'PDS & fact sheet authors and publishers.' },
+        { id: 'grp-comp',  name: 'Compliance & Risk',     type: 'Team',     desc: 'Regulatory verification and RG 97 sign-off.' },
+        { id: 'grp-legal', name: 'Legal & Governance',    type: 'Team',     desc: 'Legal review, clauses, and statutory sign-off.' },
+        { id: 'grp-act',   name: 'Actuarial',             type: 'Team',     desc: 'Fee tables, performance data, and modelling.' },
+        { id: 'grp-admin', name: 'System Administrators', type: 'System',   desc: 'Full tenant administration and SSO/ECM access.' },
+      ],
+      roles: [
+        { id: 'r-admin',   name: 'System Admin', users: 2, perms: { edit: true,  publish: true,  verify: true,  admin: true,  sso: true  } },
+        { id: 'r-author',  name: 'Author',       users: 8, perms: { edit: true,  publish: false, verify: false, admin: false, sso: false } },
+        { id: 'r-review',  name: 'Reviewer',     users: 6, perms: { edit: false, publish: false, verify: false, admin: false, sso: false } },
+        { id: 'r-verify',  name: 'Verifier',     users: 5, perms: { edit: false, publish: false, verify: true,  admin: false, sso: false } },
+        { id: 'r-publish', name: 'Publisher',    users: 3, perms: { edit: true,  publish: true,  verify: false, admin: false, sso: false } },
+      ],
+      supportAccounts: [
+        { id: 'sa-1', name: 'Callum Reid (Objective Support)',  email: 'callum.reid@objective.com',  ticket: 'SUP-48219 · Publishing queue stall',      perms: 'Tenant Admin + Diagnostics',  expires: '19 Dec 2026, 18:00', status: 'Active' },
+        { id: 'sa-2', name: 'Nadia Patel (Objective Support)',  email: 'nadia.patel@objective.com',  ticket: 'SUP-48104 · SAML claim mapping',          perms: 'SSO & User Inspection',       expires: '20 Dec 2026, 12:00', status: 'Active' },
+        { id: 'sa-3', name: 'Benji Morales (Objective Support)',email: 'benji.morales@objective.com',ticket: 'SUP-47690 · Batch migration check',       perms: 'Read-only + Batch Runner',    expires: '02 Dec 2026, 17:00', status: 'Expired' },
+      ],
+      templates: [
+        { id: 't-1', category: 'documents', name: 'MyOrg Monthly Fact Sheet — Standard Publish Preset', version: 'v2.4', isDefault: true,  description: 'Default document publish settings for monthly fund fact sheets (A4 portrait, RGB/Web PDF, accessible tagging enabled).', folderPath: '\\Root\\00. CAB Demo\\Templates\\Documents', versions: [
+          { v: 'v2.3', by: 'Jennifer Park', on: '04 Dec 2026, 2:15 pm' },
+          { v: 'v2.2', by: 'Sarah Chen',    on: '19 Nov 2026, 10:40 am' },
+          { v: 'v2.1', by: 'David Okafor',  on: '02 Oct 2026, 4:05 pm' },
+        ]},
+        { id: 't-2', category: 'documents', name: 'Short Form PDS — ASIC RG 97 Compliant', version: 'v3.1', isDefault: false, description: 'Regulatory PDS publish preset with mandatory fee table numbering, footnote rules, and certificate inclusion.', folderPath: '\\Root\\00. CAB Demo\\Templates\\Documents', versions: [
+          { v: 'v3.0', by: 'Michael Torres', on: '18 Nov 2026, 11:20 am' },
+          { v: 'v2.9', by: 'Jennifer Park',  on: '01 Sep 2026, 9:05 am' },
+        ]},
+        { id: 't-3', category: 'regions', name: 'Keyplan Consultation Region — Public Exhibition', version: 'v1.8', isDefault: true, description: 'Publishes regional planning sections with interactive Comment Point anchors and subject tags.', folderPath: '\\Keystone live\\Templates\\Regions', versions: [
+          { v: 'v1.7', by: 'Jennifer Park', on: '10 Dec 2026, 3:30 pm' },
+          { v: 'v1.6', by: 'Priya Nair',    on: '22 Nov 2026, 1:12 pm' },
+        ]},
+        { id: 't-4', category: 'regions', name: 'Internal Committee Review Region', version: 'v1.2', isDefault: false, description: 'Includes tracked changes, inline review notes, and watermarked draft headers.', folderPath: '\\Keystone live\\Templates\\Regions', versions: [
+          { v: 'v1.1', by: 'Sarah Chen', on: '14 Oct 2026, 5:02 pm' },
+        ]},
+        { id: 't-5', category: 'pdfs', name: 'PDF/UA Accessible Web Output', version: 'v2.0', isDefault: true, description: 'Screen-optimised tagged PDF with bookmarks, hyperlinks, and WCAG 2.1 AA structure tree.', folderPath: '\\Root\\00. CAB Demo\\Templates\\PDF', versions: [
+          { v: 'v1.9', by: 'David Okafor', on: '29 Nov 2026, 9:45 am' },
+        ]},
+        { id: 't-6', category: 'pdfs', name: 'Print-Ready CMYK with Crop Marks', version: 'v1.5', isDefault: false, description: '300 DPI CMYK PDF with 3mm bleed, trim marks, and embedded fonts for commercial press.', folderPath: '\\Root\\00. CAB Demo\\Templates\\PDF', versions: [
+          { v: 'v1.4', by: 'David Okafor', on: '11 Aug 2026, 3:18 pm' },
+        ]},
+        { id: 't-7', category: 'templates', name: 'MyOrg Branded A4 Cover & Running Headers', version: 'v4.0', isDefault: true, description: 'Master PDF layout template with MyOrg cover page, TOC styling, and running footer tokens.', folderPath: '\\Root\\00. CAB Demo\\Templates\\PDF Templates', versions: [
+          { v: 'v3.9', by: 'Jennifer Park', on: '08 Dec 2026, 4:50 pm' },
+          { v: 'v3.8', by: 'Sarah Chen',    on: '15 Oct 2026, 11:00 am' },
+        ]},
+        { id: 't-8', category: 'templates', name: 'Regional Plan Two-Column Ordinance Layout', version: 'v1.3', isDefault: false, description: 'Two-column statutory layout for planning scheme schedules and maps.', folderPath: '\\Keystone live\\Templates\\PDF Templates', versions: [
+          { v: 'v1.2', by: 'Michael Torres', on: '03 Nov 2026, 2:10 pm' },
+        ]},
+      ],
+      batchScripts: [
+        { id: 'B-401', name: 'Stakeholders CSV Import', entity: 'Document / Stakeholders', owner: 'Jennifer Park', description: 'Imports consultees, organisations, and group memberships from an uploaded CSV.', defaultFolder: '\\Keystone live\\Consultations', requestFields: [
+          { key: 'docId',   label: 'Document ID', type: 'text',   value: '1924617', placeholder: 'e.g. 1924617' },
+          { key: 'groupId', label: 'Group ID',    type: 'select', value: 'grp-pds', options: [['grp-pds', 'grp-pds · Product Disclosure'], ['grp-comp', 'grp-comp · Compliance & Risk'], ['grp-legal', 'grp-legal · Legal & Governance'], ['grp-act', 'grp-act · Actuarial']] },
+          { key: 'folder',  label: 'Target folder path', type: 'text', value: '\\Keystone live\\Consultations' },
+          { key: 'dryRun',  label: 'Dry run only (validate without modifying items)', type: 'checkbox', value: false },
+        ]},
+        { id: 'B-402', name: 'Dynamic Fund Data Sync', entity: 'Data Views', owner: 'Scheduled Job', description: 'Refreshes dynamic table values and fund performance fields across linked fact sheets.', defaultFolder: '\\Root\\00. CAB Demo\\Fact Sheets', requestFields: [
+          { key: 'docId',     label: 'Document ID', type: 'text', value: '2749165', placeholder: 'Foundation document ID' },
+          { key: 'packageId', label: 'Package ID',  type: 'text', value: 'PKG-2026-Q4', placeholder: 'e.g. PKG-2026-Q4' },
+          { key: 'effective', label: 'Effective date', type: 'date', value: '2026-12-31' },
+          { key: 'dryRun',    label: 'Dry run only (validate without modifying items)', type: 'checkbox', value: false },
+        ]},
+        { id: 'B-403', name: 'Bulk Verification Assignment', entity: 'Content / Copy', owner: 'Sarah Chen', description: 'Assigns a verification template and due date to all unverified items in a document or package.', defaultFolder: '\\Root\\00. CAB Demo\\Annual PDS 2026', requestFields: [
+          { key: 'docId',      label: 'Document ID',           type: 'text',   value: '2749165', placeholder: 'e.g. 2749165' },
+          { key: 'verifTpl',   label: 'Verification template', type: 'select', value: 'ASIC RG 97 Compliance Check', options: [['ASIC RG 97 Compliance Check', 'ASIC RG 97 Compliance Check'], ['Legal Sign-off — PDS Eligibility', 'Legal Sign-off — PDS Eligibility'], ['Actuarial Fee & Data Check', 'Actuarial Fee & Data Check'], ['Plain Language & Accessibility', 'Plain Language & Accessibility']] },
+          { key: 'groupId',    label: 'Group ID',              type: 'select', value: 'grp-comp', options: [['grp-comp', 'grp-comp · Compliance & Risk'], ['grp-legal', 'grp-legal · Legal & Governance'], ['grp-act', 'grp-act · Actuarial'], ['grp-pds', 'grp-pds · Product Disclosure']] },
+          { key: 'dueDate',    label: 'Due date',              type: 'date',   value: '2026-12-23' },
+        ]},
+        { id: 'B-404', name: 'Metadata Property Bulk Update', entity: 'Document / Section', owner: 'Michael Torres', description: 'Applies updated jurisdiction, review cycle, or classification metadata across matching items.', defaultFolder: '\\Root\\00. CAB Demo', requestFields: [
+          { key: 'packageId',    label: 'Package ID',   type: 'text',   value: 'PKG-2026-Q4', placeholder: 'e.g. PKG-2026-Q4' },
+          { key: 'jurisdiction', label: 'Jurisdiction', type: 'select', value: 'Australia (ASIC)', options: [['Australia (ASIC)', 'Australia (ASIC)'], ['New Zealand (FMA)', 'New Zealand (FMA)'], ['United Kingdom (FCA)', 'United Kingdom (FCA)'], ['Regional Council (NZ)', 'Regional Council (NZ)']] },
+          { key: 'reviewCycle',  label: 'Review cycle', type: 'select', value: 'Quarterly', options: [['Monthly', 'Monthly'], ['Quarterly', 'Quarterly'], ['Semi-Annual', 'Semi-Annual'], ['Annual', 'Annual']] },
+          { key: 'dryRun',       label: 'Dry run only (validate without modifying items)', type: 'checkbox', value: false },
+        ]},
+        { id: 'B-405', name: 'Publish Snapshot Batch Generator', entity: 'Document / Region', owner: 'David Okafor', description: 'Generates Web PDF and Word outputs for every ready document in a disclosure package.', defaultFolder: '\\Root\\00. CAB Demo\\Q4 2026', requestFields: [
+          { key: 'packageId', label: 'Package ID',    type: 'text',   value: 'PKG-2026-Q4', placeholder: 'e.g. PKG-2026-Q4' },
+          { key: 'docId',     label: 'Document ID (optional)', type: 'text', value: '', placeholder: 'Leave blank for all package docs' },
+          { key: 'format',    label: 'Output format', type: 'select', value: 'PDF (Web)', options: [['PDF (Web)', 'PDF (Web)'], ['PDF (RGB)', 'PDF (RGB)'], ['PDF (CMYK)', 'PDF (CMYK)'], ['Word (.docx)', 'Word (.docx)'], ['Portal', 'Portal']] },
+          { key: 'groupId',   label: 'Notify Group ID', type: 'select', value: 'grp-pds', options: [['grp-pds', 'grp-pds · Product Disclosure'], ['grp-comp', 'grp-comp · Compliance & Risk'], ['grp-legal', 'grp-legal · Legal & Governance']] },
+        ]},
+      ],
+      batchRequests: [
+        { reqId: 'BR-8824', batchId: 'B-401', batchName: 'Stakeholders CSV Import',          status: 'Completed',   started: 'Today, 10:14 am',    by: 'Jennifer Park', folder: '\\Keystone live\\Consultations', notes: 'Q4 statutory consultee refresh (46 records updated).' },
+        { reqId: 'BR-8823', batchId: 'B-402', batchName: 'Dynamic Fund Data Sync',           status: 'In Progress', started: 'Today, 2:40 pm',     by: 'Jennifer Park', folder: '\\Root\\00. CAB Demo\\Fact Sheets', notes: 'December 2026 performance figures.' },
+        { reqId: 'BR-8822', batchId: 'B-403', batchName: 'Bulk Verification Assignment',     status: 'Completed',   started: 'Yesterday, 4:15 pm', by: 'Sarah Chen',    folder: '\\Root\\00. CAB Demo\\Annual PDS 2026', notes: 'Assigned RG 97 verification template to 24 items.' },
+        { reqId: 'BR-8821', batchId: 'B-404', batchName: 'Metadata Property Bulk Update',    status: 'Not Started', started: 'Queued',             by: 'Michael Torres',folder: '\\Root\\00. CAB Demo', notes: 'Review cycle set to Quarterly.' },
+      ],
+      subjects: [
+        { id: 'sub-1', name: 'Air Quality & Emissions',       desc: 'Regional air quality standards, PM10/PM2.5 limits, and discharge rules.', active: true, links: [
+          { targetId: 'sub-4', rel: 'Broader term' },
+          { targetId: 'sub-3', rel: 'Related to' },
+        ]},
+        { id: 'sub-2', name: 'Water Quality & Catchments',    desc: 'Freshwater objectives, catchment management, and stormwater discharges.', active: true, links: [
+          { targetId: 'sub-6', rel: 'Related to' },
+        ]},
+        { id: 'sub-3', name: 'Resource Consents',             desc: 'Permitted, controlled, discretionary, and non-complying consent rules.', active: true, links: [
+          { targetId: 'sub-1', rel: 'Related to' },
+          { targetId: 'sub-5', rel: 'Related to' },
+        ]},
+        { id: 'sub-4', name: 'Ambient Air Standards',         desc: 'National environmental standards for ambient air quality.', active: true, links: [
+          { targetId: 'sub-1', rel: 'Narrower term' },
+        ]},
+        { id: 'sub-5', name: 'Definitions & Rules',           desc: 'Statutory terms, interpretation clauses, and activity tables.', active: true, links: [] },
+        { id: 'sub-6', name: 'Agrichemical Discharges',       desc: 'Spray drift buffers, notification rules, and rural air discharges.', active: true, links: [
+          { targetId: 'sub-1', rel: 'Narrower term' },
+          { targetId: 'sub-2', rel: 'Related to' },
+        ]},
+        { id: 'sub-7', name: 'Housing & Land Use',            desc: 'Residential zoning, setbacks, and urban intensification.', active: true, links: [] },
+        { id: 'sub-8', name: 'Transport & Infrastructure',    desc: 'Corridor designations, parking minimums, and network utilities.', active: false, links: [] },
+      ],
+      ownerTypes: [
+        { id: 'ot-1', name: 'Content Owner',         active: true },
+        { id: 'ot-2', name: 'Subject Matter Expert', active: true },
+        { id: 'ot-3', name: 'Legal Reviewer',        active: true },
+        { id: 'ot-4', name: 'Regulatory Verifier',   active: true },
+        { id: 'ot-5', name: 'Publisher',             active: true },
+        { id: 'ot-6', name: 'Technical Author',      active: true },
+      ],
+      states: [
+        { id: 'st-1', name: 'Draft',              color: '#64748B', active: true },
+        { id: 'st-2', name: 'In Review',          color: '#3560C1', active: true },
+        { id: 'st-3', name: 'Ready for Approval', color: '#D97706', active: true },
+        { id: 'st-4', name: 'Approved',           color: '#2A7D2A', active: true },
+        { id: 'st-5', name: 'Published',          color: '#7C3AED', active: true },
+        { id: 'st-6', name: 'Archived',           color: '#94A3B8', active: false },
+      ],
+      messages: [
+        /* Keyplan Submissions */
+        { id: 'm-sub-saved',   group: 'Keyplan Submissions',       name: 'Draft Submission Saved',   key: 'email.template.submission.saved',           format: 'HTML',  locale: 'en', trigger: 'When a consultee saves a draft submission',      subject: 'Your draft submission for ${doc.name} has been saved',       enabled: true, usedIn: ['evt-local-plan-2026', 'evt-housing-2026'], body: '<p>Hi ${user.firstName},</p>\n<p>Your draft submission on <strong>${doc.name}</strong> has been saved. Return any time before ${due.date} to complete it.</p>\n<p><a href="${portal.url}">Continue submission</a></p>' },
+        { id: 'm-sub-submit',  group: 'Keyplan Submissions',       name: 'Submission Submitted',     key: 'email.template.submission.submitted',       format: 'HTML',  locale: 'en', trigger: 'When a submission is formally submitted',        subject: 'Submission received for ${doc.name}',                        enabled: true, usedIn: ['evt-local-plan-2026', 'evt-housing-2026', 'evt-climate-2025'], body: '<p>Hi ${user.firstName},</p>\n<p>Thank you. Your submission on <strong>${doc.name}</strong> has been received and logged.</p>' },
+        { id: 'm-sub-rej',     group: 'Keyplan Submissions',       name: 'Comment Rejected',         key: 'email.template.submission.commentRejected', format: 'HTML',  locale: 'en', trigger: 'When a comment is rejected by a moderator',      subject: 'Update on your comment for ${doc.name}',                     enabled: true, usedIn: ['evt-local-plan-2026'], body: '<p>Hi ${user.firstName},</p>\n<p>A comment submitted on <strong>${doc.name}</strong> could not be accepted under consultation guidelines.</p>' },
+        { id: 'm-sub-acc',     group: 'Keyplan Submissions',       name: 'Accepted',                 key: 'email.template.submission.accepted',        format: 'HTML',  locale: 'en', trigger: 'When a submission is accepted for review',       subject: 'Your submission on ${doc.name} has been accepted',           enabled: true, usedIn: ['evt-local-plan-2026', 'evt-housing-2026'], body: '<p>Hi ${user.firstName},</p>\n<p>Your submission for <strong>${doc.name}</strong> has been accepted and will be considered by the panel.</p>' },
+        { id: 'm-sub-proc',    group: 'Keyplan Submissions',       name: 'Processed',                key: 'email.template.submission.processed',       format: 'HTML',  locale: 'en', trigger: 'When a submission finishes processing',          subject: 'Your submission on ${doc.name} has been processed',          enabled: true, usedIn: ['evt-climate-2025'], body: '<p>Hi ${user.firstName},</p>\n<p>Your submission on <strong>${doc.name}</strong> has been processed and published to the register.</p>' },
+        /* Event Notifications */
+        { id: 'm-ev-notif',    group: 'Event Notifications',       name: 'New Event Notification',   key: 'email.template.event.notification',         format: 'HTML',  locale: 'en', trigger: 'When a new consultation event opens',            subject: 'Now open for consultation: ${doc.name}',                     enabled: true, usedIn: ['evt-local-plan-2026', 'evt-housing-2026', 'evt-green-belt-2026'], body: '<p>Hi ${user.firstName},</p>\n<p><strong>${doc.name}</strong> (${snapshot.name}) is now open for consultation with ${cp.count} comment points.</p>\n<p><a href="${portal.url}">View consultation</a></p>' },
+        { id: 'm-ev-rem',      group: 'Event Notifications',       name: 'Invitee Reminder',         key: 'email.template.event.reminder',             format: 'HTML',  locale: 'en', trigger: 'Reminder to invited consultees before close',    subject: 'Reminder: ${doc.name} closes on ${due.date}',                enabled: true, usedIn: ['evt-local-plan-2026'], body: '<p>Hi ${user.firstName},</p>\n<p>This is a reminder that consultation on <strong>${doc.name}</strong> closes on ${due.date}.</p>' },
+        { id: 'm-ev-notsub',   group: 'Event Notifications',       name: 'Not Submitted Reminder',   key: 'email.template.event.not-submitted-reminder',format: 'HTML', locale: 'en', trigger: 'Reminder to consultees with unsubmitted drafts', subject: 'Action required: Complete your draft for ${doc.name}',       enabled: true, usedIn: ['evt-local-plan-2026', 'evt-transport-2026'], body: '<p>Hi ${user.firstName},</p>\n<p>You have a saved draft for <strong>${doc.name}</strong> that has not yet been submitted. Please submit before ${due.date}.</p>' },
+        /* Submission Status Change */
+        { id: 'm-rep-duly',    group: 'Submission Status Change',  name: 'Processed',                key: 'email.template.representation.duly-made',   format: 'HTML',  locale: 'en', trigger: 'When a representation is marked Duly Made',      subject: 'Representation processed: ${doc.name}',                      enabled: true, usedIn: ['evt-local-plan-2026', 'evt-climate-2025'], body: '<p>Hi ${user.firstName},</p>\n<p>Your representation on <strong>${doc.name}</strong> has been marked as duly made and processed.</p>' },
+        { id: 'm-rep-pend',    group: 'Submission Status Change',  name: 'Submitted',                key: 'email.template.representation.pending',     format: 'HTML',  locale: 'en', trigger: 'When a representation is pending review',        subject: 'Representation submitted: ${doc.name}',                      enabled: true, usedIn: ['evt-local-plan-2026', 'evt-housing-2026'], body: '<p>Hi ${user.firstName},</p>\n<p>Your representation on <strong>${doc.name}</strong> has been submitted and is awaiting officer review.</p>' },
+        { id: 'm-rep-rej',     group: 'Submission Status Change',  name: 'Inadmissible',             key: 'email.template.representation.rejected',    format: 'HTML',  locale: 'en', trigger: 'When a representation is marked Inadmissible',   subject: 'Representation status update: ${doc.name}',                  enabled: true, usedIn: ['evt-local-plan-2026'], body: '<p>Hi ${user.firstName},</p>\n<p>Your representation on <strong>${doc.name}</strong> could not be accepted as submitted.</p>' },
+        /* Account & User */
+        { id: 'm-usr-forgot',  group: 'Account & User',            name: 'Forgot Password',          key: 'email.template.forgotpassword',             format: 'PLAIN', locale: 'en', trigger: 'When a user requests a password reset',          subject: 'Reset your Objective Keystone password',                     enabled: true, usedIn: ['sys-portal', 'sys-internal'], body: 'Hi ${user.firstName},\n\nUse the link below to reset your password:\n${portal.url}' },
+        { id: 'm-usr-new',     group: 'Account & User',            name: 'New User',                 key: 'email.template.newuser',                    format: 'HTML',  locale: 'en', trigger: 'When a new internal user account is created',    subject: 'Welcome to Objective Keystone',                              enabled: true, usedIn: ['sys-internal', 'sys-sso'], body: '<p>Welcome ${user.firstName},</p>\n<p>Your Objective Keystone account is ready. Sign in at <a href="${portal.url}">${portal.url}</a>.</p>' },
+        { id: 'm-usr-consult', group: 'Account & User',            name: 'New Consultee',            key: 'email.template.newusertoken',               format: 'HTML',  locale: 'en', trigger: 'When a new consultee registers on the portal',   subject: 'Confirm your Consultation Portal account',                   enabled: true, usedIn: ['sys-portal'], body: '<p>Welcome ${user.firstName},</p>\n<p>Please confirm your email address to participate in consultations on <a href="${portal.url}">the portal</a>.</p>' },
+        /* Verifications */
+        { id: 'm-ver-assigned',  group: 'Verifications',             name: 'Verification assigned',    key: 'email.template.verification.assigned',      format: 'HTML',  locale: 'en', trigger: 'When a verification is assigned to a reviewer',  subject: 'Verification assigned: ${doc.name}',                         enabled: true, usedIn: ['ver-statutory', 'ver-legal-review'], body: '<p>Hi ${user.firstName},</p>\n<p>You have been assigned a verification on <strong>${doc.name}</strong> (${item.title}).</p>\n<p>Due date: <strong>${due.date}</strong>.</p>' },
+        { id: 'm-ver-broken',    group: 'Verifications',             name: 'Verification broken',      key: 'email.template.verification.broken',        format: 'HTML',  locale: 'en', trigger: 'When a previously verified item is modified',    subject: 'Verification broken on ${doc.name}',                         enabled: true, usedIn: ['ver-statutory', 'ver-legal-review'], body: '<p>Hi ${user.firstName},</p>\n<p>The verification for <strong>${doc.name}</strong> has been marked as broken following a content change and requires re-verification.</p>' },
+        { id: 'm-ver-due',       group: 'Verifications',             name: 'Verification due',         key: 'email.template.verification.due',           format: 'HTML',  locale: 'en', trigger: 'Reminder when a verification is due soon',       subject: 'Verification due ${due.date}: ${doc.name}',                  enabled: true, usedIn: ['ver-statutory'], body: '<p>Hi ${user.firstName},</p>\n<p>Your verification for <strong>${doc.name}</strong> is due on <strong>${due.date}</strong>.</p>' },
+        { id: 'm-ver-overdue',   group: 'Verifications',             name: 'Verification overdue',     key: 'email.template.verification.overdue',       format: 'HTML',  locale: 'en', trigger: 'Escalation when a verification passes due date', subject: 'Overdue (${overdue.days}d): Verification for ${doc.name}',   enabled: true, usedIn: ['ver-statutory', 'ver-legal-review'], body: '<p>Hi ${user.firstName},</p>\n<p>Your verification for <strong>${doc.name}</strong> is now <strong>${overdue.days} days overdue</strong>. Please review and complete it as soon as possible.</p>' },
+        { id: 'm-ver-completed', group: 'Verifications',             name: 'Verification completed',   key: 'email.template.verification.completed',     format: 'HTML',  locale: 'en', trigger: 'When a verification is completed',               subject: 'Verification completed: ${doc.name}',                        enabled: true, usedIn: ['ver-statutory'], body: '<p>Hi ${user.firstName},</p>\n<p>The verification for <strong>${doc.name}</strong> has been completed by ${user.fullName}.</p>' },
+        /* Workflow */
+        { id: 'm-wf-assigned',   group: 'Workflow',                  name: 'Task assigned',            key: 'email.template.workflow.task.assigned',     format: 'HTML',  locale: 'en', trigger: 'When a workflow task is assigned to a user',     subject: 'New workflow task: ${item.title}',                           enabled: true, usedIn: ['wf-doc-approval', 'wf-exhibition-pub'], body: '<p>Hi ${user.firstName},</p>\n<p>You have been assigned the task <strong>${item.title}</strong> on <strong>${doc.name}</strong>.</p>\n<p>Due date: <strong>${due.date}</strong>.</p>' },
+        { id: 'm-wf-due',        group: 'Workflow',                  name: 'Task due',                 key: 'email.template.workflow.task.due',          format: 'HTML',  locale: 'en', trigger: 'Reminder when a workflow task is due soon',      subject: 'Task due ${due.date}: ${item.title}',                        enabled: true, usedIn: ['wf-doc-approval'], body: '<p>Hi ${user.firstName},</p>\n<p>Reminder: your workflow task <strong>${item.title}</strong> on <strong>${doc.name}</strong> is due on <strong>${due.date}</strong>.</p>' },
+        { id: 'm-wf-overdue',    group: 'Workflow',                  name: 'Task overdue',             key: 'email.template.workflow.task.overdue',      format: 'HTML',  locale: 'en', trigger: 'Escalation when a workflow task is overdue',     subject: 'Overdue (${overdue.days}d): ${item.title}',                  enabled: true, usedIn: ['wf-doc-approval', 'wf-exhibition-pub'], body: '<p>Hi ${user.firstName},</p>\n<p>Your workflow task <strong>${item.title}</strong> on <strong>${doc.name}</strong> is <strong>${overdue.days} days overdue</strong>.</p>' },
+        { id: 'm-wf-completed',  group: 'Workflow',                  name: 'Task / workflow completed',key: 'email.template.workflow.completed',         format: 'HTML',  locale: 'en', trigger: 'When a task or workflow finishes',               subject: 'Completed: ${item.title} (${doc.name})',                     enabled: true, usedIn: ['wf-doc-approval', 'wf-exhibition-pub'], body: '<p>Hi ${user.firstName},</p>\n<p>The workflow task <strong>${item.title}</strong> for <strong>${doc.name}</strong> has been completed.</p>' },
+        /* Footer */
+        { id: 'm-footer',      group: 'Footer',                    name: 'Footer',                   key: 'email.template.footer',                     format: 'HTML',  locale: 'en', trigger: 'Appended to all outgoing system emails',         subject: '(Shared email footer — no subject)',                         enabled: true, usedIn: ['sys-portal', 'sys-internal'], body: '<hr/><p style="font-size:12px;color:#64748B;">Sent by Objective Keystone · Please do not reply directly to this automated message.</p>' },
+      ],
+      sso: {
+        enabled: true,
+        idpName: 'Microsoft Entra ID (MyOrg)',
+        entityId: 'https://modeloffice.objective.com/sso-saml2/metadata',
+        acsUrl: 'https://modeloffice.objective.com/sso-saml2/acs',
+        metadataUrl: 'https://login.microsoftonline.com/myorg-tenant/federationmetadata/2007-06/federationmetadata.xml',
+        jitProvisioning: true,
+        enforceSso: false,
+        certExpiry: '18 Nov 2027',
+      },
+      policies: {
+        minPasswordLen: 12,
+        requireMfa: true,
+        sessionTimeoutMins: 60,
+        auditRetentionDays: 2555,
+        allowExternalConsultants: true,
+        lockTimeoutMins: 120,
+      },
+      ecm: {
+        enabled: true,
+        endpoint: 'https://ecm.myorg.internal/objective-nexus/api/v2',
+        repository: 'Corporate Governance & Disclosure',
+        autoArchivePublished: true,
+        syncMetadata: true,
+        lastSync: 'Today, 2:30 pm',
+        status: 'Connected',
+      },
+    };
+
+    function loadData() {
+      try {
+        const raw = sessionStorage.getItem(STORE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return structuredClone(DEFAULT_DATA);
+    }
+    const D = loadData();
+    const save = () => { try { sessionStorage.setItem(STORE_KEY, JSON.stringify(D)); } catch (e) {} };
+
+    function parseHash() {
+      const h = (location.hash || '').replace(/^#/, '');
+      const out = {};
+      h.split('&').forEach((part) => {
+        const [k, v] = part.split('=');
+        if (k) out[decodeURIComponent(k)] = decodeURIComponent(v || '');
+      });
+      return out;
+    }
+
+    const initHash = parseHash();
+    const TEMPLATE_CATS = [
+      { id: 'documents', label: 'Document Publish Setting Presets',     icon: 'description' },
+      { id: 'regions',   label: 'Region Publish Setting Presets',       icon: 'view_agenda' },
+      { id: 'pdfs',      label: 'PDF Publish Setting Presets',          icon: 'picture_as_pdf' },
+      { id: 'templates', label: 'PDF Template Publish Setting Presets', icon: 'style' },
+    ];
+
+    const S = {
+      tab: TABS.some((t) => t.id === initHash.tab) ? initHash.tab : 'users',
+      q: '',
+      ugQ: '',
+      gmQ: '',
+      batchQ: '',
+      tplCat: TEMPLATE_CATS.some((c) => c.id === initHash.template) ? initHash.template : 'documents',
+      tplExpanded: new Set(['t-1']),
+      selBatchId: D.batchScripts[0].id,
+      batchMetaOpen: false,
+      batchReqOpen: true,
+      userStatus: 'Active',
+      panelW: Math.max(420, Math.round(window.innerWidth * 0.34)),
+      selUserId: initHash.user || D.users[0].id,
+      selGroupId: D.groups[0].id,
+      selMsgId: D.messages[0].id,
+      msgQ: '',
+      msgPreview: false,
+      msgOpenGroups: new Set(),
+      cvCat: 'subjects',
+      cvQ: '',
+      selSubId: D.subjects[0].id,
+      selOtId: D.ownerTypes[0].id,
+      selStId: D.states[0].id,
+    };
+
+    function setTab(id) {
+      S.tab = id;
+      S.q = '';
+      history.replaceState(null, '', `#tab=${id}`);
+      render();
+    }
+
+    function membersOf(gid) {
+      return D.users.filter((u) => u.groups.includes(gid));
+    }
+
+    function splitHtml() {
+      return `<div class="ks-split"><div class="ks-split-drag" data-split-drag title="Drag to resize panel"></div></div>`;
+    }
+
+    function renderTabBody() {
+      const q = S.q.trim().toLowerCase();
+
+      if (S.tab === 'users') {
+        const activeCount = D.users.filter((u) => u.status === 'Active').length;
+        const inactiveCount = D.users.filter((u) => u.status === 'Inactive').length;
+        const rows = D.users.filter((u) => {
+          if (S.userStatus !== 'All' && u.status !== S.userStatus) return false;
+          return !q || `${u.name} ${u.username} ${u.email} ${u.role}`.toLowerCase().includes(q);
+        });
+        const sel = rows.find((u) => u.id === S.selUserId) || rows[0] || null;
+        return `
+          <div class="flex-1 min-h-0 flex">
+            <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
+              <div class="px-lg py-sm border-b border-light-outline-subtle bg-light-surface flex flex-wrap items-center justify-between gap-sm">
+                <div class="flex flex-wrap items-center gap-sm">
+                  <div class="relative w-72 max-w-full">
+                    <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 17)}</span>
+                    <input id="admSearch" type="search" value="${esc(S.q)}" placeholder="Filter users by name, email or role…" class="w-full pl-8 pr-sm py-xs rounded-sm border border-light-outline-input bg-light-surface text-body-sm">
+                  </div>
+                  <div role="group" aria-label="Filter by status" class="inline-flex rounded-sm border border-light-outline-subtle overflow-hidden">
+                    ${[['Active', activeCount], ['Inactive', inactiveCount], ['All', D.users.length]].map(([st, cnt], i) => `
+                      <button type="button" data-user-status-filter="${st}" aria-pressed="${S.userStatus === st}" class="px-sm py-xs text-label-sm ${i > 0 ? 'border-l border-light-outline-subtle' : ''} ${S.userStatus === st ? 'bg-light-primary-container text-light-primary font-medium' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">${st} <span class="tabular-nums opacity-75">${cnt}</span></button>`).join('')}
+                  </div>
+                </div>
+                <div class="flex items-center gap-sm">
+                  <span class="text-body-sm text-light-on-surface-muted">${rows.length} of ${D.users.length} users</span>
+                  <button type="button" data-adm="new-user" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('person_add', 16)}Add user</button>
+                </div>
+              </div>
+              <div class="flex-1 overflow-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead class="sticky top-0 bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant uppercase tracking-wider">
+                    <tr><th class="px-lg py-sm">User</th><th class="px-md py-sm">Role</th><th class="px-md py-sm">Groups</th><th class="px-md py-sm">Status</th><th class="px-md py-sm">Last active</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                    ${rows.map((u) => `
+                      <tr data-sel-user="${u.id}" class="cursor-pointer ${sel && sel.id === u.id ? 'bg-light-primary-container/50' : 'hover:bg-light-surface-subtle'}">
+                        <td class="px-lg py-sm"><div class="flex items-center gap-sm">${KS.avatar(u.name, 'w-7 h-7')}<div><p class="font-medium text-light-on-surface">${esc(u.name)}</p><p class="text-label-sm text-light-on-surface-muted">${esc(u.email)} · ID ${esc(u.id)}</p></div></div></td>
+                        <td class="px-md py-sm">${esc(u.role)}</td>
+                        <td class="px-md py-sm tabular-nums">${u.groups.length} ${u.groups.length === 1 ? 'group' : 'groups'}</td>
+                        <td class="px-md py-sm">${chip(u.status, u.status === 'Active' ? 'success' : 'neutral')}</td>
+                        <td class="px-md py-sm text-light-on-surface-muted">${esc(u.lastActive)}</td>
+                      </tr>`).join('') || `<tr><td colspan="5" class="px-lg py-xl text-center text-light-on-surface-muted">No matching users.</td></tr>`}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            ${splitHtml()}
+            ${sel ? `
+            <aside id="admSidePanel" style="width:${S.panelW}px" class="shrink-0 border-l border-light-outline-subtle bg-light-surface flex flex-col overflow-y-auto p-lg gap-md">
+              <div class="flex items-start justify-between gap-sm">
+                <div class="flex items-center gap-sm">${KS.avatar(sel.name, 'w-10 h-10')}<div><h2 class="text-title-md">${esc(sel.name)}</h2><p class="text-body-sm text-light-on-surface-muted">${esc(sel.username)} · ID ${esc(sel.id)}</p></div></div>
+                ${chip(sel.status, sel.status === 'Active' ? 'success' : 'neutral')}
+              </div>
+              <div class="grid grid-cols-2 gap-sm text-body-sm border-y border-light-outline-subtle py-md">
+                <div><span class="block text-label-sm text-light-on-surface-muted">Email</span><span class="break-all">${esc(sel.email)}</span></div>
+                <div><span class="block text-label-sm text-light-on-surface-muted">Role</span>
+                  <select data-user-role="${sel.id}" class="mt-0.5 w-full rounded-sm border border-light-outline-input text-body-sm py-0.5 px-xs">
+                    ${D.roles.map((r) => `<option value="${esc(r.name)}" ${sel.role === r.name ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <h3 class="text-label-md text-light-on-surface-variant uppercase tracking-wider mb-xs">Group memberships (${sel.groups.length})</h3>
+                <div class="relative mb-sm">
+                  <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 16)}</span>
+                  <input id="ugSearch" type="search" value="${esc(S.ugQ)}" placeholder="Search or add group…" class="w-full pl-8 pr-sm py-xs rounded-sm border border-light-outline-input bg-light-surface text-body-sm">
+                </div>
+                ${(() => {
+                  const uq = S.ugQ.trim().toLowerCase();
+                  const filtered = D.groups.filter((g) => !uq || `${g.name} ${g.type}`.toLowerCase().includes(uq));
+                  const exact = uq && D.groups.some((g) => g.name.toLowerCase() === uq);
+                  return `<ul class="flex flex-col gap-xs">
+                    ${filtered.map((g) => {
+                      const on = sel.groups.includes(g.id);
+                      return `<li class="flex items-center justify-between gap-sm px-sm py-xs rounded-sm border border-light-outline-subtle ${on ? 'bg-light-primary-container/30' : ''}">
+                        <label class="flex items-center gap-sm cursor-pointer flex-1 min-w-0">
+                          <input type="checkbox" data-toggle-ug="${sel.id}:${g.id}" ${on ? 'checked' : ''} class="rounded-xs">
+                          <span class="truncate text-body-sm font-medium">${esc(g.name)}</span>
+                        </label>
+                        <span class="text-label-sm text-light-on-surface-muted shrink-0">${esc(g.type)}</span>
+                      </li>`;
+                    }).join('')}
+                    ${uq && !exact ? `<li><button type="button" data-quick-add-group="${sel.id}" class="w-full flex items-center justify-center gap-xs px-sm py-xs rounded-sm border border-dashed border-light-primary text-label-md text-light-primary hover:bg-light-primary-container/40">${icon('add', 16)}Create &amp; add "${esc(S.ugQ.trim())}"</button></li>` : ''}
+                  </ul>`;
+                })()}
+              </div>
+              <div class="mt-auto pt-md border-t border-light-outline-subtle flex items-center justify-between gap-sm">
+                <button type="button" data-toggle-user-status="${sel.id}" class="px-md py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${sel.status === 'Active' ? 'Deactivate user' : 'Reactivate user'}</button>
+                <button type="button" data-reset-pw="${sel.id}" class="px-md py-xs rounded-sm text-label-md text-light-primary hover:bg-light-primary-container">Reset password</button>
+              </div>
+            </aside>` : ''}
+          </div>`;
+      }
+
+      if (S.tab === 'groups') {
+        const sel = D.groups.find((g) => g.id === S.selGroupId) || D.groups[0];
+        const members = membersOf(sel.id);
+        return `
+          <div class="flex-1 min-h-0 flex">
+            <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
+              <div class="px-lg py-sm border-b border-light-outline-subtle bg-light-surface flex items-center justify-between">
+                <span class="text-body-sm text-light-on-surface-muted">${D.groups.length} groups configured</span>
+                <button type="button" data-adm="new-group" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('group_add', 16)}New group</button>
+              </div>
+              <div class="flex-1 overflow-auto">
+                <table class="w-full text-left border-collapse">
+                  <thead class="sticky top-0 bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant uppercase tracking-wider">
+                    <tr><th class="px-lg py-sm">Group name</th><th class="px-md py-sm">Type</th><th class="px-md py-sm">Members</th><th class="px-md py-sm">Description</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                    ${D.groups.map((g) => `
+                      <tr data-sel-group="${g.id}" class="cursor-pointer ${sel.id === g.id ? 'bg-light-primary-container/50' : 'hover:bg-light-surface-subtle'}">
+                        <td class="px-lg py-sm font-medium text-light-on-surface">${esc(g.name)}</td>
+                        <td class="px-md py-sm">${chip(g.type, g.type === 'System' ? 'purple' : 'info')}</td>
+                        <td class="px-md py-sm tabular-nums">${membersOf(g.id).length}</td>
+                        <td class="px-md py-sm text-light-on-surface-variant">${esc(g.desc)}</td>
+                      </tr>`).join('')}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            ${splitHtml()}
+            <aside id="admSidePanel" style="width:${S.panelW}px" class="shrink-0 border-l border-light-outline-subtle bg-light-surface flex flex-col overflow-y-auto p-lg gap-md">
+              <div><h2 class="text-title-md">${esc(sel.name)}</h2><p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(sel.desc)}</p></div>
+              <div>
+                <h3 class="text-label-md text-light-on-surface-variant uppercase tracking-wider mb-xs">Members (${members.length})</h3>
+                <div class="relative mb-sm">
+                  <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 16)}</span>
+                  <input id="gmSearch" type="search" value="${esc(S.gmQ)}" placeholder="Search users by name or role…" class="w-full pl-8 pr-sm py-xs rounded-sm border border-light-outline-input bg-light-surface text-body-sm">
+                </div>
+                <ul class="flex flex-col gap-xs">
+                  ${D.users.filter((u) => !S.gmQ.trim() || `${u.name} ${u.email} ${u.role}`.toLowerCase().includes(S.gmQ.trim().toLowerCase())).map((u) => {
+                    const on = u.groups.includes(sel.id);
+                    return `<li class="flex items-center justify-between gap-sm px-sm py-xs rounded-sm border border-light-outline-subtle ${on ? 'bg-light-primary-container/30' : ''}">
+                      <label class="flex items-center gap-sm cursor-pointer flex-1 min-w-0">
+                        <input type="checkbox" data-toggle-ug="${u.id}:${sel.id}" ${on ? 'checked' : ''} class="rounded-xs">
+                        ${KS.avatar(u.name, 'w-6 h-6')}
+                        <span class="truncate text-body-sm">${esc(u.name)}</span>
+                      </label>
+                      <span class="text-label-sm text-light-on-surface-muted shrink-0">${esc(u.role)}</span>
+                    </li>`;
+                  }).join('') || '<li class="text-body-sm text-light-on-surface-muted py-xs">No matching users.</li>'}
+                </ul>
+              </div>
+            </aside>
+          </div>`;
+      }
+
+      if (S.tab === 'roles') {
+        const COLS = [['edit', 'Edit content'], ['publish', 'Publish outputs'], ['verify', 'Verify items'], ['admin', 'Tenant admin'], ['sso', 'SSO / Security']];
+        return `
+          <div class="flex-1 overflow-auto p-lg">
+            <div class="max-w-5xl bg-light-surface border border-light-outline-subtle rounded-md overflow-hidden">
+              <div class="px-lg py-md border-b border-light-outline-subtle flex items-center justify-between">
+                <div><h2 class="text-title-md">Roles &amp; permissions</h2><p class="text-body-sm text-light-on-surface-variant">Control what each role can do across documents, publishing, and administration.</p></div>
+              </div>
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant uppercase">
+                  <tr><th class="px-lg py-sm">Role</th><th class="px-md py-sm">Users</th>${COLS.map(([, l]) => `<th class="px-md py-sm text-center">${l}</th>`).join('')}</tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                  ${D.roles.map((r) => `
+                    <tr>
+                      <td class="px-lg py-sm font-medium">${esc(r.name)}</td>
+                      <td class="px-md py-sm tabular-nums text-light-on-surface-muted">${r.users}</td>
+                      ${COLS.map(([k]) => `<td class="px-md py-sm text-center"><input type="checkbox" data-role-perm="${r.id}:${k}" ${r.perms[k] ? 'checked' : ''} class="rounded-xs"></td>`).join('')}
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      }
+
+      if (S.tab === 'support-accounts') {
+        return `
+          <div class="flex-1 overflow-auto p-lg">
+            <div class="max-w-5xl bg-light-surface border border-light-outline-subtle rounded-md overflow-hidden">
+              <div class="px-lg py-md border-b border-light-outline-subtle flex flex-wrap items-center justify-between gap-md">
+                <div>
+                  <h2 class="text-title-md">Support Accounts</h2>
+                  <p class="text-body-sm text-light-on-surface-variant">Special-permission accounts used by the Support team to investigate and resolve customer issues. All access is time-boxed and audited.</p>
+                </div>
+                <button type="button" data-adm="new-support-account" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0">${icon('support_agent', 16)}Grant support access</button>
+              </div>
+              <table class="w-full text-left border-collapse">
+                <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant uppercase">
+                  <tr><th class="px-lg py-sm">Support account</th><th class="px-md py-sm">Ticket / Reason</th><th class="px-md py-sm">Expires</th><th class="px-md py-sm">Status</th><th class="px-md py-sm text-right">Action</th></tr>
+                </thead>
+                <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                  ${(D.supportAccounts || []).map((c) => `
+                    <tr>
+                      <td class="px-lg py-sm"><p class="font-medium">${esc(c.name)}</p><p class="text-label-sm text-light-on-surface-muted">${esc(c.email)}</p></td>
+                      <td class="px-md py-sm text-light-on-surface-variant">${esc(c.ticket)}</td>
+                      <td class="px-md py-sm tabular-nums whitespace-nowrap">${esc(c.expires)}</td>
+                      <td class="px-md py-sm">${chip(c.status, c.status === 'Active' ? 'success' : 'neutral')}</td>
+                      <td class="px-md py-sm text-right whitespace-nowrap">
+                        <button type="button" data-sa-toggle="${c.id}" class="px-sm py-1 rounded-sm border border-light-outline text-label-sm ${c.status === 'Active' ? 'text-light-error hover:bg-light-error-container' : 'text-light-primary hover:bg-light-primary-container'}">${c.status === 'Active' ? 'Revoke' : 'Reinstate'}</button>
+                      </td>
+                    </tr>`).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>`;
+      }
+
+      if (S.tab === 'templates') {
+        const cat = TEMPLATE_CATS.find((c) => c.id === S.tplCat) || TEMPLATE_CATS[0];
+        const items = D.templates.filter((t) => t.category === cat.id);
+        return `
+          <div class="flex-1 min-h-0 flex">
+            <aside class="w-72 shrink-0 border-r border-light-outline-subtle bg-light-surface overflow-y-auto p-md flex flex-col gap-xs">
+              <p class="px-sm py-xs text-label-sm text-light-on-surface-muted uppercase tracking-wider">Templates</p>
+              ${TEMPLATE_CATS.map((c) => {
+                const cnt = D.templates.filter((t) => t.category === c.id).length;
+                const on = c.id === cat.id;
+                return `<button type="button" data-tpl-cat="${c.id}" class="w-full text-left px-sm py-sm rounded-sm flex items-center gap-sm text-body-sm ${on ? 'bg-light-primary-container text-light-primary font-medium' : 'text-light-on-surface hover:bg-light-surface-subtle'}">
+                  ${icon(c.icon, 18, 'shrink-0')}
+                  <span class="flex-1 min-w-0 leading-snug">${esc(c.label)}</span>
+                  <span class="text-label-sm tabular-nums opacity-75 shrink-0">${cnt}</span>
+                </button>`;
+              }).join('')}
+            </aside>
+            <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
+              <div class="px-lg py-md border-b border-light-outline-subtle bg-light-surface flex items-center justify-between gap-sm shrink-0">
+                <div class="flex items-center gap-sm min-w-0">
+                  ${icon(cat.icon, 20, 'text-light-primary shrink-0')}
+                  <h2 class="text-title-md truncate">${esc(cat.label)} <span class="text-light-on-surface-muted font-normal">(${items.length})</span></h2>
+                </div>
+                <button type="button" data-adm="upload-tpl" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0">${icon('add', 16)}New preset</button>
+              </div>
+              <div class="flex-1 overflow-y-auto p-lg flex flex-col gap-md">
+                ${items.map((t) => {
+                  const open = S.tplExpanded.has(t.id);
+                  return `<section class="bg-light-surface border ${t.isDefault ? 'border-light-primary/60' : 'border-light-outline-subtle'} rounded-md overflow-hidden">
+                    <div data-tpl-toggle="${t.id}" class="px-lg py-md flex flex-wrap items-center justify-between gap-md cursor-pointer hover:bg-light-surface-subtle/60">
+                      <div class="flex items-center gap-sm min-w-0">
+                        ${icon(cat.icon, 18, 'text-light-primary shrink-0')}
+                        <span class="text-title-sm truncate">${esc(t.name)}</span>
+                      </div>
+                      <div class="flex items-center gap-sm shrink-0">
+                        <span class="font-mono text-mono-sm px-xs py-0.5 rounded-sm bg-light-surface-subtle text-light-on-surface-variant">Version ${esc(t.version)}</span>
+                        ${t.isDefault
+                          ? chip('Default', 'success')
+                          : `<button type="button" data-tpl-default="${t.id}" class="px-sm py-xs rounded-sm border border-light-outline text-label-sm text-light-primary hover:bg-light-primary-container">Set As Default</button>`}
+                        <button type="button" data-tpl-del="${t.id}" title="Delete preset" aria-label="Delete ${esc(t.name)}" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-error-container hover:text-light-error">${icon('delete', 17)}</button>
+                        <span class="text-light-on-surface-variant">${icon(open ? 'expand_less' : 'expand_more', 20)}</span>
+                      </div>
+                    </div>
+                    ${open ? `
+                    <div class="border-t border-light-outline-subtle px-lg py-md flex flex-col gap-md bg-light-surface">
+                      <div class="grid grid-cols-1 md:grid-cols-[160px_1fr] gap-y-sm gap-x-md text-body-sm">
+                        <span class="text-label-md text-light-on-surface-variant">Description</span>
+                        <span class="text-light-on-surface">${esc(t.description)}</span>
+                        <span class="text-label-md text-light-on-surface-variant">Folder location</span>
+                        <a href="browse.html" class="font-mono text-mono-sm text-light-primary hover:underline truncate">${esc(t.folderPath)}</a>
+                      </div>
+                      <div class="border-t border-light-outline-subtle pt-md">
+                        <div class="flex items-center gap-xs text-label-md text-light-on-surface-variant mb-sm">
+                          ${icon('history', 16)}
+                          <span>Previous Versions (${t.versions.length})</span>
+                        </div>
+                        <ul class="divide-y divide-light-outline-subtle border border-light-outline-subtle rounded-sm text-body-sm">
+                          ${t.versions.map((v, idx) => `
+                            <li class="px-md py-xs flex flex-wrap items-center justify-between gap-sm">
+                              <div class="flex items-center gap-md min-w-0">
+                                <span class="font-mono text-mono-sm font-medium">${esc(v.v)}</span>
+                                <span class="text-light-on-surface-variant">${esc(v.by)}</span>
+                                <span class="text-label-sm text-light-on-surface-muted">${esc(v.on)}</span>
+                              </div>
+                              <button type="button" data-tpl-restore="${t.id}:${idx}" class="inline-flex items-center gap-xs px-sm py-0.5 rounded-sm text-label-sm text-light-primary hover:bg-light-primary-container">${icon('undo', 14)}Set as current</button>
+                            </li>`).join('') || '<li class="px-md py-sm text-light-on-surface-muted">No previous versions.</li>'}
+                        </ul>
+                        <p class="mt-xs text-label-sm text-light-on-surface-muted">Showing ${t.versions.length} of ${t.versions.length} Items</p>
+                      </div>
+                    </div>` : ''}
+                  </section>`;
+                }).join('') || '<div class="p-xl text-center text-body-sm text-light-on-surface-muted">No presets in this category.</div>'}
+                <p class="text-label-sm text-light-on-surface-muted">Showing ${items.length} of ${items.length} Items</p>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      if (S.tab === 'batch') {
+        const bq = S.batchQ.trim().toLowerCase();
+        const scripts = D.batchScripts.filter((b) => !bq || `${b.name} ${b.id} ${b.entity}`.toLowerCase().includes(bq));
+        const sel = D.batchScripts.find((b) => b.id === S.selBatchId) || scripts[0] || D.batchScripts[0];
+        const statusTone = (st) => st === 'Completed' ? 'success' : st === 'In Progress' ? 'info' : 'neutral';
+        return `
+          <div class="flex-1 min-h-0 flex">
+            <!-- Left panel: Batches search, Run Script, Batch Metadata & Batch Request Metadata -->
+            <div class="w-[460px] max-w-[48%] shrink-0 border-r border-light-outline-subtle bg-light-surface flex flex-col overflow-hidden">
+              <div class="p-lg border-b border-light-outline-subtle flex flex-col gap-sm">
+                <div class="flex items-center justify-between gap-sm">
+                  <div class="flex items-center gap-xs"><span class="text-light-primary">${icon('batch_prediction', 20)}</span><h2 class="text-title-md">Batches</h2></div>
+                  <button type="button" data-adm="run-batch" ${sel ? '' : 'disabled'} class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover disabled:opacity-50">${icon('play_arrow', 16)}Run Script</button>
+                </div>
+                <p class="text-body-sm text-light-on-surface-variant">Search for a batch script, review its metadata, and supply request parameters to run it.</p>
+                <div class="relative">
+                  <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 17)}</span>
+                  <input id="batchSearch" type="search" value="${esc(S.batchQ)}" placeholder="Search for batches here…" class="w-full pl-8 pr-sm py-xs rounded-sm border border-light-outline-input bg-light-surface text-body-sm">
+                </div>
+              </div>
+              <div class="flex-1 overflow-y-auto divide-y divide-light-outline-subtle">
+                <div class="p-md flex flex-col gap-xs">
+                  <p class="px-xs text-label-sm text-light-on-surface-muted uppercase tracking-wider">Available scripts (${scripts.length})</p>
+                  ${scripts.map((b) => `
+                    <button type="button" data-sel-batch="${b.id}" class="w-full text-left px-sm py-sm rounded-sm border flex items-start gap-sm ${sel && sel.id === b.id ? 'bg-light-primary-container/50 border-light-primary' : 'border-light-outline-subtle hover:bg-light-surface-subtle'}">
+                      ${icon('description', 18, 'text-light-primary mt-0.5 shrink-0')}
+                      <div class="min-w-0 flex-1">
+                        <p class="text-title-sm truncate">${esc(b.name)}</p>
+                        <p class="text-label-sm text-light-on-surface-muted font-mono">Batch ID: ${esc(b.id)} · ${esc(b.entity)}</p>
+                      </div>
+                    </button>`).join('') || '<p class="px-sm py-md text-body-sm text-light-on-surface-muted">No batch scripts match your search.</p>'}
+                </div>
+                ${sel ? `
+                <div class="p-md">
+                  <button type="button" data-toggle-batch-meta class="w-full flex items-center justify-between text-label-md text-light-on-surface-variant">
+                    <span>Batch Metadata (Read Only)</span>
+                    ${icon(S.batchMetaOpen ? 'expand_less' : 'expand_more', 18)}
+                  </button>
+                  ${S.batchMetaOpen ? `
+                  <dl class="mt-sm grid grid-cols-[110px_1fr] gap-y-xs gap-x-sm text-body-sm">
+                    <dt class="text-light-on-surface-muted">Batch ID</dt><dd class="font-mono text-mono-sm">${esc(sel.id)}</dd>
+                    <dt class="text-light-on-surface-muted">Entity type</dt><dd>${esc(sel.entity)}</dd>
+                    <dt class="text-light-on-surface-muted">Owner</dt><dd>${esc(sel.owner)}</dd>
+                    <dt class="text-light-on-surface-muted">Description</dt><dd class="text-light-on-surface-variant">${esc(sel.description)}</dd>
+                  </dl>` : ''}
+                </div>
+                <div class="p-md">
+                  <button type="button" data-toggle-batch-req class="w-full flex items-center justify-between text-label-md text-light-on-surface-variant">
+                    <span>Batch Request Metadata</span>
+                    ${icon(S.batchReqOpen ? 'expand_less' : 'expand_more', 18)}
+                  </button>
+                  ${S.batchReqOpen ? `
+                  <div id="batchReqForm" class="mt-sm flex flex-col gap-sm text-body-sm">
+                    ${(sel.requestFields || []).map((f) => {
+                      if (f.type === 'checkbox') {
+                        return `<label class="inline-flex items-center gap-xs"><input type="checkbox" data-br-field="${esc(f.key)}" ${f.value ? 'checked' : ''} class="rounded-xs">${esc(f.label)}</label>`;
+                      }
+                      if (f.type === 'select') {
+                        return `<label>${esc(f.label)}<select data-br-field="${esc(f.key)}" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-sm">${f.options.map(([v, l]) => `<option value="${esc(v)}" ${f.value === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+                      }
+                      return `<label>${esc(f.label)}<input type="${f.type || 'text'}" data-br-field="${esc(f.key)}" value="${esc(f.value || '')}" placeholder="${esc(f.placeholder || '')}" class="mt-xs w-full rounded-sm border border-light-outline-input ${f.key.toLowerCase().includes('id') || f.key === 'folder' ? 'font-mono text-mono-sm' : ''} px-sm py-xs"></label>`;
+                    }).join('')}
+                  </div>` : ''}
+                </div>` : ''}
+              </div>
+            </div>
+            <!-- Right panel: All Results & Refresh -->
+            <div class="flex-1 min-w-0 flex flex-col overflow-hidden bg-light-surface-wave">
+              <div class="px-lg py-md border-b border-light-outline-subtle bg-light-surface flex items-center justify-between gap-sm shrink-0">
+                <div class="flex items-center gap-xs">
+                  ${icon('schema', 20, 'text-light-primary')}
+                  <h2 class="text-title-md">All Results <span class="text-light-on-surface-muted font-normal">(${D.batchRequests.length})</span></h2>
+                </div>
+                <button type="button" data-adm="refresh-batches" title="Refresh all results" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('refresh', 17)}Refresh</button>
+              </div>
+              <div class="flex-1 overflow-y-auto p-lg flex flex-col gap-sm">
+                ${D.batchRequests.map((r) => `
+                  <div class="bg-light-surface border border-light-outline-subtle rounded-md px-lg py-md flex flex-wrap items-start justify-between gap-md">
+                    <div class="flex items-start gap-sm min-w-0 flex-1">
+                      <span class="w-8 h-8 rounded-sm bg-light-surface-subtle text-light-primary flex items-center justify-center shrink-0 mt-0.5">${icon('settings', 18)}</span>
+                      <div class="min-w-0 flex-1">
+                        <p class="text-title-sm text-light-on-surface">${esc(r.batchName)}</p>
+                        <p class="text-label-sm text-light-on-surface-muted font-mono mt-0.5">Batch ID: ${esc(r.batchId)} · Batch Request ID: ${esc(r.reqId)}</p>
+                        <p class="text-body-sm text-light-on-surface-variant mt-xs">${esc(r.notes || r.folder)}</p>
+                        <p class="text-label-sm text-light-on-surface-muted mt-xs">${esc(r.started)} · ${esc(r.by)} · <span class="font-mono">${esc(r.folder)}</span></p>
+                      </div>
+                    </div>
+                    <div class="shrink-0 flex items-center gap-xs">
+                      ${chip(r.status, statusTone(r.status))}
+                    </div>
+                  </div>`).join('') || '<div class="p-xl text-center text-body-sm text-light-on-surface-muted">No batch scripts available.</div>'}
+              </div>
+            </div>
+          </div>`;
+      }
+
+      if (S.tab === 'custom-values') {
+        const CV_CATS = [
+          { id: 'subjects',   label: 'Subjects',    icon: 'label',       count: D.subjects.length },
+          { id: 'ownerTypes', label: 'Owner Types', icon: 'assignment_ind', count: D.ownerTypes.length },
+          { id: 'states',     label: 'State',       icon: 'palette',     count: D.states.length },
+        ];
+        const SUB_RELS = ['Broader term', 'Narrower term', 'Related to', 'Synonym of', 'Parent of', 'Child of'];
+        const cq = S.cvQ.trim().toLowerCase();
+        const listItems = S.cvCat === 'subjects' ? D.subjects : S.cvCat === 'ownerTypes' ? D.ownerTypes : D.states;
+        const filtered = listItems.filter((x) => !cq || x.name.toLowerCase().includes(cq));
+        const selId = S.cvCat === 'subjects' ? S.selSubId : S.cvCat === 'ownerTypes' ? S.selOtId : S.selStId;
+        const sel = filtered.find((x) => x.id === selId) || filtered[0] || listItems[0];
+
+        return `
+          <div class="flex-1 min-h-0 flex">
+            <!-- Category & item list -->
+            <aside class="w-80 shrink-0 border-r border-light-outline-subtle bg-light-surface flex flex-col overflow-hidden">
+              <div class="p-md border-b border-light-outline-subtle flex flex-col gap-sm">
+                <div role="tablist" aria-label="Custom value types" class="grid grid-cols-3 rounded-sm border border-light-outline-subtle overflow-hidden">
+                  ${CV_CATS.map((c, i) => `
+                    <button type="button" data-cv-cat="${c.id}" aria-selected="${S.cvCat === c.id}" class="px-xs py-xs text-label-sm text-center ${i > 0 ? 'border-l border-light-outline-subtle' : ''} ${S.cvCat === c.id ? 'bg-light-primary-container text-light-primary font-medium' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">${esc(c.label)} <span class="tabular-nums opacity-75">${c.count}</span></button>`).join('')}
+                </div>
+                <div class="flex items-center gap-xs">
+                  <div class="relative flex-1">
+                    <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 16)}</span>
+                    <input id="cvSearch" type="search" value="${esc(S.cvQ)}" placeholder="Search ${S.cvCat === 'subjects' ? 'subjects' : S.cvCat === 'ownerTypes' ? 'owner types' : 'states'}…" class="w-full pl-8 pr-sm py-xs rounded-sm border border-light-outline-input bg-light-surface text-body-sm">
+                  </div>
+                  <button type="button" data-adm="new-cv" title="Create new" class="px-sm py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0 inline-flex items-center gap-0.5">${icon('add', 16)}New</button>
+                </div>
+              </div>
+              <div class="flex-1 overflow-y-auto divide-y divide-light-outline-subtle">
+                ${filtered.map((item) => `
+                  <button type="button" data-cv-sel="${item.id}" class="w-full text-left px-md py-sm flex items-center justify-between gap-sm text-body-sm ${sel && sel.id === item.id ? 'bg-light-primary-container/50 font-medium text-light-primary' : 'hover:bg-light-surface-subtle text-light-on-surface'}">
+                    <span class="flex items-center gap-sm min-w-0">
+                      ${S.cvCat === 'states' ? `<span class="w-3 h-3 rounded-full shrink-0 border border-black/10" style="background:${esc(item.color)}"></span>` : ''}
+                      <span class="truncate">${esc(item.name)}</span>
+                    </span>
+                    ${chip(item.active ? 'Active' : 'Inactive', item.active ? 'success' : 'neutral')}
+                  </button>`).join('') || '<p class="p-md text-body-sm text-light-on-surface-muted">No matching items.</p>'}
+              </div>
+            </aside>
+            <!-- Detail / editor pane -->
+            <div class="flex-1 overflow-y-auto p-lg">
+              ${sel ? `
+              <div class="max-w-3xl bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md">
+                <div class="flex items-start justify-between gap-md">
+                  <div>
+                    <h2 class="text-title-md">${esc(sel.name)}</h2>
+                    <p class="text-label-sm text-light-on-surface-muted">${S.cvCat === 'subjects' ? 'Subject' : S.cvCat === 'ownerTypes' ? 'Owner Type' : 'State'} · ID ${esc(sel.id)}</p>
+                  </div>
+                  <div class="flex items-center gap-sm">
+                    <label class="inline-flex items-center gap-xs text-body-sm cursor-pointer">
+                      <input type="checkbox" data-cv-active="${sel.id}" ${sel.active ? 'checked' : ''} class="rounded-xs">Active
+                    </label>
+                    <button type="button" data-cv-delete="${sel.id}" class="px-sm py-xs rounded-sm border border-light-outline text-label-sm text-light-error hover:bg-light-error-container">Delete</button>
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 gap-md text-body-sm">
+                  <label>Name<input id="cvEditName" type="text" value="${esc(sel.name)}" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+                  ${S.cvCat === 'subjects' ? `<label>Description<textarea id="cvEditDesc" rows="2" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs">${esc(sel.desc || '')}</textarea></label>` : ''}
+                  ${S.cvCat === 'states' ? `
+                  <div>
+                    <span class="block text-label-md mb-xs">Color Code</span>
+                    <div class="flex items-center gap-sm">
+                      <input id="cvEditColor" type="color" value="${esc(sel.color || '#3560C1')}" class="w-10 h-9 rounded-sm border border-light-outline-input cursor-pointer p-0.5">
+                      <input id="cvEditColorHex" type="text" value="${esc(sel.color || '#3560C1')}" class="w-32 rounded-sm border border-light-outline-input font-mono text-mono-sm px-sm py-xs">
+                    </div>
+                  </div>` : ''}
+                </div>
+                <div class="flex justify-end">
+                  <button type="button" data-cv-save="${sel.id}" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Save changes</button>
+                </div>
+
+                ${S.cvCat === 'subjects' ? `
+                <div class="border-t border-light-outline-subtle pt-md flex flex-col gap-sm">
+                  <div>
+                    <h3 class="text-title-sm">Linked Subjects (${(sel.links || []).length})</h3>
+                    <p class="text-body-sm text-light-on-surface-variant">Link this subject to other subjects to build taxonomy relationships.</p>
+                  </div>
+                  <ul class="divide-y divide-light-outline-subtle border border-light-outline-subtle rounded-sm text-body-sm">
+                    ${(sel.links || []).map((lk, idx) => {
+                      const tgt = D.subjects.find((x) => x.id === lk.targetId);
+                      return `<li class="px-md py-sm flex items-center justify-between gap-sm">
+                        <div class="flex items-center gap-sm min-w-0">
+                          ${chip(lk.rel, lk.rel === 'Broader term' || lk.rel === 'Parent of' ? 'info' : lk.rel === 'Narrower term' || lk.rel === 'Child of' ? 'purple' : 'neutral')}
+                          <span class="font-medium truncate">${esc(tgt ? tgt.name : lk.targetId)}</span>
+                        </div>
+                        <button type="button" data-cv-unlink="${sel.id}:${idx}" class="text-label-sm text-light-error hover:underline shrink-0">Remove</button>
+                      </li>`;
+                    }).join('') || '<li class="px-md py-sm text-light-on-surface-muted">No linked subjects yet.</li>'}
+                  </ul>
+                  <form id="subLinkForm" class="flex flex-wrap items-center gap-sm pt-xs">
+                    <select id="subLinkRel" class="rounded-sm border border-light-outline-input text-body-sm py-xs pl-sm pr-lg">
+                      ${SUB_RELS.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('')}
+                    </select>
+                    <select id="subLinkTarget" class="flex-1 min-w-[200px] rounded-sm border border-light-outline-input text-body-sm py-xs pl-sm pr-lg">
+                      ${D.subjects.filter((x) => x.id !== sel.id).map((x) => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}
+                    </select>
+                    <button type="submit" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('link', 16)}Link subject</button>
+                  </form>
+                </div>` : ''}
+              </div>` : ''}
+            </div>
+          </div>`;
+      }
+
+      if (S.tab === 'message-management') {
+        const MSG_VARS = [
+          { token: '${user.firstName}', label: 'First Name',    sample: 'Jennifer' },
+          { token: '${user.fullName}',  label: 'Full Name',     sample: 'Jennifer Park' },
+          { token: '${item.title}',     label: 'Item Title',    sample: 'Approve updated privacy clause' },
+          { token: '${doc.name}',       label: 'Document Name', sample: 'Demonstration Plan (Keyplan)' },
+          { token: '${due.date}',       label: 'Due Date',      sample: '23 Dec 2026' },
+          { token: '${overdue.days}',   label: 'Overdue Days',  sample: '2' },
+          { token: '${snapshot.name}',  label: 'Snapshot Name', sample: 'Exhibition Draft v0.5' },
+          { token: '${cp.count}',       label: 'Comment Points',sample: '9' },
+          { token: '${portal.url}',     label: 'Portal URL',    sample: 'https://consult.myorg.gov/demonstration-plan' },
+        ];
+        const varLabel = (tok) => (MSG_VARS.find((v) => v.token === tok) || {}).label || tok.replace(/^\$\{|\}$/g, '');
+        const bodyToRich = (html) => (html || '').replace(/(<[^>]+>)|(\$\{[a-zA-Z0-9_.]+\})/g, (m, tag, tok) => tag ? tag : `<span class="ks-field" contenteditable="false" data-var="${esc(tok)}">${esc(varLabel(tok))}</span>`);
+        const mq = S.msgQ.trim().toLowerCase();
+        const list = D.messages.filter((m) => !mq || `${m.name} ${m.key} ${m.subject}`.toLowerCase().includes(mq));
+        const sel = list.find((m) => m.id === S.selMsgId) || list[0] || D.messages[0];
+        const renderSample = (str) => MSG_VARS.reduce((acc, v) => acc.split(v.token).join(v.sample), str || '');
+        const hasFmtErr = sel && ((sel.body.match(/\$\{/g) || []).length !== (sel.body.match(/\}/g) || []).length);
+        return `
+          <div class="flex-1 min-h-0 flex">
+            <aside class="w-80 shrink-0 border-r border-light-outline-subtle bg-light-surface flex flex-col overflow-hidden">
+              <div class="p-md border-b border-light-outline-subtle flex items-center gap-xs">
+                <div class="relative flex-1">
+                  <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 16)}</span>
+                  <input id="msgSearch" type="search" value="${esc(S.msgQ)}" placeholder="Search templates or keys…" class="w-full pl-8 pr-sm py-xs rounded-sm border border-light-outline-input bg-light-surface text-body-sm">
+                </div>
+                <button type="button" data-adm="new-msg" class="px-sm py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0 inline-flex items-center gap-0.5">${icon('add', 16)}Create New</button>
+              </div>
+              <div class="flex-1 overflow-y-auto p-xs flex flex-col gap-xs">
+                ${(() => {
+                  const groups = [...new Set(list.map((m) => m.group || 'Custom'))];
+                  return groups.map((gName) => {
+                    const gItems = list.filter((m) => (m.group || 'Custom') === gName);
+                    const open = mq || S.msgOpenGroups.has(gName);
+                    return `<div>
+                      <button type="button" data-msg-group="${esc(gName)}" class="w-full flex items-center justify-between gap-xs px-sm py-xs rounded-sm text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle">
+                        <span class="flex items-center gap-xs truncate">${icon(open ? 'expand_more' : 'chevron_right', 16)}<span class="truncate">${esc(gName)}</span></span>
+                        <span class="text-label-sm tabular-nums text-light-on-surface-muted">${gItems.length}</span>
+                      </button>
+                      ${open ? `<div class="mt-0.5 pl-md flex flex-col gap-0.5">${gItems.map((m) => `
+                        <button type="button" data-sel-msg="${m.id}" class="w-full text-left px-sm py-xs rounded-sm flex items-center justify-between gap-xs text-body-sm ${sel && sel.id === m.id ? 'bg-light-primary-container text-light-primary font-medium' : 'text-light-on-surface hover:bg-light-surface-subtle'}">
+                          <span class="truncate">${esc(m.name)}</span>
+                          <span class="text-[10px] font-mono px-1 rounded-xs ${m.format === 'HTML' ? 'bg-light-info-container text-light-on-info-container' : 'bg-light-surface-subtle text-light-on-surface-muted'} shrink-0">${esc(m.format)}</span>
+                        </button>`).join('')}</div>` : ''}
+                    </div>`;
+                  }).join('') || '<p class="p-md text-body-sm text-light-on-surface-muted">No matching templates.</p>';
+                })()}
+              </div>
+            </aside>
+            <div class="flex-1 overflow-y-auto bg-light-surface-subtle p-lg sm:p-xl">
+              ${sel ? `
+              <div class="mx-auto w-full max-w-[794px] bg-light-surface border border-light-outline-subtle rounded-sm shadow-sm px-lg py-lg sm:px-10 sm:py-9 flex flex-col gap-md">
+                <div class="flex flex-wrap items-start justify-between gap-md">
+                  <div class="min-w-0">
+                    <h2 class="text-title-md">${esc(sel.name)}</h2>
+                    <p class="text-body-sm text-light-on-surface-variant">${esc(sel.trigger)}</p>
+                  </div>
+                  <div class="flex items-center gap-sm shrink-0">
+                    <label class="inline-flex items-center gap-xs text-body-sm cursor-pointer"><input type="checkbox" data-msg-en="${sel.id}" ${sel.enabled ? 'checked' : ''} class="rounded-xs">Enabled</label>
+                    <button type="button" data-msg-preview class="px-sm py-xs rounded-sm border border-light-outline text-label-sm ${S.msgPreview ? 'bg-light-primary-container text-light-primary border-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${S.msgPreview ? 'Back to editor' : 'Preview'}</button>
+                    <button type="button" data-msg-del="${sel.id}" class="px-sm py-xs rounded-sm border border-light-outline text-label-sm text-light-error hover:bg-light-error-container">Delete</button>
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-md text-body-sm">
+                  <label class="sm:col-span-1">Format
+                    <select id="msgFmt" data-msg-fmt="${sel.id}" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-sm">
+                      <option value="HTML" ${sel.format === 'HTML' ? 'selected' : ''}>HTML</option>
+                      <option value="PLAIN" ${sel.format === 'PLAIN' ? 'selected' : ''}>PLAIN</option>
+                    </select>
+                  </label>
+                  <label class="sm:col-span-1">Language
+                    <select id="msgLoc" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-sm">
+                      <option value="en" ${sel.locale === 'en' ? 'selected' : ''}>English (en)</option>
+                      <option value="cy" ${sel.locale === 'cy' ? 'selected' : ''}>Welsh (cy)</option>
+                      <option value="fr" ${sel.locale === 'fr' ? 'selected' : ''}>French (fr)</option>
+                    </select>
+                  </label>
+                  <label class="sm:col-span-1">Key
+                    <input id="msgKey" type="text" value="${esc(sel.key)}" class="mt-xs w-full rounded-sm border border-light-outline-input font-mono text-mono-sm px-sm py-xs">
+                  </label>
+                </div>
+
+                ${S.msgPreview ? `
+                <div class="border border-light-outline-subtle rounded-md overflow-hidden">
+                  <div class="px-md py-sm bg-light-surface-subtle border-b border-light-outline-subtle text-body-sm">
+                    <span class="text-light-on-surface-muted">Subject:</span> <strong>${esc(renderSample(sel.subject))}</strong>
+                  </div>
+                  <div class="p-lg text-body-md bg-light-surface">
+                    ${sel.format === 'HTML' ? renderSample(sel.body) : `<pre class="whitespace-pre-wrap font-sans text-body-sm">${esc(renderSample(sel.body))}</pre>`}
+                  </div>
+                </div>` : `
+                <div>
+                  <label class="block text-label-md mb-xs">Email subject</label>
+                  <input id="msgSubj" type="text" value="${esc(sel.subject)}" class="w-full rounded-sm border border-light-outline-input text-body-sm px-sm py-xs">
+                </div>
+                <div>
+                  <div class="flex flex-wrap items-center justify-between gap-xs mb-xs">
+                    <label class="text-label-md">Email body (${esc(sel.format)})</label>
+                    <span class="text-label-sm text-light-on-surface-muted">Click a variable to insert into body</span>
+                  </div>
+                  <div class="border border-light-outline-input rounded-sm overflow-hidden bg-light-surface">
+                    ${sel.format === 'HTML' ? `
+                    <div class="flex flex-wrap items-center gap-1 px-sm py-xs bg-light-surface-subtle border-b border-light-outline-subtle">
+                      <button type="button" data-msg-cmd="undo" title="Undo" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('undo', 16)}</button>
+                      <button type="button" data-msg-cmd="redo" title="Redo" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('redo', 16)}</button>
+                      <span class="w-px h-4 bg-light-outline-subtle mx-0.5"></span>
+                      <select data-msg-block aria-label="Text style" class="h-7 rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm pl-xs pr-lg py-0">
+                        <option value="P">Paragraph</option><option value="H1">Heading 1</option><option value="H2">Heading 2</option><option value="H3">Heading 3</option><option value="BLOCKQUOTE">Quote</option>
+                      </select>
+                      <select data-msg-font aria-label="Font family" class="h-7 rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm pl-xs pr-lg py-0">
+                        <option value="Noto Sans, sans-serif">Noto Sans</option><option value="Arial, sans-serif">Arial</option><option value="Georgia, serif">Georgia</option><option value="Source Code Pro, monospace">Monospace</option>
+                      </select>
+                      <select data-msg-size aria-label="Font size" class="h-7 rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm pl-xs pr-lg py-0">
+                        <option value="3" selected>Normal</option><option value="2">Small</option><option value="4">Large</option><option value="5">Huge</option>
+                      </select>
+                      <span class="w-px h-4 bg-light-outline-subtle mx-0.5"></span>
+                      <button type="button" data-msg-cmd="bold" title="Bold" class="w-7 h-7 rounded-sm text-label-md font-bold hover:bg-light-surface flex items-center justify-center">B</button>
+                      <button type="button" data-msg-cmd="italic" title="Italic" class="w-7 h-7 rounded-sm text-label-md italic hover:bg-light-surface flex items-center justify-center">I</button>
+                      <button type="button" data-msg-cmd="underline" title="Underline" class="w-7 h-7 rounded-sm text-label-md underline hover:bg-light-surface flex items-center justify-center">U</button>
+                      <button type="button" data-msg-cmd="strikeThrough" title="Strikethrough" class="w-7 h-7 rounded-sm text-label-md line-through hover:bg-light-surface flex items-center justify-center">S</button>
+                      <label title="Text colour" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center cursor-pointer relative">${icon('format_color_text', 16)}<input type="color" data-msg-fore value="#32373F" class="sr-only"></label>
+                      <label title="Highlight colour" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center cursor-pointer relative">${icon('format_color_fill', 16)}<input type="color" data-msg-hilite value="#FEF08A" class="sr-only"></label>
+                      <span class="w-px h-4 bg-light-outline-subtle mx-0.5"></span>
+                      <button type="button" data-msg-cmd="justifyLeft" title="Align left" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('format_align_left', 16)}</button>
+                      <button type="button" data-msg-cmd="justifyCenter" title="Align center" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('format_align_center', 16)}</button>
+                      <button type="button" data-msg-cmd="justifyRight" title="Align right" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('format_align_right', 16)}</button>
+                      <span class="w-px h-4 bg-light-outline-subtle mx-0.5"></span>
+                      <button type="button" data-msg-cmd="insertUnorderedList" title="Bulleted list" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('format_list_bulleted', 16)}</button>
+                      <button type="button" data-msg-cmd="insertOrderedList" title="Numbered list" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('format_list_numbered', 16)}</button>
+                      <button type="button" data-msg-cmd="outdent" title="Decrease indent" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('format_indent_decrease', 16)}</button>
+                      <button type="button" data-msg-cmd="indent" title="Increase indent" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('format_indent_increase', 16)}</button>
+                      <span class="w-px h-4 bg-light-outline-subtle mx-0.5"></span>
+                      <button type="button" data-msg-link title="Insert link" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('link', 16)}</button>
+                      <button type="button" data-msg-image title="Insert image" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('image', 16)}</button>
+                      <button type="button" data-msg-table title="Insert table" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('table_chart', 16)}</button>
+                      <button type="button" data-msg-cmd="insertHorizontalRule" title="Insert divider" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('horizontal_rule', 16)}</button>
+                      <button type="button" data-msg-cmd="removeFormat" title="Clear formatting" class="w-7 h-7 rounded-sm hover:bg-light-surface flex items-center justify-center">${icon('format_clear', 16)}</button>
+                    </div>` : ''}
+                    <div class="flex flex-wrap items-center gap-1 px-sm py-xs bg-light-surface-subtle/60 border-b border-light-outline-subtle">
+                      <span class="text-label-sm text-light-on-surface-muted mr-1">Insert field:</span>
+                      ${MSG_VARS.map((v) => `<button type="button" data-msg-var="${esc(v.token)}" data-msg-label="${esc(v.label)}" class="ks-field hover:brightness-95">${esc(v.label)}</button>`).join('')}
+                    </div>
+                    ${sel.format === 'HTML'
+                      ? `<div id="msgRichBody" contenteditable="true" aria-label="Email body rich text editor" class="min-h-[240px] w-full bg-light-surface text-body-md p-md leading-relaxed focus:outline-none [&_p]:mb-2 [&_h1]:text-headline-md [&_h1]:mb-2 [&_h2]:text-title-lg [&_h2]:mb-2 [&_h3]:text-title-md [&_h3]:mb-1 [&_blockquote]:border-l-4 [&_blockquote]:border-light-primary [&_blockquote]:pl-md [&_blockquote]:italic [&_a]:text-light-primary [&_a]:underline [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_table]:w-full [&_table]:border-collapse [&_table]:my-2 [&_td]:border [&_td]:border-light-outline [&_td]:p-2 [&_th]:border [&_th]:border-light-outline [&_th]:bg-light-surface-subtle [&_th]:p-2 [&_th]:text-left [&_img]:max-w-full [&_img]:rounded-sm [&_img]:my-2">${bodyToRich(sel.body)}</div>`
+                      : `<textarea id="msgBody" rows="9" class="w-full border-0 text-body-sm font-mono p-sm focus:ring-0">${esc(sel.body)}</textarea>`}
+                  </div>
+                  ${hasFmtErr ? '<p class="mt-xs text-label-sm text-light-error">Message formatting error: unclosed FreeMarker variable tag detected.</p>' : ''}
+                </div>
+                <div class="pt-sm border-t border-light-outline-subtle flex items-center justify-between">
+                  <button type="button" data-msg-discard class="px-md py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface-variant hover:bg-light-surface-subtle">Discard changes</button>
+                  <button type="button" data-save-msg="${sel.id}" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Save template</button>
+                </div>`}
+              </div>` : ''}
+            </div>
+            ${sel ? (() => {
+              const usedIds = Array.isArray(sel.usedIn) ? sel.usedIn : [];
+              const usedItems = usedIds.map((id) => MSG_TARGETS.find((t) => t.id === id) || { id, name: id, kind: isKeyplanMsgGroup(sel.group) ? 'Keyplan Event' : 'Item', status: 'Active', tone: 'neutral' });
+              const kp = isKeyplanMsgGroup(sel.group);
+              return `<aside class="w-80 shrink-0 border-l border-light-outline-subtle bg-light-surface flex flex-col overflow-hidden">
+                <div class="p-md border-b border-light-outline-subtle flex flex-col gap-sm">
+                  <div class="flex items-center justify-between gap-xs">
+                    <h3 class="text-title-sm text-light-on-surface">Used by</h3>
+                    <span class="text-label-sm tabular-nums text-light-on-surface-muted">${usedItems.length} ${usedItems.length === 1 ? 'item' : 'items'}</span>
+                  </div>
+                  <button type="button" data-msg-attach="${sel.id}" class="w-full px-sm py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover inline-flex items-center justify-center gap-1">${icon('add_link', 16)}${kp ? 'Add to Keyplan Event' : 'Attach to item'}</button>
+                </div>
+                <div class="flex-1 overflow-y-auto p-md flex flex-col gap-xs">
+                  ${usedItems.length ? usedItems.map((it) => `
+                    <div class="p-sm rounded-sm border border-light-outline-subtle bg-light-surface-subtle/40 flex items-start justify-between gap-xs">
+                      <div class="min-w-0 flex flex-col gap-1">
+                        <div class="flex items-center gap-1.5">
+                          <span class="text-light-on-surface-muted shrink-0">${icon(it.kind === 'Keyplan Event' ? 'event' : 'public', 15)}</span>
+                          <span class="text-body-sm font-medium text-light-on-surface leading-snug">${esc(it.name)}</span>
+                        </div>
+                        <div class="flex items-center gap-1.5 pl-5">
+                          <span class="text-label-sm text-light-on-surface-muted">${esc(it.kind)}</span>
+                          ${chip(it.status, it.tone)}
+                        </div>
+                      </div>
+                      <button type="button" data-msg-detach="${sel.id}" data-target-id="${esc(it.id)}" title="Remove from ${esc(it.name)}" class="w-6 h-6 rounded-xs text-light-on-surface-muted hover:text-light-error hover:bg-light-error-container flex items-center justify-center shrink-0">${icon('close', 14)}</button>
+                    </div>`).join('')
+                  : `<p class="text-body-sm text-light-on-surface-muted">Not attached to any ${kp ? 'Keyplan Events' : 'items'} yet.</p>`}
+                </div>
+              </aside>`;
+            })() : ''}
+          </div>`;
+      }
+
+      if (S.tab === 'sso') {
+        const s = D.sso;
+        return `
+          <div class="flex-1 overflow-auto p-lg">
+            <div class="max-w-3xl bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md">
+              <div class="flex items-center justify-between">
+                <div><h2 class="text-title-md">SAML 2.0 Single Sign-On</h2><p class="text-body-sm text-light-on-surface-variant">Configure federated authentication with your identity provider.</p></div>
+                ${chip(s.enabled ? 'Enabled' : 'Disabled', s.enabled ? 'success' : 'neutral')}
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-md text-body-sm">
+                <div><label class="block text-label-md mb-xs">Identity provider</label><input id="ssoIdp" type="text" value="${esc(s.idpName)}" class="w-full rounded-sm border border-light-outline-input px-sm py-xs"></div>
+                <div><label class="block text-label-md mb-xs">Signing certificate expiry</label><input type="text" readonly value="${esc(s.certExpiry)}" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface-subtle px-sm py-xs"></div>
+                <div class="md:col-span-2"><label class="block text-label-md mb-xs">Service Provider Entity ID</label><input type="text" readonly value="${esc(s.entityId)}" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface-subtle font-mono text-mono-sm px-sm py-xs"></div>
+                <div class="md:col-span-2"><label class="block text-label-md mb-xs">Assertion Consumer Service (ACS) URL</label><input type="text" readonly value="${esc(s.acsUrl)}" class="w-full rounded-sm border border-light-outline-subtle bg-light-surface-subtle font-mono text-mono-sm px-sm py-xs"></div>
+                <div class="md:col-span-2"><label class="block text-label-md mb-xs">IdP Metadata URL</label><input id="ssoMeta" type="url" value="${esc(s.metadataUrl)}" class="w-full rounded-sm border border-light-outline-input font-mono text-mono-sm px-sm py-xs"></div>
+              </div>
+              <div class="flex flex-col gap-xs pt-xs">
+                <label class="inline-flex items-center gap-sm text-body-sm"><input id="ssoJit" type="checkbox" ${s.jitProvisioning ? 'checked' : ''} class="rounded-xs">Just-in-time (JIT) user provisioning on first sign-in</label>
+                <label class="inline-flex items-center gap-sm text-body-sm"><input id="ssoEnf" type="checkbox" ${s.enforceSso ? 'checked' : ''} class="rounded-xs">Enforce SSO for all non-support users (disable local password login)</label>
+              </div>
+              <div class="pt-md border-t border-light-outline-subtle flex items-center justify-between">
+                <button type="button" data-adm="test-sso" class="px-md py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">Test SAML connection</button>
+                <button type="button" data-adm="save-sso" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Save SSO settings</button>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      if (S.tab === 'policies') {
+        const p = D.policies;
+        return `
+          <div class="flex-1 overflow-auto p-lg">
+            <div class="max-w-3xl bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md">
+              <div><h2 class="text-title-md">Security &amp; governance policies</h2><p class="text-body-sm text-light-on-surface-variant">Tenant-wide password, session, locking, and audit retention controls.</p></div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-md text-body-sm">
+                <div><label class="block text-label-md mb-xs">Minimum password length</label><input id="polPw" type="number" min="8" max="32" value="${p.minPasswordLen}" class="w-full rounded-sm border border-light-outline-input px-sm py-xs"></div>
+                <div><label class="block text-label-md mb-xs">Idle session timeout (minutes)</label><input id="polSess" type="number" min="15" max="480" value="${p.sessionTimeoutMins}" class="w-full rounded-sm border border-light-outline-input px-sm py-xs"></div>
+                <div><label class="block text-label-md mb-xs">Edit lock auto-release (minutes)</label><input id="polLock" type="number" min="15" max="480" value="${p.lockTimeoutMins}" class="w-full rounded-sm border border-light-outline-input px-sm py-xs"></div>
+                <div><label class="block text-label-md mb-xs">Audit log retention (days)</label><input id="polAud" type="number" min="90" max="3650" value="${p.auditRetentionDays}" class="w-full rounded-sm border border-light-outline-input px-sm py-xs"></div>
+              </div>
+              <div class="flex flex-col gap-xs">
+                <label class="inline-flex items-center gap-sm text-body-sm"><input id="polMfa" type="checkbox" ${p.requireMfa ? 'checked' : ''} class="rounded-xs">Require multi-factor authentication (MFA) for local accounts</label>
+                <label class="inline-flex items-center gap-sm text-body-sm"><input id="polExt" type="checkbox" ${p.allowExternalConsultants ? 'checked' : ''} class="rounded-xs">Allow time-limited Support Account access for troubleshooting</label>
+              </div>
+              <div class="pt-md border-t border-light-outline-subtle flex justify-end">
+                <button type="button" data-adm="save-policies" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Save policies</button>
+              </div>
+            </div>
+          </div>`;
+      }
+
+      /* ecm-config */
+      const e = D.ecm;
+      return `
+        <div class="flex-1 overflow-auto p-lg">
+          <div class="max-w-3xl bg-light-surface border border-light-outline-subtle rounded-md p-lg flex flex-col gap-md">
+            <div class="flex items-center justify-between">
+              <div><h2 class="text-title-md">Objective ECM / Nexus configuration</h2><p class="text-body-sm text-light-on-surface-variant">Archive published outputs and sync document metadata with Objective ECM.</p></div>
+              ${chip(e.status, 'success')}
+            </div>
+            <div class="grid grid-cols-1 gap-md text-body-sm">
+              <div><label class="block text-label-md mb-xs">Nexus API endpoint</label><input id="ecmEnd" type="url" value="${esc(e.endpoint)}" class="w-full rounded-sm border border-light-outline-input font-mono text-mono-sm px-sm py-xs"></div>
+              <div><label class="block text-label-md mb-xs">Target repository</label><input id="ecmRepo" type="text" value="${esc(e.repository)}" class="w-full rounded-sm border border-light-outline-input px-sm py-xs"></div>
+            </div>
+            <div class="flex flex-col gap-xs">
+              <label class="inline-flex items-center gap-sm text-body-sm"><input id="ecmArch" type="checkbox" ${e.autoArchivePublished ? 'checked' : ''} class="rounded-xs">Automatically archive published PDF/Word outputs to ECM</label>
+              <label class="inline-flex items-center gap-sm text-body-sm"><input id="ecmSync" type="checkbox" ${e.syncMetadata ? 'checked' : ''} class="rounded-xs">Two-way sync of document properties and security classifications</label>
+            </div>
+            <p class="text-label-sm text-light-on-surface-muted">Last successful sync: ${esc(e.lastSync)}</p>
+            <div class="pt-md border-t border-light-outline-subtle flex items-center justify-between">
+              <button type="button" data-adm="test-ecm" class="px-md py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">Test ECM connection</button>
+              <button type="button" data-adm="save-ecm" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Save ECM config</button>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function render() {
+      $('bareMain').innerHTML = `
+        <div class="flex-1 min-h-0 flex flex-col bg-light-surface-wave overflow-hidden">
+          <div class="px-xl pt-md bg-light-surface border-b border-light-outline-subtle shrink-0">
+            <div class="flex items-baseline justify-between gap-md">
+              <div class="flex items-baseline gap-md min-w-0">
+                <h1 class="font-headline text-title-lg whitespace-nowrap">Settings &amp; Administration</h1>
+                <p class="text-body-sm text-light-on-surface-variant truncate">Users, groups, roles, templates, batch jobs, SSO, policies, and ECM integration.</p>
+              </div>
+            </div>
+            <nav role="tablist" aria-label="Administration sections" class="flex items-end gap-lg mt-sm overflow-x-auto">
+              ${TABS.map((t) => {
+                const on = S.tab === t.id;
+                return `<button type="button" role="tab" aria-selected="${on}" data-adm-tab="${t.id}" class="pb-sm border-b-2 whitespace-nowrap inline-flex items-center gap-xs text-label-lg ${on ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">${icon(t.icon, 17)}${esc(t.label)}</button>`;
+              }).join('')}
+            </nav>
+          </div>
+          ${renderTabBody()}
+        </div>`;
+    }
+
+    document.addEventListener('click', (e) => {
+      const tab = e.target.closest('[data-adm-tab]');
+      if (tab) return setTab(tab.dataset.admTab);
+      if (e.target.closest('[data-split-toggle]')) { S.panelOpen = !S.panelOpen; return render(); }
+      const qag = e.target.closest('[data-quick-add-group]');
+      if (qag) {
+        const name = S.ugQ.trim();
+        const u = D.users.find((x) => x.id === qag.dataset.quickAddGroup);
+        if (name && u) {
+          const gid = 'grp-' + Date.now();
+          D.groups.push({ id: gid, name, type: 'Team', desc: 'Created from user membership.' });
+          u.groups.push(gid);
+          S.ugQ = '';
+          save(); render(); KS.toast(`Created "${name}" and added ${u.name}`);
+        }
+        return;
+      }
+      const usf = e.target.closest('[data-user-status-filter]');
+      if (usf) { S.userStatus = usf.dataset.userStatusFilter; return render(); }
+      const tc = e.target.closest('[data-tpl-cat]');
+      if (tc) { S.tplCat = tc.dataset.tplCat; history.replaceState(null, '', `#tab=templates&template=${S.tplCat}`); return render(); }
+      const tdef = e.target.closest('[data-tpl-default]');
+      if (tdef) {
+        const cur = D.templates.find((x) => x.id === tdef.dataset.tplDefault);
+        if (cur) {
+          D.templates.filter((x) => x.category === cur.category).forEach((x) => { x.isDefault = x.id === cur.id; });
+          save(); render(); KS.toast(`"${cur.name}" set as default`);
+        }
+        return;
+      }
+      const tdel = e.target.closest('[data-tpl-del]');
+      if (tdel) {
+        const cur = D.templates.find((x) => x.id === tdel.dataset.tplDel);
+        if (cur) {
+          KS.dialog({
+            title: 'Delete preset',
+            body: `<p class="text-body-sm">Delete <strong>${esc(cur.name)}</strong>? This removes it from the preset list.</p>`,
+            confirmLabel: 'Delete',
+            danger: true,
+            onConfirm: () => { D.templates = D.templates.filter((x) => x.id !== cur.id); save(); render(); KS.toast(`Deleted "${cur.name}"`); },
+          });
+        }
+        return;
+      }
+      const trest = e.target.closest('[data-tpl-restore]');
+      if (trest) {
+        const [tid, idx] = trest.dataset.tplRestore.split(':');
+        const cur = D.templates.find((x) => x.id === tid);
+        const old = cur && cur.versions[Number(idx)];
+        if (cur && old) {
+          const prevV = cur.version;
+          cur.version = old.v;
+          cur.versions.splice(Number(idx), 1);
+          cur.versions.unshift({ v: prevV, by: 'Jennifer Park', on: 'Just now' });
+          save(); render(); KS.toast(`Restored ${cur.name} to ${cur.version}`);
+        }
+        return;
+      }
+      const ttog = e.target.closest('[data-tpl-toggle]');
+      if (ttog) {
+        const id = ttog.dataset.tplToggle;
+        if (S.tplExpanded.has(id)) S.tplExpanded.delete(id); else S.tplExpanded.add(id);
+        return render();
+      }
+      const sb = e.target.closest('[data-sel-batch]');
+      if (sb) { S.selBatchId = sb.dataset.selBatch; return render(); }
+      if (e.target.closest('[data-toggle-batch-meta]')) { S.batchMetaOpen = !S.batchMetaOpen; return render(); }
+      if (e.target.closest('[data-toggle-batch-req]')) { S.batchReqOpen = !S.batchReqOpen; return render(); }
+      const su = e.target.closest('[data-sel-user]');
+      if (su) { S.selUserId = su.dataset.selUser; return render(); }
+      const sg = e.target.closest('[data-sel-group]');
+      if (sg) { S.selGroupId = sg.dataset.selGroup; return render(); }
+      const mg = e.target.closest('[data-msg-group]');
+      if (mg) {
+        const g = mg.dataset.msgGroup;
+        if (S.msgOpenGroups.has(g)) S.msgOpenGroups.delete(g); else S.msgOpenGroups.add(g);
+        return render();
+      }
+      const sm = e.target.closest('[data-sel-msg]');
+      if (sm) { S.selMsgId = sm.dataset.selMsg; S.msgPreview = false; return render(); }
+      if (e.target.closest('[data-msg-preview]')) { S.msgPreview = !S.msgPreview; return render(); }
+      if (e.target.closest('[data-msg-discard]')) { render(); KS.toast('Changes discarded'); return; }
+      const mcmd = e.target.closest('[data-msg-cmd]');
+      if (mcmd) {
+        const rich = $('msgRichBody');
+        if (rich) { rich.focus(); document.execCommand(mcmd.dataset.msgCmd, false, null); }
+        return;
+      }
+      if (e.target.closest('[data-msg-link]')) {
+        const rich = $('msgRichBody');
+        if (rich) {
+          rich.focus();
+          const url = prompt('Link URL (e.g. ${portal.url}):', '${portal.url}');
+          if (url) document.execCommand('createLink', false, url);
+        }
+        return;
+      }
+      if (e.target.closest('[data-msg-image]')) {
+        KS.dialog({
+          title: 'Insert image',
+          body: `<div class="flex flex-col gap-sm text-body-sm">
+            <label>Image URL<input id="miUrl" type="url" value="assets/keystone-light.svg" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+            <label>Alt text<input id="miAlt" type="text" value="Objective Keystone" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+          </div>`,
+          confirmLabel: 'Insert image',
+          onConfirm: () => {
+            const url = ($('miUrl').value || '').trim();
+            if (!url) return false;
+            const rich = $('msgRichBody');
+            if (rich) { rich.focus(); document.execCommand('insertHTML', false, `<p><img src="${esc(url)}" alt="${esc($('miAlt').value || '')}" style="max-height:56px" /></p>`); }
+          },
+        });
+        return;
+      }
+      if (e.target.closest('[data-msg-table]')) {
+        KS.dialog({
+          title: 'Insert table',
+          body: `<div class="grid grid-cols-2 gap-sm text-body-sm">
+            <label>Rows<input id="mtRows" type="number" min="1" max="10" value="3" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+            <label>Columns<input id="mtCols" type="number" min="1" max="6" value="2" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+          </div>`,
+          confirmLabel: 'Insert table',
+          onConfirm: () => {
+            const r = Math.max(1, Math.min(10, Number($('mtRows').value) || 3));
+            const c = Math.max(1, Math.min(6, Number($('mtCols').value) || 2));
+            let html = '<table><thead><tr>' + Array.from({ length: c }, (_, i) => `<th>Header ${i + 1}</th>`).join('') + '</tr></thead><tbody>';
+            for (let i = 1; i < r; i++) html += '<tr>' + Array.from({ length: c }, () => '<td>Cell</td>').join('') + '</tr>';
+            html += '</tbody></table><p></p>';
+            const rich = $('msgRichBody');
+            if (rich) { rich.focus(); document.execCommand('insertHTML', false, html); }
+          },
+        });
+        return;
+      }
+      const mvar = e.target.closest('[data-msg-var]');
+      if (mvar) {
+        const rich = $('msgRichBody');
+        if (rich) {
+          rich.focus();
+          const pill = `<span class="ks-field" contenteditable="false" data-var="${esc(mvar.dataset.msgVar)}">${esc(mvar.dataset.msgLabel || mvar.dataset.msgVar)}</span>&nbsp;`;
+          document.execCommand('insertHTML', false, pill);
+          return;
+        }
+        const ta = $('msgBody');
+        if (ta) {
+          const s = ta.selectionStart ?? ta.value.length, en = ta.selectionEnd ?? ta.value.length;
+          ta.value = ta.value.slice(0, s) + mvar.dataset.msgVar + ta.value.slice(en);
+          ta.focus(); ta.setSelectionRange(s + mvar.dataset.msgVar.length, s + mvar.dataset.msgVar.length);
+        }
+        return;
+      }
+      const mdel = e.target.closest('[data-msg-del]');
+      if (mdel) {
+        const m = D.messages.find((x) => x.id === mdel.dataset.msgDel);
+        if (m) {
+          KS.dialog({
+            title: 'Delete Message?',
+            body: `<p class="text-body-sm">This will permanently remove <strong>${esc(m.name)}</strong>. Are you sure you want to delete?</p>`,
+            confirmLabel: 'Delete',
+            danger: true,
+            onConfirm: () => { D.messages = D.messages.filter((x) => x.id !== m.id); S.selMsgId = D.messages[0]?.id || ''; save(); render(); KS.toast(`Deleted "${m.name}"`); },
+          });
+        }
+        return;
+      }
+      const cvc = e.target.closest('[data-cv-cat]');
+      if (cvc) { S.cvCat = cvc.dataset.cvCat; S.cvQ = ''; return render(); }
+      const cvs = e.target.closest('[data-cv-sel]');
+      if (cvs) {
+        if (S.cvCat === 'subjects') S.selSubId = cvs.dataset.cvSel;
+        else if (S.cvCat === 'ownerTypes') S.selOtId = cvs.dataset.cvSel;
+        else S.selStId = cvs.dataset.cvSel;
+        return render();
+      }
+      const cvSave = e.target.closest('[data-cv-save]');
+      if (cvSave) {
+        const list = S.cvCat === 'subjects' ? D.subjects : S.cvCat === 'ownerTypes' ? D.ownerTypes : D.states;
+        const item = list.find((x) => x.id === cvSave.dataset.cvSave);
+        if (item) {
+          const nm = ($('cvEditName') && $('cvEditName').value.trim()) || item.name;
+          item.name = nm;
+          if (S.cvCat === 'subjects' && $('cvEditDesc')) item.desc = $('cvEditDesc').value.trim();
+          if (S.cvCat === 'states' && $('cvEditColorHex')) item.color = $('cvEditColorHex').value.trim() || item.color;
+          save(); render(); KS.toast(`Saved "${item.name}"`);
+        }
+        return;
+      }
+      const cvDel = e.target.closest('[data-cv-delete]');
+      if (cvDel) {
+        const key = S.cvCat;
+        const item = D[key].find((x) => x.id === cvDel.dataset.cvDelete);
+        if (item) {
+          KS.dialog({
+            title: 'Delete custom value',
+            body: `<p class="text-body-sm">Delete <strong>${esc(item.name)}</strong>?</p>`,
+            confirmLabel: 'Delete',
+            danger: true,
+            onConfirm: () => { D[key] = D[key].filter((x) => x.id !== item.id); save(); render(); KS.toast(`Deleted "${item.name}"`); },
+          });
+        }
+        return;
+      }
+      const cvUnl = e.target.closest('[data-cv-unlink]');
+      if (cvUnl) {
+        const [sid, idx] = cvUnl.dataset.cvUnlink.split(':');
+        const sub = D.subjects.find((x) => x.id === sid);
+        if (sub && sub.links) { sub.links.splice(Number(idx), 1); save(); render(); KS.toast('Subject link removed'); }
+        return;
+      }
+      const tus = e.target.closest('[data-toggle-user-status]');
+      if (tus) {
+        const u = D.users.find((x) => x.id === tus.dataset.toggleUserStatus);
+        if (u) { u.status = u.status === 'Active' ? 'Inactive' : 'Active'; save(); render(); KS.toast(`${u.name} marked ${u.status}`); }
+        return;
+      }
+      const rp = e.target.closest('[data-reset-pw]');
+      if (rp) {
+        const u = D.users.find((x) => x.id === rp.dataset.resetPw);
+        if (u) KS.toast(`Password reset email sent to ${u.email}`);
+        return;
+      }
+      const savMsg = e.target.closest('[data-save-msg]');
+      if (savMsg) {
+        const m = D.messages.find((x) => x.id === savMsg.dataset.saveMsg);
+        if (m) {
+          if ($('msgFmt')) m.format = $('msgFmt').value;
+          if ($('msgLoc')) m.locale = $('msgLoc').value;
+          if ($('msgKey')) m.key = $('msgKey').value.trim() || m.key;
+          if ($('msgSubj')) m.subject = $('msgSubj').value;
+          if ($('msgRichBody')) {
+            const clone = $('msgRichBody').cloneNode(true);
+            clone.querySelectorAll('.ks-field[data-var]').forEach((sp) => sp.replaceWith(sp.dataset.var));
+            m.body = clone.innerHTML;
+          } else if ($('msgBody')) m.body = $('msgBody').value;
+          save(); render(); KS.toast('Your changes have been saved successfully.');
+        }
+        return;
+      }
+      const msgDet = e.target.closest('[data-msg-detach]');
+      if (msgDet) {
+        const m = D.messages.find((x) => x.id === msgDet.dataset.msgDetach);
+        const tid = msgDet.dataset.targetId;
+        if (m && Array.isArray(m.usedIn)) {
+          m.usedIn = m.usedIn.filter((id) => id !== tid);
+          save(); render(); KS.toast('Detached template from item');
+        }
+        return;
+      }
+      const msgAtt = e.target.closest('[data-msg-attach]');
+      if (msgAtt) {
+        const m = D.messages.find((x) => x.id === msgAtt.dataset.msgAttach);
+        if (!m) return;
+        const kp = isKeyplanMsgGroup(m.group);
+        const existing = new Set(m.usedIn || []);
+        const pool = MSG_TARGETS.filter((t) => kp ? t.kind === 'Keyplan Event' : true);
+        const avail = pool.filter((t) => !existing.has(t.id));
+        KS.dialog({
+          title: kp ? `Attach "${m.name}" to Keyplan Event` : `Attach "${m.name}" to item`,
+          body: `<div class="flex flex-col gap-sm text-body-sm">
+            <p class="text-light-on-surface-variant">Select one or more ${kp ? 'Keyplan Events' : 'system items'} that should use this email template.</p>
+            ${avail.length ? `<div class="flex flex-col gap-1 max-h-60 overflow-y-auto border border-light-outline-subtle rounded-sm p-xs">
+              ${avail.map((t) => `<label class="flex items-center justify-between gap-sm px-sm py-xs rounded-sm hover:bg-light-surface-subtle cursor-pointer">
+                <span class="flex items-center gap-sm min-w-0">
+                  <input type="checkbox" data-att-chk value="${esc(t.id)}" class="rounded-xs">
+                  <span class="truncate"><strong class="font-medium text-light-on-surface">${esc(t.name)}</strong> <span class="text-label-sm text-light-on-surface-muted">· ${esc(t.kind)}</span></span>
+                </span>
+                ${chip(t.status, t.tone)}
+              </label>`).join('')}
+            </div>` : `<p class="text-light-on-surface-muted italic">Already attached to all existing ${kp ? 'Keyplan Events' : 'items'}.</p>`}
+            <label class="pt-xs">Or attach to a new ${kp ? 'Keyplan Event' : 'item'} name (optional)
+              <input id="attCustomName" type="text" placeholder="${kp ? 'e.g. Neighbourhood Plan 2026 Consultation' : 'e.g. Regional Portal'}" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-sm">
+            </label>
+          </div>`,
+          confirmLabel: 'Attach',
+          onConfirm: (dlg) => {
+            const picked = [...dlg.querySelectorAll('[data-att-chk]:checked')].map((el) => el.value);
+            const custom = ($('attCustomName').value || '').trim();
+            if (custom) {
+              const cid = `custom-${Date.now()}`;
+              MSG_TARGETS.push({ id: cid, name: custom, kind: kp ? 'Keyplan Event' : 'Item', status: 'Draft', tone: 'neutral' });
+              picked.push(cid);
+            }
+            if (!picked.length) return false;
+            m.usedIn = [...new Set([...(m.usedIn || []), ...picked])];
+            save(); render(); KS.toast(`Attached to ${picked.length} ${picked.length === 1 ? 'item' : 'items'}`);
+          },
+        });
+        return;
+      }
+      const saTog = e.target.closest('[data-sa-toggle]');
+      if (saTog) {
+        const sa = (D.supportAccounts || []).find((x) => x.id === saTog.dataset.saToggle);
+        if (sa) {
+          sa.status = sa.status === 'Active' ? 'Revoked' : 'Active';
+          save(); render(); KS.toast(`${sa.status === 'Active' ? 'Reinstated' : 'Revoked'} support access for ${sa.name}`);
+        }
+        return;
+      }
+      const adm = e.target.closest('[data-adm]');
+      if (!adm) return;
+      const act = adm.dataset.adm;
+      if (act === 'new-user') {
+        KS.dialog({
+          title: 'Add user',
+          body: `<div class="flex flex-col gap-sm text-body-sm">
+            <label>Full name<input id="nuName" type="text" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+            <label>Email<input id="nuEmail" type="email" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+            <label>Role<select id="nuRole" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs">${D.roles.map((r) => `<option>${esc(r.name)}</option>`).join('')}</select></label>
+          </div>`,
+          confirmLabel: 'Create user',
+          onConfirm: () => {
+            const name = ($('nuName').value || '').trim();
+            const email = ($('nuEmail').value || '').trim();
+            if (!name || !email) return false;
+            const id = String(109000 + D.users.length + 1);
+            D.users.unshift({ id, name, username: email.split('@')[0], email, role: $('nuRole').value, status: 'Active', lastActive: 'Just now', groups: ['grp-pds'] });
+            S.selUserId = id; save(); render(); KS.toast(`Added ${name}`);
+          },
+        });
+      } else if (act === 'new-group') {
+        KS.dialog({
+          title: 'Create group',
+          body: `<div class="flex flex-col gap-sm text-body-sm">
+            <label>Group name<input id="ngName" type="text" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+            <label>Description<input id="ngDesc" type="text" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+          </div>`,
+          confirmLabel: 'Create group',
+          onConfirm: () => {
+            const name = ($('ngName').value || '').trim();
+            if (!name) return false;
+            const id = 'grp-' + Date.now();
+            D.groups.push({ id, name, type: 'Team', desc: ($('ngDesc').value || '').trim() || 'Custom team group.' });
+            S.selGroupId = id; save(); render(); KS.toast(`Created group "${name}"`);
+          },
+        });
+      } else if (act === 'save-sso') {
+        D.sso.idpName = $('ssoIdp').value; D.sso.metadataUrl = $('ssoMeta').value;
+        D.sso.jitProvisioning = $('ssoJit').checked; D.sso.enforceSso = $('ssoEnf').checked;
+        save(); KS.toast('SSO settings saved');
+      } else if (act === 'test-sso') {
+        KS.toast('SAML 2.0 metadata verified — IdP certificate valid until 18 Nov 2027');
+      } else if (act === 'save-policies') {
+        D.policies.minPasswordLen = Number($('polPw').value); D.policies.sessionTimeoutMins = Number($('polSess').value);
+        D.policies.lockTimeoutMins = Number($('polLock').value); D.policies.auditRetentionDays = Number($('polAud').value);
+        D.policies.requireMfa = $('polMfa').checked; D.policies.allowExternalConsultants = $('polExt').checked;
+        save(); KS.toast('Security policies saved');
+      } else if (act === 'save-ecm') {
+        D.ecm.endpoint = $('ecmEnd').value; D.ecm.repository = $('ecmRepo').value;
+        D.ecm.autoArchivePublished = $('ecmArch').checked; D.ecm.syncMetadata = $('ecmSync').checked;
+        save(); KS.toast('ECM configuration saved');
+      } else if (act === 'test-ecm') {
+        KS.toast('Connected to Objective Nexus ECM API v2');
+      } else if (act === 'run-batch') {
+        const script = D.batchScripts.find((b) => b.id === S.selBatchId) || D.batchScripts[0];
+        if (!script) return;
+        const vals = {};
+        document.querySelectorAll('#batchReqForm [data-br-field]').forEach((el) => {
+          vals[el.dataset.brField] = el.type === 'checkbox' ? el.checked : el.value.trim();
+        });
+        const summaryParts = (script.requestFields || []).map((f) => {
+          const v = vals[f.key];
+          if (f.type === 'checkbox') return v ? 'Dry run' : '';
+          return v ? `${f.label}: ${v}` : '';
+        }).filter(Boolean);
+        const folder = vals.folder || script.defaultFolder;
+        const notes = summaryParts.join(' · ') || 'Manual run from Administration.';
+        const reqId = 'BR-' + (8825 + D.batchRequests.length);
+        D.batchRequests.unshift({ reqId, batchId: script.id, batchName: script.name, status: 'In Progress', started: 'Just now', by: 'Jennifer Park', folder, notes });
+        save(); render(); KS.toast(`Submitted ${reqId} (${script.name})`);
+      } else if (act === 'refresh-batches') {
+        let updated = 0;
+        D.batchRequests.forEach((r) => {
+          if (r.status === 'In Progress') { r.status = 'Completed'; updated++; }
+          else if (r.status === 'Not Started') { r.status = 'In Progress'; r.started = 'Just now'; updated++; }
+        });
+        save(); render(); KS.toast(updated ? `Refreshed — ${updated} request${updated === 1 ? '' : 's'} updated` : 'All batch results up to date');
+      } else if (act === 'new-msg') {
+        KS.dialog({
+          title: 'New Template',
+          body: `<div class="flex flex-col gap-sm text-body-sm">
+            <label>Template name<input id="nmName" type="text" placeholder="e.g. Consultation Closing Reminder" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+            <label>Custom messaging key<input id="nmKey" type="text" value="email.template.custom." class="mt-xs w-full rounded-sm border border-light-outline-input font-mono text-mono-sm px-sm py-xs"></label>
+            <div class="grid grid-cols-2 gap-sm">
+              <label>Format<select id="nmFmt" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"><option value="HTML">HTML</option><option value="PLAIN">PLAIN</option></select></label>
+              <label>Language<select id="nmLoc" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"><option value="en">English (en)</option><option value="cy">Welsh (cy)</option><option value="fr">French (fr)</option></select></label>
+            </div>
+            <label>Email subject<input id="nmSubj" type="text" placeholder="Subject line…" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+          </div>`,
+          confirmLabel: 'Create',
+          onConfirm: () => {
+            const name = ($('nmName').value || '').trim();
+            if (!name) return false;
+            const id = 'm-' + Date.now();
+            D.messages.unshift({ id, name, key: ($('nmKey').value || '').trim() || `email.template.custom.${id}`, format: $('nmFmt').value, locale: $('nmLoc').value, trigger: 'Custom messaging event', subject: ($('nmSubj').value || '').trim() || name, enabled: true, body: '<p>Hi ${user.firstName},</p>\n<p></p>' });
+            S.selMsgId = id; S.msgPreview = false; save(); render(); KS.toast(`Created template "${name}"`);
+          },
+        });
+      } else if (act === 'new-cv') {
+        const isSub = S.cvCat === 'subjects', isSt = S.cvCat === 'states';
+        const kindLabel = isSub ? 'Subject' : isSt ? 'State' : 'Owner Type';
+        KS.dialog({
+          title: `New ${kindLabel}`,
+          body: `<div class="flex flex-col gap-sm text-body-sm">
+            <label>Name<input id="ncvName" type="text" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+            ${isSub ? '<label>Description<textarea id="ncvDesc" rows="2" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></textarea></label>' : ''}
+            ${isSt ? '<label>Color Code<input id="ncvColor" type="color" value="#3560C1" class="mt-xs w-12 h-9 rounded-sm border border-light-outline-input p-0.5 block"></label>' : ''}
+          </div>`,
+          confirmLabel: `Create ${kindLabel}`,
+          onConfirm: () => {
+            const name = ($('ncvName').value || '').trim();
+            if (!name) return false;
+            const id = (isSub ? 'sub-' : isSt ? 'st-' : 'ot-') + Date.now();
+            if (isSub) { D.subjects.unshift({ id, name, desc: ($('ncvDesc').value || '').trim(), active: true, links: [] }); S.selSubId = id; }
+            else if (isSt) { D.states.unshift({ id, name, color: $('ncvColor').value || '#3560C1', active: true }); S.selStId = id; }
+            else { D.ownerTypes.unshift({ id, name, active: true }); S.selOtId = id; }
+            save(); render(); KS.toast(`Created ${kindLabel} "${name}"`);
+          },
+        });
+      } else if (act === 'new-support-account') {
+        KS.dialog({
+          title: 'Grant Support Account access',
+          body: `<div class="flex flex-col gap-sm text-body-sm">
+            <label>Support engineer name<input id="saName" type="text" placeholder="e.g. Alex Rivera (Objective Support)" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+            <label>Support email<input id="saEmail" type="email" placeholder="alex.rivera@objective.com" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+            <label>Support ticket / reason<input id="saTicket" type="text" placeholder="e.g. SUP-48301 · Investigate PDF export error" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+            <label>Special permissions<select id="saPerms" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs">
+              <option>Tenant Admin + Diagnostics</option>
+              <option>SSO & User Inspection</option>
+              <option>Read-only + Batch Runner</option>
+              <option>Full Support Impersonation</option>
+            </select></label>
+            <label>Access expires<input id="saExp" type="text" value="24 Dec 2026, 18:00" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+          </div>`,
+          confirmLabel: 'Grant access',
+          onConfirm: () => {
+            const name = ($('saName').value || '').trim();
+            const email = ($('saEmail').value || '').trim();
+            if (!name || !email) return false;
+            D.supportAccounts.unshift({ id: 'sa-' + Date.now(), name, email, ticket: ($('saTicket').value || 'Support investigation').trim(), perms: $('saPerms').value, expires: ($('saExp').value || '24 Dec 2026, 18:00').trim(), status: 'Active' });
+            save(); render(); KS.toast(`Granted support access to ${name}`);
+          },
+        });
+      } else if (act === 'upload-tpl') {
+        const cat = TEMPLATE_CATS.find((c) => c.id === S.tplCat) || TEMPLATE_CATS[0];
+        KS.dialog({
+          title: `New preset in ${cat.label}`,
+          body: `<div class="flex flex-col gap-sm text-body-sm">
+            <label>Preset name<input id="ntName" type="text" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+            <label>Description<textarea id="ntDesc" rows="2" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></textarea></label>
+            <label>Folder location<input id="ntFolder" type="text" value="\\Root\\00. CAB Demo\\Templates" class="mt-xs w-full rounded-sm border border-light-outline-input font-mono text-mono-sm px-sm py-xs"></label>
+          </div>`,
+          confirmLabel: 'Create preset',
+          onConfirm: () => {
+            const name = ($('ntName').value || '').trim();
+            if (!name) return false;
+            const id = 't-' + Date.now();
+            D.templates.unshift({ id, category: cat.id, name, version: 'v1.0', isDefault: false, description: ($('ntDesc').value || '').trim() || 'Custom publish setting preset.', folderPath: ($('ntFolder').value || '').trim() || '\\Root\\Templates', versions: [] });
+            S.tplExpanded.add(id); save(); render(); KS.toast(`Created preset "${name}"`);
+          },
+        });
+      }
+    });
+
+    document.addEventListener('change', (e) => {
+      const tug = e.target.closest('[data-toggle-ug]');
+      if (tug) {
+        const [uid, gid] = tug.dataset.toggleUg.split(':');
+        const u = D.users.find((x) => x.id === uid);
+        if (u) {
+          if (tug.checked) { if (!u.groups.includes(gid)) u.groups.push(gid); }
+          else { u.groups = u.groups.filter((x) => x !== gid); }
+          save(); render();
+        }
+        return;
+      }
+      const ur = e.target.closest('[data-user-role]');
+      if (ur) {
+        const u = D.users.find((x) => x.id === ur.dataset.userRole);
+        if (u) { u.role = ur.value; save(); render(); KS.toast(`Updated ${u.name} role to ${u.role}`); }
+        return;
+      }
+      const rp = e.target.closest('[data-role-perm]');
+      if (rp) {
+        const [rid, k] = rp.dataset.rolePerm.split(':');
+        const r = D.roles.find((x) => x.id === rid);
+        if (r) { r.perms[k] = rp.checked; save(); }
+        return;
+      }
+      const cva = e.target.closest('[data-cv-active]');
+      if (cva) {
+        const item = D[S.cvCat].find((x) => x.id === cva.dataset.cvActive);
+        if (item) { item.active = cva.checked; save(); render(); }
+        return;
+      }
+      const mb = e.target.closest('[data-msg-block]');
+      if (mb) { const rich = $('msgRichBody'); if (rich) { rich.focus(); document.execCommand('formatBlock', false, mb.value); } return; }
+      const mfn = e.target.closest('[data-msg-font]');
+      if (mfn) { const rich = $('msgRichBody'); if (rich) { rich.focus(); document.execCommand('fontName', false, mfn.value); } return; }
+      const msz = e.target.closest('[data-msg-size]');
+      if (msz) { const rich = $('msgRichBody'); if (rich) { rich.focus(); document.execCommand('fontSize', false, msz.value); } return; }
+      const mfc = e.target.closest('[data-msg-fore]');
+      if (mfc) { const rich = $('msgRichBody'); if (rich) { rich.focus(); document.execCommand('foreColor', false, mfc.value); } return; }
+      const mhc = e.target.closest('[data-msg-hilite]');
+      if (mhc) { const rich = $('msgRichBody'); if (rich) { rich.focus(); document.execCommand('hiliteColor', false, mhc.value); } return; }
+      const mf = e.target.closest('[data-msg-fmt]');
+      if (mf) {
+        const m = D.messages.find((x) => x.id === mf.dataset.msgFmt);
+        if (m) { m.format = mf.value; save(); render(); }
+        return;
+      }
+      const me = e.target.closest('[data-msg-en]');
+      if (me) {
+        const m = D.messages.find((x) => x.id === me.dataset.msgEn);
+        if (m) { m.enabled = me.checked; save(); render(); }
+      }
+    });
+
+    document.addEventListener('input', (e) => {
+      const id = e.target.id;
+      if (id === 'admSearch') S.q = e.target.value;
+      else if (id === 'ugSearch') S.ugQ = e.target.value;
+      else if (id === 'gmSearch') S.gmQ = e.target.value;
+      else if (id === 'batchSearch') S.batchQ = e.target.value;
+      else if (id === 'cvSearch') S.cvQ = e.target.value;
+      else if (id === 'msgSearch') S.msgQ = e.target.value;
+      else if (id === 'cvEditColor') { if ($('cvEditColorHex')) $('cvEditColorHex').value = e.target.value; return; }
+      else return;
+      render();
+      const inp = $(id);
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+
+    document.addEventListener('submit', (e) => {
+      if (e.target.id === 'subLinkForm') {
+        e.preventDefault();
+        const sub = D.subjects.find((x) => x.id === S.selSubId);
+        const rel = $('subLinkRel') && $('subLinkRel').value;
+        const targetId = $('subLinkTarget') && $('subLinkTarget').value;
+        if (sub && rel && targetId) {
+          sub.links = sub.links || [];
+          if (!sub.links.some((l) => l.targetId === targetId && l.rel === rel)) {
+            sub.links.push({ targetId, rel });
+            save(); render(); KS.toast('Subject linked');
+          }
+        }
+      }
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      const handle = e.target.closest('[data-split-drag]');
+      if (!handle) return;
+      e.preventDefault();
+      const startX = e.clientX, startW = S.panelW;
+      handle.classList.add('dragging');
+      document.body.style.cursor = 'ew-resize';
+      const onMove = (ev) => {
+        S.panelW = Math.max(300, Math.min(680, startW + (startX - ev.clientX)));
+        const panel = $('admSidePanel');
+        if (panel) panel.style.width = S.panelW + 'px';
+      };
+      const onUp = () => {
+        handle.classList.remove('dragging');
+        document.body.style.cursor = '';
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+
+    window.addEventListener('hashchange', () => {
+      const h = parseHash();
+      if (h.tab && TABS.some((t) => t.id === h.tab)) { S.tab = h.tab; render(); }
+    });
+
+    render();
+  })();
+  </script>
+</body>
+</html>
