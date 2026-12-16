@@ -1,0 +1,761 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Comment points dashboard — Objective Keystone (Keyplan)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <script src="shared/ks.js"></script>
+  <script src="shared/publish-data.js"></script>
+  <script src="shared/feedback.js"></script>
+  <style>
+    .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; vertical-align: middle; line-height: 1; }
+    .ks-split { position: relative; width: 0; flex-shrink: 0; z-index: 25; }
+    .ks-split-btn { position: absolute; top: 50%; left: 0; transform: translate(-50%, -50%); width: 22px; height: 22px; border-radius: 9999px; border: 1px solid #C6CCD4; background: #fff; color: #546070; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: background .12s, color .12s, border-color .12s; cursor: pointer; }
+    .ks-split-btn:hover { background: #F0F3F8; color: #3560C1; border-color: #3560C1; }
+    .ks-panel-closed { display: none !important; }
+    .ks-split-btn .material-symbols-outlined { font-size: 16px; }
+    .cp-row[aria-selected="true"] { background: #EEF4FF; }
+    .cp-kpi[aria-pressed="true"] { border-color: #3560C1; background: #EEF4FF; box-shadow: 0 0 0 1px #3560C1; }
+    html[data-theme="dark"] .ks-split-btn { background: #262E3D; border-color: #3A4359; color: #B4BDD0; }
+    html[data-theme="dark"] .cp-row[aria-selected="true"] { background: rgba(138, 180, 255, .14); }
+    html[data-theme="dark"] .cp-kpi[aria-pressed="true"] { border-color: #8AB4FF; background: rgba(138, 180, 255, .14); box-shadow: 0 0 0 1px #8AB4FF; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-sans antialiased">
+  <div id="app"></div>
+
+  <script>
+  (function () {
+    'use strict';
+    const { esc, icon, chip, donut } = KS;
+    const $ = (id) => document.getElementById(id);
+    const PD = window.KSPublishData;
+    const STORE_KEY = 'ks.keyplan.commentpoints.v3';
+
+    const params = new URLSearchParams(location.search);
+    const docId = params.get('doc') || 'keyplan';
+    const docMeta = PD.docById(docId);
+
+    KS.mountShell(docMeta.isKeyplan ? 'Keyplan editor' : 'Editor', { bare: true });
+
+    const QUESTION_SETS = [
+      'Standard Planning Representation',
+      'Technical / Referral Authority',
+      'Environmental Impact Feedback',
+      'Simple Comment Only',
+    ];
+
+    const ALL_SUBJECTS = [
+      'Air Quality & Emissions',
+      'Agrichemical Discharges',
+      'Ambient Air Standards',
+      'Water Quality & Catchments',
+      'Wāhi tapu & Cultural Heritage',
+      'Threatened & Rare Habitats',
+      'Resource Consents',
+      'Definitions & Rules',
+    ];
+
+    const ELEMENT_TYPES = ['Document', 'Section', 'Paragraph', 'List', 'Table', 'Image', 'Box'];
+
+    const SNAPSHOTS = [
+      { id: 'snap-kp-05', name: 'Exhibition Draft v0.5', createdDate: 'Wed 16 Dec 2026 10:15 am', portalUpToDate: false },
+      { id: 'snap-kp-04', name: 'Council Briefing v0.4', createdDate: 'Mon 14 Dec 2026 4:40 pm', portalUpToDate: true },
+    ];
+
+    const SEED = {
+      'snap-kp-05': [
+        { id: 'cp1', location: 'Demonstration Plan (Document)', elementType: 'Document', subjects: ['Air Quality & Emissions', 'Water Quality & Catchments'], questionSet: 'Standard Planning Representation', status: 'Public', type: 'Default', updated: false, colour: '#3560C1' },
+        { id: 'cp2', location: 'Introduction · Overview', elementType: 'Section', subjects: ['Air Quality & Emissions'], questionSet: 'Standard Planning Representation', status: 'Public', type: 'Override', updated: true, colour: '#5B1E96' },
+        { id: 'cp3', location: 'Regional Air Quality · Objective (PM10 list item)', elementType: 'List', subjects: ['Ambient Air Standards', 'Air Quality & Emissions'], questionSet: 'Technical / Referral Authority', status: 'Public', type: 'Override', updated: true, colour: '#0F766E' },
+        { id: 'cp4', location: 'Regional Air Quality · Definitions table', elementType: 'Table', subjects: ['Definitions & Rules', 'Resource Consents'], questionSet: 'Standard Planning Representation', status: 'Public', type: 'Default', updated: false, colour: '#3560C1' },
+        { id: 'cp5', location: 'Regional Air Quality · Policy 14-1 (Agrichemicals)', elementType: 'Paragraph', subjects: ['Agrichemical Discharges', 'Resource Consents', 'Wāhi tapu & Cultural Heritage'], questionSet: 'Environmental Impact Feedback', status: 'Public', type: 'Override', updated: true, colour: '#1D4ED8' },
+        { id: 'cp6', location: 'Regional Air Quality · Policy 14-2 (Other discharges)', elementType: 'Paragraph', subjects: ['Air Quality & Emissions', 'Threatened & Rare Habitats'], questionSet: '', status: 'Not Configured', type: 'Not Configured', updated: false, colour: '#3560C1' },
+        { id: 'cp7', location: 'Regional Water Quality', elementType: 'Section', subjects: ['Water Quality & Catchments'], questionSet: '', status: 'Not Configured', type: 'Not Configured', updated: false, colour: '#3560C1' },
+        { id: 'cp8', location: 'Regional Air Quality · Objective (Air picture)', elementType: 'Image', subjects: ['Air Quality & Emissions'], questionSet: 'Simple Comment Only', status: 'Muted', type: 'Default', updated: false, colour: '#64748B' },
+        { id: 'cp9', location: 'Regional Air Quality · Policy 14-3 cross-reference', elementType: 'Box', subjects: [], questionSet: '', status: 'Errored', type: 'Not Configured', updated: false, colour: '#B91C1C' },
+      ],
+      'snap-kp-04': [
+        { id: 'cp4-1', location: 'Demonstration Plan (Document)', elementType: 'Document', subjects: ['Air Quality & Emissions'], questionSet: 'Standard Planning Representation', status: 'Public', type: 'Default', updated: false, colour: '#3560C1' },
+        { id: 'cp4-2', location: 'Introduction · Overview', elementType: 'Section', subjects: ['Air Quality & Emissions'], questionSet: 'Standard Planning Representation', status: 'Public', type: 'Default', updated: false, colour: '#3560C1' },
+        { id: 'cp4-3', location: 'Regional Air Quality · Definitions table', elementType: 'Table', subjects: ['Definitions & Rules'], questionSet: 'Standard Planning Representation', status: 'Public', type: 'Default', updated: false, colour: '#3560C1' },
+        { id: 'cp4-4', location: 'Regional Air Quality · Policy 14-1 (Agrichemicals)', elementType: 'Paragraph', subjects: ['Agrichemical Discharges'], questionSet: 'Technical / Referral Authority', status: 'Public', type: 'Override', updated: false, colour: '#0F766E' },
+      ],
+    };
+
+    function loadStore() {
+      try {
+        const raw = sessionStorage.getItem(STORE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return structuredClone(SEED);
+    }
+    const store = loadStore();
+    const saveStore = () => { try { sessionStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) {} };
+
+    const S = {
+      snapshotId: SNAPSHOTS[0].id,
+      showMuted: false,
+      onlyPending: false,
+      q: '',
+      filters: { elementType: '', subject: '', questionSet: '', status: '', type: '' },
+      checked: new Set(),
+      selectedId: SEED[SNAPSHOTS[0].id][0].id,
+      rightOpen: true,
+      showBreakdown: true,
+    };
+
+    const currentSnap = () => SNAPSHOTS.find((x) => x.id === S.snapshotId) || SNAPSHOTS[0];
+    const snapRows = () => store[S.snapshotId] || (store[S.snapshotId] = []);
+
+    function filteredRows() {
+      const q = S.q.trim().toLowerCase();
+      return snapRows().filter((r) => {
+        if (!S.showMuted && S.filters.status !== 'Muted' && r.status === 'Muted') return false;
+        if (S.onlyPending && !r.updated) return false;
+        if (S.filters.elementType && r.elementType !== S.filters.elementType) return false;
+        if (S.filters.subject && !(r.subjects || []).includes(S.filters.subject)) return false;
+        if (S.filters.questionSet && (r.questionSet || 'Unassigned') !== S.filters.questionSet) return false;
+        if (S.filters.status && r.status !== S.filters.status) return false;
+        if (S.filters.type && r.type !== S.filters.type) return false;
+        if (q) {
+          const hay = `${r.location} ${r.elementType} ${(r.subjects || []).join(' ')} ${r.questionSet} ${r.status} ${r.type}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    if (!docMeta.isKeyplan) {
+      $('bareMain').innerHTML = `
+        <div class="p-xl max-w-xl mx-auto text-center flex flex-col items-center gap-md mt-xl">
+          ${icon('pin_drop', 40, 'text-light-on-surface-muted')}
+          <h1 class="text-title-lg">Comment points are available for Keyplan documents only</h1>
+          <p class="text-body-md text-light-on-surface-variant"><b>${esc(docMeta.name)}</b> is not a Keyplan document. Open the Keyplan document (Demonstration Plan) to use the Snapshot Comment Points dashboard.</p>
+          <div class="flex gap-sm">
+            <a href="${esc(docMeta.editorHref)}" class="px-md py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">Back to Editor</a>
+            <a href="comment-points.html?doc=keyplan" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Open Keyplan dashboard</a>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    $('bareMain').innerHTML = `
+      <header id="cpHeader" class="px-lg py-sm border-b border-light-outline-subtle bg-light-surface flex flex-wrap items-center justify-between gap-md shrink-0"></header>
+      <div id="cpAlert" class="hidden px-lg py-xs border-b border-light-outline-subtle bg-light-error-container/50 text-light-on-error-container text-body-sm flex items-center justify-between gap-md shrink-0"></div>
+      <div class="flex-1 flex min-h-0 overflow-hidden bg-light-surface-wave">
+        <section id="cpCenter" class="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden bg-light-surface"></section>
+        <div class="ks-split">
+          <button type="button" id="toggleRight" class="ks-split-btn" title="Collapse override inspector" aria-label="Collapse override inspector" aria-expanded="true">
+            <span class="material-symbols-outlined">chevron_right</span>
+          </button>
+        </div>
+        <aside id="cpRight" aria-label="Comment point override details" class="w-80 shrink-0 border-l border-light-outline-subtle bg-light-surface flex flex-col min-h-0 overflow-y-auto"></aside>
+      </div>
+    `;
+
+    function statusCls(st) {
+      if (st === 'Public') return 'bg-light-success-container text-light-on-success-container';
+      if (st === 'Not Configured') return 'bg-light-warning-container text-light-on-warning-container';
+      if (st === 'Errored') return 'bg-light-error-container text-light-on-error-container';
+      return 'bg-light-surface-container text-light-on-surface-variant';
+    }
+
+    function renderHeader() {
+      const snap = currentSnap();
+      const rows = snapRows();
+      const nErr = rows.filter((r) => r.status === 'Errored').length;
+
+      $('cpHeader').innerHTML = `
+        <div class="flex items-center gap-md min-w-0">
+          <a href="${esc(docMeta.editorHref)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle shrink-0">
+            ${icon('arrow_back', 16)}Back to Keyplan Editor
+          </a>
+          <div class="min-w-0">
+            <div class="flex items-center gap-xs text-label-sm text-light-on-surface-muted">
+              <span>${esc(docMeta.path)}</span><span>·</span><span>ID ${esc(docMeta.docId)}</span>
+            </div>
+            <div class="flex items-center gap-sm flex-wrap">
+              ${icon('pin_drop', 20, 'text-light-primary shrink-0')}
+              <h1 id="cpDashHeading" class="text-title-md truncate">Comment Points Dashboard — ${esc(docMeta.name)}</h1>
+              ${chip('Keyplan', 'info')}
+              ${snap.portalUpToDate ? chip('Portal synced', 'success') : chip('Portal sync pending', 'warning')}
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-sm flex-wrap">
+          <label class="inline-flex items-center gap-xs text-label-sm text-light-on-surface-variant" for="snapPicker">
+            Snapshot
+            <select id="snapPicker" class="rounded-sm border border-light-outline bg-light-surface pl-sm pr-xl py-xs text-body-sm text-light-on-surface focus:border-light-primary focus:ring-0">
+              ${SNAPSHOTS.map((sn) => `<option value="${esc(sn.id)}" ${sn.id === S.snapshotId ? 'selected' : ''}>${esc(sn.name)} @ ${esc(sn.createdDate)}</option>`).join('')}
+            </select>
+          </label>
+          <a href="structure.html?doc=${esc(docMeta.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('account_tree', 16)}Structure</a>
+          <a href="publish.html?doc=${esc(docMeta.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('publish', 16)}Publishing</a>
+          <a href="publish-settings.html?doc=${esc(docMeta.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('tune', 16)}Settings</a>
+          <button type="button" id="publishPortalBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('public', 16)}${snap.portalUpToDate ? 'Portal up to date' : 'Publish to Portal'}</button>
+        </div>
+      `;
+
+      const alertEl = $('cpAlert');
+      if (nErr > 0) {
+        alertEl.classList.remove('hidden');
+        alertEl.innerHTML = `
+          <span class="inline-flex items-center gap-xs">${icon('error_outline', 16)}<span><b>${nErr} ERRORED</b> Comment ${nErr === 1 ? 'Point' : 'Points'} found within snapshot. Errored rows are not configurable until fixed in the Editor.</span></span>
+          <button type="button" data-kpi-status="Errored" class="px-sm py-0.5 rounded-sm border border-current text-label-sm font-medium hover:bg-light-error-container">Filter errored</button>
+        `;
+      } else {
+        alertEl.classList.add('hidden');
+      }
+    }
+
+    function renderDashboardSummary() {
+      const rows = snapRows();
+      const total = rows.length;
+      const nPublic = rows.filter((r) => r.status === 'Public').length;
+      const nNotCfg = rows.filter((r) => r.status === 'Not Configured').length;
+      const nMuted = rows.filter((r) => r.status === 'Muted').length;
+      const nErr = rows.filter((r) => r.status === 'Errored').length;
+      const nOverride = rows.filter((r) => r.type === 'Override').length;
+      const nPending = rows.filter((r) => r.updated).length;
+      const pctReady = total ? Math.round((nPublic / total) * 100) : 0;
+
+      /* Subject counts */
+      const subMap = new Map();
+      rows.forEach((r) => (r.subjects || []).forEach((s) => subMap.set(s, (subMap.get(s) || 0) + 1)));
+      const topSubjects = [...subMap.entries()].toSorted((a, b) => b[1] - a[1]);
+
+      /* Content type counts */
+      const typeMap = new Map();
+      rows.forEach((r) => typeMap.set(r.elementType, (typeMap.get(r.elementType) || 0) + 1));
+      const typeEntries = [...typeMap.entries()].toSorted((a, b) => b[1] - a[1]);
+
+      const donutParts = [
+        { n: nPublic, color: '#2A7D2A' },
+        { n: nNotCfg, color: '#F3AD2E' },
+        { n: nMuted, color: '#64748B' },
+        { n: nErr, color: '#C62828' },
+      ];
+
+      const kpiCard = (label, value, sub, opts = {}) => `
+        <button type="button" ${opts.attr || ''} aria-pressed="${opts.active ? 'true' : 'false'}" class="cp-kpi text-left rounded-md border border-light-outline-subtle bg-light-surface px-md py-sm hover:border-light-primary transition-colors">
+          <p class="text-label-sm text-light-on-surface-variant flex items-center justify-between gap-xs">
+            <span>${esc(label)}</span>
+            ${opts.ic ? icon(opts.ic, 16, opts.icCls || 'text-light-on-surface-muted') : ''}
+          </p>
+          <p class="text-headline-md tabular-nums font-semibold mt-0.5 ${opts.valCls || 'text-light-on-surface'}">${value}</p>
+          <p class="text-[11px] text-light-on-surface-muted mt-0.5 truncate">${esc(sub)}</p>
+        </button>
+      `;
+
+      return `
+        <div class="px-lg py-md border-b border-light-outline-subtle bg-light-surface-wave/60 shrink-0">
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-sm">
+            ${kpiCard('Total points', total, `${nOverride} overrides · ${total - nOverride} default/unassigned`, { attr: 'data-kpi-reset="1"', active: !S.filters.status && !S.onlyPending && !S.filters.type, ic: 'pin_drop', icCls: 'text-light-primary' })}
+            ${kpiCard('Public', nPublic, `${pctReady}% ready for consultation`, { attr: 'data-kpi-status="Public"', active: S.filters.status === 'Public', ic: 'check_circle', icCls: 'text-[#2A7D2A]', valCls: 'text-[#2A7D2A]' })}
+            ${kpiCard('Not Configured', nNotCfg, 'Missing Question Set', { attr: 'data-kpi-status="Not Configured"', active: S.filters.status === 'Not Configured', ic: 'pending', icCls: 'text-[#B45309]', valCls: nNotCfg ? 'text-[#B45309]' : '' })}
+            ${kpiCard('Muted', nMuted, S.showMuted ? 'Shown in table' : 'Hidden by default', { attr: 'data-kpi-status="Muted"', active: S.filters.status === 'Muted', ic: 'visibility_off' })}
+            ${kpiCard('Errored', nErr, nErr ? 'Requires fix in Editor' : 'No snapshot errors', { attr: 'data-kpi-status="Errored"', active: S.filters.status === 'Errored', ic: 'error_outline', icCls: nErr ? 'text-light-error' : 'text-light-on-surface-muted', valCls: nErr ? 'text-light-error' : '' })}
+            ${kpiCard('Pending sync', nPending, nPending ? 'Changed since Portal publish' : 'All changes synced', { attr: 'data-kpi-pending="1"', active: S.onlyPending, ic: 'sync', icCls: nPending ? 'text-light-primary' : 'text-light-on-surface-muted', valCls: nPending ? 'text-light-primary' : '' })}
+          </div>
+          <div class="mt-sm pt-sm border-t border-light-outline-subtle/70 flex flex-wrap items-center justify-between gap-md">
+            <div class="flex items-center gap-md flex-wrap min-w-0">
+              <div class="flex items-center gap-sm shrink-0">
+                ${donut(donutParts, `${pctReady}% public comment points`, 'w-11 h-11')}
+                <div>
+                  <p class="text-label-sm font-semibold text-light-on-surface tabular-nums">${pctReady}% Configured &amp; Public</p>
+                  <p class="text-[11px] text-light-on-surface-muted">${nPublic} of ${total} anchors live</p>
+                </div>
+              </div>
+              <div class="h-7 w-px bg-light-outline-subtle hidden sm:block" aria-hidden="true"></div>
+              <div class="flex items-center gap-1 flex-wrap">
+                <span class="text-[11px] font-medium text-light-on-surface-muted mr-1">Subjects:</span>
+                ${topSubjects.slice(0, 6).map(([sub, cnt]) => `
+                  <button type="button" data-tok-k="subject" data-tok-v="${esc(sub)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-[#E8F1FD] text-[#1E4E8C] hover:ring-1 hover:ring-light-primary ${S.filters.subject === sub ? 'ring-1 ring-light-primary font-semibold' : ''}">
+                    <span>${esc(sub)}</span><span class="opacity-70 tabular-nums">${cnt}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+            <div class="flex items-center gap-1 flex-wrap">
+              <span class="text-[11px] font-medium text-light-on-surface-muted mr-1">Elements:</span>
+              ${typeEntries.map(([t, cnt]) => `
+                <button type="button" data-tok-k="elementType" data-tok-v="${esc(t)}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-sm text-[11px] bg-light-surface border border-light-outline-subtle text-light-on-surface-variant hover:border-light-primary ${S.filters.elementType === t ? 'border-light-primary text-light-primary font-semibold' : ''}">
+                  <span>${esc(t)}</span><span class="opacity-70 tabular-nums">${cnt}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCenter() {
+      const rows = filteredRows();
+      const activeFilters = Object.entries(S.filters).filter(([, v]) => !!v);
+      const checkedCount = [...S.checked].filter((id) => snapRows().some((r) => r.id === id && r.status !== 'Errored')).length;
+
+      $('cpCenter').innerHTML = `
+        ${renderDashboardSummary()}
+        <div class="px-md py-sm border-b border-light-outline-subtle bg-light-surface-subtle/40 flex flex-wrap items-center justify-between gap-sm shrink-0">
+          <div class="flex items-center gap-sm flex-wrap">
+            <search class="relative">
+              <label for="cpSearch" class="sr-only">Search comment points</label>
+              <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted">${icon('search', 16)}</span>
+              <input id="cpSearch" type="search" value="${esc(S.q)}" placeholder="Search location, subject or question set…" class="w-64 rounded-sm border border-light-outline bg-light-surface pl-8 pr-sm py-1 text-body-sm focus:border-light-primary focus:ring-0" />
+            </search>
+            <label class="inline-flex items-center gap-xs text-label-sm text-light-on-surface-variant cursor-pointer">
+              <input type="checkbox" id="showMutedChk" ${S.showMuted ? 'checked' : ''} class="rounded-sm" />
+              <span>Show muted</span>
+            </label>
+            ${S.onlyPending ? `<button type="button" id="clearPendingFlt" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-container text-light-primary text-label-sm">Pending sync ${icon('close', 13)}</button>` : ''}
+            ${activeFilters.map(([k, v]) => `
+              <button type="button" data-clear-flt="${k}" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-light-primary-container text-light-primary text-label-sm">
+                ${esc(k === 'elementType' ? 'Content' : k === 'questionSet' ? 'Question Set' : k.charAt(0).toUpperCase() + k.slice(1))}: ${esc(v)} ${icon('close', 13)}
+              </button>
+            `).join('')}
+          </div>
+          <div class="flex items-center gap-xs flex-wrap">
+            ${checkedCount > 0 ? `<button type="button" id="bulkEditBtn" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">${icon('edit_note', 15)}Bulk edit (${checkedCount})</button>` : '<span class="text-label-sm text-light-on-surface-muted hidden md:inline">Click any card or token to filter</span>'}
+            <button type="button" id="addCpBtn" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-primary text-light-primary text-label-sm hover:bg-light-primary-container">${icon('add_location_alt', 15)}Add comment point</button>
+          </div>
+        </div>
+        <div class="flex-1 overflow-auto" tabindex="0" role="region" aria-labelledby="cpTableCaption">
+          <table class="w-full text-left border-collapse">
+            <caption id="cpTableCaption" class="sr-only">Snapshot comment points for ${esc(docMeta.name)}</caption>
+            <thead class="sticky top-0 z-10 bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant">
+              <tr>
+                <th scope="col" class="py-2 pl-md pr-xs w-8"><input type="checkbox" id="chkAll" aria-label="Select all configurable rows" class="rounded-sm" /></th>
+                <th scope="col" class="py-2 px-sm font-semibold">Location in document</th>
+                <th scope="col" class="py-2 px-sm font-semibold">Applied to content</th>
+                <th scope="col" class="py-2 px-sm font-semibold">Subjects applied</th>
+                <th scope="col" class="py-2 px-sm font-semibold">Question Sets</th>
+                <th scope="col" class="py-2 px-sm font-semibold">Status</th>
+                <th scope="col" class="py-2 px-sm font-semibold">Type</th>
+                <th scope="col" class="py-2 pl-sm pr-md font-semibold text-center">Updated</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+              ${rows.length ? rows.map((r) => {
+                const isErr = r.status === 'Errored';
+                return `
+                  <tr class="cp-row cursor-pointer hover:bg-light-surface-subtle/60 transition-colors ${isErr ? 'opacity-75' : ''}" data-cp-id="${r.id}" aria-selected="${S.selectedId === r.id}">
+                    <td class="py-2.5 pl-md pr-xs align-top">
+                      <input type="checkbox" data-chk="${r.id}" ${S.checked.has(r.id) ? 'checked' : ''} ${isErr ? 'disabled' : ''} aria-label="Select ${esc(r.location)}" class="rounded-sm mt-0.5 disabled:opacity-40" />
+                    </td>
+                    <th scope="row" class="py-2.5 px-sm align-top font-medium text-light-on-surface">
+                      <span class="inline-flex items-center gap-1.5">
+                        <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${esc(r.colour || '#3560C1')}" title="Comment point colour"></span>
+                        <span>${esc(r.location)}</span>
+                      </span>
+                    </th>
+                    <td class="py-2.5 px-sm align-top whitespace-nowrap">
+                      <button type="button" data-tok-k="elementType" data-tok-v="${esc(r.elementType)}" title="Filter by ${esc(r.elementType)}" class="px-2 py-0.5 rounded-sm text-[11px] font-medium bg-light-surface-container text-light-on-surface-variant hover:ring-1 hover:ring-light-primary ${S.filters.elementType === r.elementType ? 'ring-1 ring-light-primary text-light-primary' : ''}">${esc(r.elementType)}</button>
+                    </td>
+                    <td class="py-2.5 px-sm align-top">
+                      <div class="flex flex-wrap gap-1">
+                        ${(r.subjects && r.subjects.length)
+                          ? r.subjects.map((sub) => `<button type="button" data-tok-k="subject" data-tok-v="${esc(sub)}" title="Filter by subject: ${esc(sub)}" class="px-2 py-0.5 rounded-full text-[11px] bg-[#E8F1FD] text-[#1E4E8C] hover:ring-1 hover:ring-light-primary ${S.filters.subject === sub ? 'ring-1 ring-light-primary font-semibold' : ''}">${esc(sub)}</button>`).join('')
+                          : '<span class="text-label-sm text-light-on-surface-muted">—</span>'}
+                      </div>
+                    </td>
+                    <td class="py-2.5 px-sm align-top whitespace-nowrap">
+                      ${r.questionSet
+                        ? `<button type="button" data-tok-k="questionSet" data-tok-v="${esc(r.questionSet)}" title="Filter by Question Set" class="px-2 py-0.5 rounded-sm text-[11px] bg-light-surface-subtle border border-light-outline-subtle text-light-on-surface hover:border-light-primary ${S.filters.questionSet === r.questionSet ? 'border-light-primary text-light-primary font-medium' : ''}">${esc(r.questionSet)}</button>`
+                        : '<span class="text-label-sm text-light-on-surface-muted">Not set</span>'}
+                    </td>
+                    <td class="py-2.5 px-sm align-top whitespace-nowrap">
+                      <button type="button" data-tok-k="status" data-tok-v="${esc(r.status)}" title="Filter by status: ${esc(r.status)}" class="px-2 py-0.5 rounded-full text-[11px] font-medium ${statusCls(r.status)} hover:ring-1 hover:ring-light-primary ${S.filters.status === r.status ? 'ring-1 ring-light-primary' : ''}">${esc(r.status)}</button>
+                    </td>
+                    <td class="py-2.5 px-sm align-top whitespace-nowrap">
+                      ${r.type !== 'Not Configured'
+                        ? `<button type="button" data-tok-k="type" data-tok-v="${esc(r.type)}" title="Filter by type: ${esc(r.type)}" class="px-2 py-0.5 rounded-sm text-[11px] font-medium ${r.type === 'Override' ? 'bg-[#F0E4FD] text-[#5B1E96]' : 'bg-light-surface-container text-light-on-surface-variant'} hover:ring-1 hover:ring-light-primary ${S.filters.type === r.type ? 'ring-1 ring-light-primary' : ''}">${esc(r.type)}</button>`
+                        : '<span class="text-label-sm text-light-on-surface-muted">—</span>'}
+                    </td>
+                    <td class="py-2.5 pl-sm pr-md align-top text-center">
+                      ${r.updated ? icon('check_box', 18, 'text-light-primary') : icon('check_box_outline_blank', 18, 'text-light-on-surface-muted')}
+                    </td>
+                  </tr>
+                `;
+              }).join('') : `<tr><td colspan="8" class="py-xl text-center text-light-on-surface-muted">No comment points match the active filters.</td></tr>`}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderRight() {
+      const el = $('cpRight');
+      el.classList.toggle('ks-panel-closed', !S.rightOpen);
+      const btn = $('toggleRight');
+      btn.setAttribute('aria-expanded', String(S.rightOpen));
+      btn.querySelector('.material-symbols-outlined').textContent = S.rightOpen ? 'chevron_right' : 'chevron_left';
+      if (!S.rightOpen) return;
+
+      const r = snapRows().find((x) => x.id === S.selectedId);
+      if (!r) {
+        el.innerHTML = `<div class="p-lg text-body-sm text-light-on-surface-muted">Select a comment point row to configure its Question Set, Subjects, Status, and Colour override.</div>`;
+        return;
+      }
+
+      const isErr = r.status === 'Errored';
+      el.innerHTML = `
+        <div class="p-md border-b border-light-outline-subtle">
+          <div class="flex items-center justify-between gap-xs mb-1">
+            <div class="flex items-center gap-xs">
+              <span class="px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-light-surface-container text-light-on-surface-variant">${esc(r.elementType)}</span>
+              <span class="px-1.5 py-0.5 rounded-full text-[11px] font-medium ${statusCls(r.status)}">${esc(r.status)}</span>
+            </div>
+            <a href="${esc(docMeta.editorHref)}" class="inline-flex items-center gap-0.5 text-label-sm text-light-primary hover:underline" title="Open element in Keyplan Editor">${icon('open_in_new', 14)}Editor</a>
+          </div>
+          <h2 class="text-title-sm break-words">${esc(r.location)}</h2>
+        </div>
+        ${isErr ? `
+          <div class="p-md text-body-sm text-light-on-error-container bg-light-error-container/30 flex flex-col gap-sm">
+            <p>This comment point errored during snapshot generation and cannot be configured. Fix the source element in the Keyplan Editor and publish a new snapshot.</p>
+            <a href="${esc(docMeta.editorHref)}" class="inline-flex items-center justify-center gap-xs px-sm py-xs rounded-sm border border-current text-label-sm font-medium hover:bg-light-error-container/40">${icon('edit_document', 15)}Open in Keyplan Editor</a>
+          </div>
+        ` : `
+          <form id="cpInspectForm" class="p-md flex flex-col gap-md">
+            <div>
+              <label for="iQs" class="block text-label-sm font-medium mb-1">Question Set</label>
+              <select id="iQs" name="questionSet" class="w-full rounded-sm border border-light-outline bg-light-surface px-xs py-1 text-body-sm focus:border-light-primary focus:ring-0">
+                <option value="">— Not set —</option>
+                ${QUESTION_SETS.map((q) => `<option value="${esc(q)}" ${r.questionSet === q ? 'selected' : ''}>${esc(q)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label for="iStatus" class="block text-label-sm font-medium mb-1">Status</label>
+              <select id="iStatus" name="status" class="w-full rounded-sm border border-light-outline bg-light-surface px-xs py-1 text-body-sm focus:border-light-primary focus:ring-0">
+                ${['Public', 'Not Configured', 'Muted'].map((st) => `<option value="${st}" ${r.status === st ? 'selected' : ''}>${st}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label for="iColour" class="block text-label-sm font-medium mb-1">Highlight colour</label>
+              <div class="flex items-center gap-sm">
+                <input id="iColour" name="colour" type="color" value="${esc(r.colour || '#3560C1')}" class="w-9 h-8 rounded-sm border border-light-outline cursor-pointer p-0.5 bg-light-surface" />
+                <span class="font-mono text-body-sm text-light-on-surface-variant">${esc(r.colour || '#3560C1')}</span>
+              </div>
+            </div>
+            <fieldset>
+              <legend class="text-label-sm font-medium mb-1.5">Subjects applied</legend>
+              <div class="flex flex-wrap gap-1 mb-xs">
+                ${(r.subjects || []).map((sub) => `
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-[#E8F1FD] text-[#1E4E8C]">
+                    ${esc(sub)}
+                    <button type="button" data-rm-sub="${esc(sub)}" aria-label="Remove ${esc(sub)}" class="hover:text-light-error">${icon('close', 12)}</button>
+                  </span>
+                `).join('') || '<span class="text-label-sm text-light-on-surface-muted">No subjects applied</span>'}
+              </div>
+              <label for="addSubSel" class="sr-only">Add subject</label>
+              <select id="addSubSel" class="w-full rounded-sm border border-light-outline bg-light-surface px-xs py-1 text-body-sm focus:border-light-primary focus:ring-0">
+                <option value="">+ Add subject…</option>
+                ${ALL_SUBJECTS.filter((s) => !(r.subjects || []).includes(s)).map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}
+              </select>
+            </fieldset>
+            <div class="pt-sm border-t border-light-outline-subtle flex flex-col gap-xs">
+              ${r.type === 'Override' ? `
+                <button type="button" id="resetDefaultBtn" class="w-full inline-flex items-center justify-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${icon('restart_alt', 15)}Reset to default</button>
+              ` : ''}
+              <button type="button" id="deleteCpBtn" class="w-full inline-flex items-center justify-center gap-xs px-sm py-xs rounded-sm border border-light-outline-subtle text-light-error text-label-sm hover:bg-light-error-container/30">${icon('delete_outline', 15)}Remove comment point</button>
+            </div>
+          </form>
+        `}
+      `;
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderCenter();
+      renderRight();
+    }
+
+    function openAddDialog() {
+      const box = KS.dialog({
+        title: 'Add comment point to snapshot',
+        confirm: 'Add comment point',
+        body: `
+          <form class="flex flex-col gap-md">
+            <div>
+              <label for="newCpLoc" class="block text-label-md font-medium mb-1">Location in document</label>
+              <input id="newCpLoc" type="text" required placeholder="e.g. Regional Air Quality · Policy 14-3" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+            </div>
+            <div class="grid grid-cols-2 gap-sm">
+              <div>
+                <label for="newCpEl" class="block text-label-md font-medium mb-1">Applied to content</label>
+                <select id="newCpEl" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm">
+                  ${ELEMENT_TYPES.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label for="newCpSt" class="block text-label-md font-medium mb-1">Status</label>
+                <select id="newCpSt" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm">
+                  <option value="Public">Public</option>
+                  <option value="Not Configured">Not Configured</option>
+                  <option value="Muted">Muted</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label for="newCpQs" class="block text-label-md font-medium mb-1">Question Set</label>
+              <select id="newCpQs" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm">
+                ${QUESTION_SETS.map((q) => `<option value="${esc(q)}">${esc(q)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label for="newCpSub" class="block text-label-md font-medium mb-1">Primary subject</label>
+              <select id="newCpSub" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm">
+                ${ALL_SUBJECTS.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}
+              </select>
+            </div>
+          </form>
+        `,
+        onConfirm: () => {
+          const loc = (box.querySelector('#newCpLoc').value || '').trim();
+          if (!loc) { KS.toast('Enter a document location first.'); return false; }
+          const id = 'cp-' + Date.now();
+          const st = box.querySelector('#newCpSt').value;
+          const qs = st === 'Not Configured' ? '' : box.querySelector('#newCpQs').value;
+          const sub = box.querySelector('#newCpSub').value;
+          snapRows().unshift({
+            id,
+            location: loc,
+            elementType: box.querySelector('#newCpEl').value,
+            subjects: sub ? [sub] : [],
+            questionSet: qs,
+            status: st,
+            type: st === 'Not Configured' ? 'Not Configured' : 'Override',
+            updated: true,
+            colour: '#5B1E96',
+          });
+          currentSnap().portalUpToDate = false;
+          S.selectedId = id;
+          saveStore();
+          renderAll();
+          KS.toast(`Added comment point “${loc}”.`);
+        },
+      });
+      setTimeout(() => box.querySelector('#newCpLoc')?.focus(), 40);
+    }
+
+    function openBulkEdit() {
+      const targets = snapRows().filter((r) => S.checked.has(r.id) && r.status !== 'Errored');
+      if (!targets.length) return;
+      const box = KS.dialog({
+        title: `Bulk edit ${targets.length} comment ${targets.length === 1 ? 'point' : 'points'}`,
+        confirm: 'Apply to selected',
+        body: `
+          <form class="flex flex-col gap-md">
+            <div>
+              <label for="bQs" class="block text-label-md font-medium mb-1">Question Set</label>
+              <select id="bQs" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm">
+                <option value="__keep__">— Keep existing —</option>
+                ${QUESTION_SETS.map((q) => `<option value="${esc(q)}">${esc(q)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label for="bSt" class="block text-label-md font-medium mb-1">Status</label>
+              <select id="bSt" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm">
+                <option value="__keep__">— Keep existing —</option>
+                <option value="Public">Public</option>
+                <option value="Muted">Muted</option>
+                <option value="Not Configured">Not Configured</option>
+              </select>
+            </div>
+            <div>
+              <label for="bSub" class="block text-label-md font-medium mb-1">Add subject</label>
+              <select id="bSub" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm">
+                <option value="__keep__">— Do not add —</option>
+                ${ALL_SUBJECTS.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}
+              </select>
+            </div>
+          </form>
+        `,
+        onConfirm: () => {
+          const qs = box.querySelector('#bQs').value;
+          const st = box.querySelector('#bSt').value;
+          const sub = box.querySelector('#bSub').value;
+          targets.forEach((r) => {
+            if (qs !== '__keep__') { r.questionSet = qs; r.type = 'Override'; r.updated = true; }
+            if (st !== '__keep__') { r.status = st; r.updated = true; }
+            if (sub !== '__keep__' && !(r.subjects || []).includes(sub)) {
+              r.subjects = [...(r.subjects || []), sub];
+              r.type = 'Override';
+              r.updated = true;
+            }
+          });
+          currentSnap().portalUpToDate = false;
+          saveStore();
+          renderAll();
+          KS.toast(`Updated ${targets.length} comment ${targets.length === 1 ? 'point' : 'points'}.`);
+        },
+      });
+    }
+
+    $('bareMain').addEventListener('click', (e) => {
+      if (e.target.closest('#toggleRight')) { S.rightOpen = !S.rightOpen; renderRight(); return; }
+      if (e.target.closest('#bulkEditBtn')) return openBulkEdit();
+      if (e.target.closest('#addCpBtn')) return openAddDialog();
+      if (e.target.closest('#clearPendingFlt')) { S.onlyPending = false; renderCenter(); return; }
+      if (e.target.closest('#publishPortalBtn')) {
+        const snap = currentSnap();
+        snap.portalUpToDate = true;
+        snapRows().forEach((r) => { r.updated = false; });
+        saveStore();
+        renderAll();
+        return KS.toast(`Published ${snap.name} comment points to Consultation Portal.`);
+      }
+      if (e.target.closest('#resetDefaultBtn')) {
+        const r = snapRows().find((x) => x.id === S.selectedId);
+        if (r) {
+          r.type = 'Default';
+          r.questionSet = QUESTION_SETS[0];
+          r.colour = '#3560C1';
+          r.updated = true;
+          currentSnap().portalUpToDate = false;
+          saveStore();
+          renderAll();
+          KS.toast('Reset comment point override to document default.');
+        }
+        return;
+      }
+      if (e.target.closest('#deleteCpBtn')) {
+        const list = snapRows();
+        const idx = list.findIndex((x) => x.id === S.selectedId);
+        if (idx >= 0) {
+          const [removed] = list.splice(idx, 1);
+          S.checked.delete(removed.id);
+          S.selectedId = list[0] ? list[0].id : null;
+          currentSnap().portalUpToDate = false;
+          saveStore();
+          renderAll();
+          KS.toast(`Removed comment point “${removed.location}”.`, {
+            action: {
+              label: 'Undo',
+              onClick: () => {
+                list.splice(idx, 0, removed);
+                S.selectedId = removed.id;
+                saveStore();
+                renderAll();
+              },
+            },
+          });
+        }
+        return;
+      }
+
+      const kpiReset = e.target.closest('[data-kpi-reset]');
+      if (kpiReset) {
+        S.filters = { elementType: '', subject: '', questionSet: '', status: '', type: '' };
+        S.onlyPending = false;
+        renderCenter();
+        return;
+      }
+
+      const kpiPending = e.target.closest('[data-kpi-pending]');
+      if (kpiPending) {
+        S.onlyPending = !S.onlyPending;
+        renderCenter();
+        return;
+      }
+
+      const kpiStatus = e.target.closest('[data-kpi-status]');
+      if (kpiStatus) {
+        const st = kpiStatus.dataset.kpiStatus;
+        S.filters.status = S.filters.status === st ? '' : st;
+        if (S.filters.status === 'Muted') S.showMuted = true;
+        renderCenter();
+        return;
+      }
+
+      const rmSub = e.target.closest('[data-rm-sub]');
+      if (rmSub) {
+        const r = snapRows().find((x) => x.id === S.selectedId);
+        if (r) {
+          r.subjects = (r.subjects || []).filter((s) => s !== rmSub.dataset.rmSub);
+          r.type = 'Override'; r.updated = true;
+          currentSnap().portalUpToDate = false;
+          saveStore(); renderAll();
+        }
+        return;
+      }
+
+      const clr = e.target.closest('[data-clear-flt]');
+      if (clr) { S.filters[clr.dataset.clearFlt] = ''; renderCenter(); return; }
+
+      const tok = e.target.closest('[data-tok-k]');
+      if (tok) {
+        e.stopPropagation();
+        const k = tok.dataset.tokK, v = tok.dataset.tokV;
+        S.filters[k] = S.filters[k] === v ? '' : v;
+        renderCenter();
+        return;
+      }
+
+      if (e.target.closest('[data-chk]') || e.target.id === 'chkAll') return;
+
+      const row = e.target.closest('[data-cp-id]');
+      if (row) { S.selectedId = row.dataset.cpId; renderCenter(); renderRight(); }
+    });
+
+    $('bareMain').addEventListener('change', (e) => {
+      if (e.target.id === 'snapPicker') {
+        S.snapshotId = e.target.value;
+        S.checked.clear();
+        const rows = snapRows();
+        S.selectedId = rows[0] ? rows[0].id : null;
+        renderAll();
+        return;
+      }
+      if (e.target.id === 'showMutedChk') { S.showMuted = e.target.checked; renderCenter(); return; }
+      if (e.target.id === 'chkAll') {
+        const rows = filteredRows().filter((r) => r.status !== 'Errored');
+        if (e.target.checked) rows.forEach((r) => S.checked.add(r.id));
+        else rows.forEach((r) => S.checked.delete(r.id));
+        renderCenter();
+        return;
+      }
+      if (e.target.dataset.chk) {
+        if (e.target.checked) S.checked.add(e.target.dataset.chk);
+        else S.checked.delete(e.target.dataset.chk);
+        renderCenter();
+        return;
+      }
+      if (e.target.id === 'addSubSel' && e.target.value) {
+        const r = snapRows().find((x) => x.id === S.selectedId);
+        if (r) {
+          r.subjects = [...(r.subjects || []), e.target.value];
+          r.type = 'Override'; r.updated = true;
+          currentSnap().portalUpToDate = false;
+          saveStore(); renderAll();
+        }
+        return;
+      }
+      const form = e.target.closest('#cpInspectForm');
+      if (form && e.target.name) {
+        const r = snapRows().find((x) => x.id === S.selectedId);
+        if (r) {
+          r[e.target.name] = e.target.value;
+          r.type = r.status === 'Not Configured' ? 'Not Configured' : 'Override';
+          r.updated = true;
+          currentSnap().portalUpToDate = false;
+          saveStore(); renderAll();
+        }
+      }
+    });
+
+    $('bareMain').addEventListener('input', (e) => {
+      if (e.target.id === 'cpSearch') { S.q = e.target.value; renderCenter(); }
+    });
+
+    renderAll();
+  })();
+  </script>
+</body>
+</html>

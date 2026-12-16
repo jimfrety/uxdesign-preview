@@ -629,10 +629,10 @@
   /* ---------- App shell ---------- */
   KS.mountShell = (active, opts = {}) => {
     document.body.className = 'bg-light-surface text-light-on-surface font-body antialiased';
-    const nav = [['dashboard', 'Dashboard'], ['folder_open', 'Browse & find'], ['verified_user', 'Verifications'], ['inventory_2', 'Evidence library'], ['library_books', 'Clause banks'],
-      ['task_alt', 'My tasks'], ['change_circle', 'Proposed changes'], ['work_outline', 'Portfolio management'], ['people_outline', 'Stakeholders'], ['edit_document', 'Editor'], ['edit_note', 'DTP editor'], ['publish', 'Publishing'], ['group', 'Users & teams'], ['tune', 'Settings']];
-    const hrefs = { Dashboard: 'dashboard.html', 'Browse & find': 'browse.html', Verifications: 'verifications.html', 'Evidence library': 'evidence-library.html', 'My tasks': 'my-tasks.html', 'Proposed changes': 'proposed-changes.html', 'Portfolio management': 'process-control.html', Stakeholders: 'stakeholders.html', Editor: 'editor.html', 'DTP editor': 'editor-dtp.html' };
-    const activeNav = ['Editor', 'DTP editor', 'Dashboard', 'Browse & find', 'Verifications', 'Evidence library', 'My tasks', 'Proposed changes', 'Stakeholders'].includes(active) ? active : 'Portfolio management';
+    const nav = [['dashboard', 'Dashboard'], ['folder_open', 'Browse & find'], ['verified_user', 'Verifications'], ['inventory_2', 'Evidence library'],
+      ['task_alt', 'My tasks'], ['work_outline', 'Portfolio management'], ['people_outline', 'Stakeholders'], ['edit_document', 'Editor'], ['edit_note', 'DTP editor'], ['pin_drop', 'Keyplan editor'], ['group', 'Users & teams'], ['tune', 'Settings']];
+    const hrefs = { Dashboard: 'dashboard.html', 'Browse & find': 'browse.html', Verifications: 'verifications.html', 'Evidence library': 'evidence-library.html', 'My tasks': 'my-tasks.html', 'Portfolio management': 'process-control.html', Stakeholders: 'stakeholders.html', Editor: 'editor.html', 'DTP editor': 'editor-dtp.html', 'Keyplan editor': 'editor-keyplan.html' };
+    const activeNav = ['Editor', 'DTP editor', 'Keyplan editor', 'Publishing', 'Dashboard', 'Browse & find', 'Verifications', 'Evidence library', 'My tasks', 'Stakeholders'].includes(active) ? active : 'Portfolio management';
     const navOpen = (() => { try { return localStorage.getItem('ks.nav.open') === '1'; } catch (e) { return false; } })();
     const navItemCls = (on, wide) => KS.railItemCls(on, wide);
     const navHtml = nav.map(([ic, t]) => {
@@ -653,8 +653,7 @@
       <div class="${opts.bare ? 'h-screen overflow-hidden' : 'min-h-screen'} flex flex-col bg-light-surface">
         <header class="h-14 px-lg bg-light-surface border-b border-light-outline-subtle flex items-center justify-between shrink-0 z-20">
           <div class="flex items-center gap-sm">
-            <div class="w-7 h-7 rounded-sm bg-brand-teal flex items-center justify-center text-light-on-primary">${KS.icon('layers')}</div>
-            <div class="flex items-baseline gap-xs"><span class="font-headline text-title-md">Objective</span><span class="text-label-md text-brand-teal uppercase tracking-wider">KEYSTONE</span></div>
+            <a href="dashboard.html" class="inline-flex items-center shrink-0" aria-label="Objective Keystone home"><img src="assets/keystone-light.svg" alt="Objective Keystone" width="221" height="48" class="h-11 w-auto block" /></a>
             <button type="button" data-feedback aria-haspopup="dialog" aria-label="Share feedback" title="Share feedback" class="ml-xs p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-primary">${KS.icon('lightbulb', 20)}</button>
           </div>
           <div class="flex items-center gap-xl">

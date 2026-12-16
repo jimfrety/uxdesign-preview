@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Structure editor — Objective Keystone</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <script src="shared/ks.js"></script>
+  <script src="shared/publish-data.js"></script>
+  <script src="shared/feedback.js"></script>
+  <style>
+    .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; vertical-align: middle; line-height: 1; }
+    .ks-split { position: relative; width: 0; flex-shrink: 0; z-index: 25; }
+    .ks-split-btn { position: absolute; top: 50%; left: 0; transform: translate(-50%, -50%); width: 22px; height: 22px; border-radius: 9999px; border: 1px solid #C6CCD4; background: #fff; color: #546070; display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.08); transition: background .12s, color .12s, border-color .12s; cursor: pointer; }
+    .ks-split-btn:hover { background: #F0F3F8; color: #3560C1; border-color: #3560C1; }
+    .ks-panel-closed { display: none !important; }
+    .ks-split-btn .material-symbols-outlined { font-size: 16px; }
+    .st-row[aria-selected="true"] { background: #EEF4FF; border-color: #3560C1; }
+    html[data-theme="dark"] .ks-split-btn { background: #262E3D; border-color: #3A4359; color: #B4BDD0; }
+    html[data-theme="dark"] .st-row[aria-selected="true"] { background: rgba(138, 180, 255, .14); border-color: #8AB4FF; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-sans antialiased">
+  <div id="app"></div>
+
+  <script>
+  (function () {
+    'use strict';
+    const { esc, icon, chip } = KS;
+    const $ = (id) => document.getElementById(id);
+    const PD = window.KSPublishData;
+    const ME = 'Jennifer Park';
+    const STORE_KEY = 'ks.structure.v2';
+
+    const params = new URLSearchParams(location.search);
+    const initialDocId = params.get('doc') || 'pds';
+    const initialMeta = PD.docById(initialDocId);
+
+    KS.mountShell(initialMeta.isKeyplan ? 'Keyplan editor' : initialMeta.id === 'dtp' ? 'DTP editor' : 'Editor', { bare: true });
+
+    const SEED = {
+      pds: {
+        version: '0.11',
+        history: [
+          { v: '0.11', by: 'Jennifer Park', when: '19 Nov 2026', what: 'Updated document setting' },
+          { v: '0.10', by: 'Sarah Chen', when: '18 Nov 2026', what: 'Reordered Performance and commentary' },
+          { v: '0.9', by: 'Jennifer Park', when: '17 Nov 2026', what: 'Added Performance DataView' },
+          { v: '0.8', by: 'Priya Nair', when: '14 Nov 2026', what: 'Renamed Key facts sub-section' },
+        ],
+        nodes: [
+          { id: 'n1', kind: 'section', level: 1, title: 'About the fund' },
+          { id: 'about', kind: 'item', itemType: 'plain', cid: 'CI-4012', ver: '1.4', title: 'About MyOrg Balanced Fund', lock: '' },
+          { id: 'overview', kind: 'item', itemType: 'shared', cid: 'CI-1088', ver: '3.2', used: 14, title: 'Investment objective & overview', lock: '' },
+          { id: 'n2', kind: 'section', level: 2, title: 'Key facts' },
+          { id: 'facts', kind: 'item', itemType: 'plain', cid: 'CI-4019', ver: '1.2', title: 'Key Fund Data', lock: '' },
+          { id: 'n3', kind: 'section', level: 1, title: 'Investments' },
+          { id: 'structure', kind: 'item', itemType: 'shared', cid: 'CI-1042', ver: '2.7', used: 9, title: 'Fund structure & governance', lock: 'Sarah Chen' },
+          { id: 'n4', kind: 'section', level: 2, title: 'Asset allocation' },
+          { id: 'alloc', kind: 'item', itemType: 'plain', cid: 'CI-4025', ver: '1.1', title: 'Strategic asset allocation', lock: '' },
+          { id: 'n5', kind: 'section', level: 2, title: 'Fees' },
+          { id: 'feetbl', kind: 'item', itemType: 'shared', cid: 'CI-1120', ver: '4.0', used: 22, title: 'Fees and other costs', lock: '' },
+          { id: 'n6', kind: 'section', level: 1, title: 'Performance and commentary' },
+          { id: 'perf', kind: 'item', itemType: 'plain', cid: 'CI-4031', ver: '1.3', title: 'Monthly performance summary', lock: '' },
+          { id: 'perfdv', kind: 'item', itemType: 'dataview', cid: 'DV-204', ver: '2.1', title: 'Performance vs Benchmark (Data view)', lock: '' },
+          { id: 'comm', kind: 'item', itemType: 'plain', cid: 'CI-4038', ver: '1.5', title: 'Market commentary', lock: '' },
+        ],
+      },
+      dtp: {
+        version: '0.5',
+        history: [
+          { v: '0.5', by: 'Jennifer Park', when: '3 Dec 2026', what: 'Added Table 1 to 4.0 Application requirements (Schedule 1)' },
+          { v: '0.4', by: 'Priya Nair', when: '3 Dec 2026', what: 'Added Figure 1 to 3.0 Permit requirement (Schedule 2)' },
+          { v: '0.3', by: 'Sarah Chen', when: '2 Dec 2026', what: 'Added Schedule 2 sub-sections' },
+          { v: '0.2', by: 'Priya Nair', when: '2 Dec 2026', what: 'Renamed 3.0 Permit requirement (Schedule 1)' },
+        ],
+        nodes: [
+          { id: 'd1', kind: 'section', level: 1, title: 'SCHEDULE 1 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY' },
+          { id: 'd2', kind: 'section', level: 2, title: '2.0 Landscape character objectives to be achieved' },
+          { id: 's1_2', kind: 'item', itemType: 'plain', cid: 'CI-9801', ver: '0.3', title: 'Grampians National Park & Black Range objectives', lock: '' },
+          { id: 'd3', kind: 'section', level: 2, title: '3.0 Permit requirement' },
+          { id: 's1_3', kind: 'item', itemType: 'plain', cid: 'CI-9802', ver: '0.2', title: 'Permit exemptions & agricultural works', lock: 'Priya Nair' },
+          { id: 'd4', kind: 'section', level: 2, title: '4.0 Application requirements' },
+          { id: 's1_4', kind: 'item', itemType: 'plain', cid: 'CI-9803', ver: '0.3', title: 'Referral authorities & site plan requirements', lock: '' },
+          { id: 'd5', kind: 'section', level: 2, title: '5.0 Decision guidelines' },
+          { id: 's1_5', kind: 'item', itemType: 'plain', cid: 'CI-9804', ver: '0.2', title: 'Responsible authority guidelines', lock: 'Sarah Chen' },
+          { id: 'd6', kind: 'section', level: 1, title: 'SCHEDULE 2 TO CLAUSE 42.03 SIGNIFICANT LANDSCAPE OVERLAY' },
+          { id: 'd7', kind: 'section', level: 2, title: '2.0 Landscape character objectives to be achieved' },
+          { id: 's2_2', kind: 'item', itemType: 'plain', cid: 'CI-9811', ver: '0.2', title: 'Mount Rouse landscape objectives', lock: '' },
+          { id: 'd8', kind: 'section', level: 2, title: '3.0 Permit requirement' },
+          { id: 's2_3', kind: 'item', itemType: 'plain', cid: 'CI-9812', ver: '0.1', title: 'Schedule 2 permit exemptions', lock: '' },
+        ],
+      },
+      keyplan: {
+        version: '0.1',
+        history: [
+          { v: '0.1', by: 'Keystone (live)', when: '16 Dec 2026', what: 'Imported structure from live Demonstration Plan (ID 1924617)' },
+        ],
+        nodes: [
+          { id: 'kp-s1', kind: 'section', level: 1, title: 'Introduction' },
+          { id: 'kp-s1-1', kind: 'section', level: 2, title: 'Overview' },
+          { id: 'intro_overview', kind: 'item', itemType: 'plain', cid: 'CI-1924620', ver: '0.1', title: 'Overview', lock: '' },
+          { id: 'kp-s2', kind: 'section', level: 1, title: 'Regional Air Quality' },
+          { id: 'kp-s2-1', kind: 'section', level: 2, title: 'Introduction' },
+          { id: 'kp-s2-2', kind: 'section', level: 2, title: 'Objective' },
+          { id: 'air_objective', kind: 'item', itemType: 'plain', cid: 'CI-1924631', ver: '0.1', title: 'Objective', lock: '' },
+          { id: 'kp-s2-3', kind: 'section', level: 2, title: 'Definitions' },
+          { id: 'air_definitions', kind: 'item', itemType: 'shared', cid: 'CI-1924640', ver: '1.2', used: 4, title: 'Definitions (Reusable)', lock: '' },
+          { id: 'kp-s2-4', kind: 'section', level: 2, title: 'Policies' },
+          { id: 'air_policies', kind: 'item', itemType: 'shared', cid: 'CI-1924648', ver: '1.4', used: 3, title: 'Policies — Policy 14-1 to 14-3 (Reusable)', lock: '' },
+          { id: 'kp-s3', kind: 'section', level: 1, title: 'Regional Water Quality' },
+          { id: 'wq_placeholder', kind: 'item', itemType: 'plain', cid: 'CI-1924660', ver: '0.1', title: 'Regional Water Quality', lock: '' },
+        ],
+      },
+      'short-pds': {
+        version: '2.4',
+        history: [
+          { v: '2.4', by: 'Jennifer Park', when: '10 Dec 2026', what: 'Aligned Fees & Costs item with RG 97 v4.0' },
+          { v: '2.3', by: 'Michael Torres', when: '4 Dec 2026', what: 'Linked shared Risks of managed investment schemes' },
+        ],
+        nodes: [
+          { id: 'sp-s1', kind: 'section', level: 1, title: '1. About MyOrg Investment Management' },
+          { id: 'sp-i1', kind: 'item', itemType: 'shared', cid: 'CI-1042', ver: '2.7', used: 9, title: 'About MyOrg & responsible entity', lock: '' },
+          { id: 'sp-s2', kind: 'section', level: 1, title: '2. How the Balanced Fund works' },
+          { id: 'sp-i2', kind: 'item', itemType: 'plain', cid: 'CI-9401', ver: '2.1', title: 'Unit pricing, applications & withdrawals', lock: '' },
+          { id: 'sp-s3', kind: 'section', level: 1, title: '3. Benefits & risks of investing' },
+          { id: 'sp-i3', kind: 'item', itemType: 'shared', cid: 'CI-1095', ver: '3.1', used: 31, title: 'Standard risk disclosure notice', lock: '' },
+          { id: 'sp-s4', kind: 'section', level: 1, title: '4. Fees and other costs' },
+          { id: 'sp-i4', kind: 'item', itemType: 'shared', cid: 'CI-1120', ver: '4.0', used: 22, title: 'Fees and other costs', lock: '' },
+          { id: 'sp-i5', kind: 'item', itemType: 'dataview', cid: 'DV-209', ver: '1.8', title: 'Example of annual fees and costs (Data view)', lock: '' },
+        ],
+      },
+    };
+
+    const SHARED_LIBRARY = [
+      { cid: 'CI-1095', title: 'Standard risk disclosure notice', ver: '3.1', used: 31 },
+      { cid: 'CI-1140', title: 'Complaints & dispute resolution', ver: '2.4', used: 18 },
+      { cid: 'CI-1202', title: 'Statutory notice — Planning & Environment Act 1987', ver: '5.0', used: 12 },
+      { cid: 'CI-1924640', title: 'Definitions — Regional Air & Water Plan (Reusable)', ver: '1.2', used: 4 },
+      { cid: 'CI-1219', title: 'Privacy & collection statement', ver: '1.9', used: 27 },
+    ];
+
+    function loadStore() {
+      try {
+        const raw = sessionStorage.getItem(STORE_KEY);
+        if (raw) return { ...structuredClone(SEED), ...JSON.parse(raw) };
+      } catch (e) {}
+      return structuredClone(SEED);
+    }
+    const store = loadStore();
+    const saveStore = () => { try { sessionStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch (e) {} };
+
+    const S = {
+      docId: SEED[initialMeta.id] ? initialMeta.id : 'pds',
+      locked: false,
+      snapshot: null,
+      dirty: false,
+      selectedId: null,
+      q: '',
+      filterType: 'all', // 'all' | 'section' | 'plain' | 'shared' | 'dataview' | 'locked'
+      renamingId: null,
+      rightOpen: true,
+    };
+
+    const docMeta = () => PD.docById(S.docId);
+    const docData = () => store[S.docId] || (store[S.docId] = structuredClone(SEED[S.docId] || SEED.pds));
+
+    function computeNumbers(nodes) {
+      let h1 = 0, h2 = 0;
+      return nodes.map((n) => {
+        if (n.kind === 'section') {
+          if (n.level === 1) { h1 += 1; h2 = 0; return { ...n, num: `${h1}` }; }
+          h2 += 1;
+          return { ...n, num: `${h1}.${h2}` };
+        }
+        return { ...n, num: '' };
+      });
+    }
+
+    function filteredNodes() {
+      const q = S.q.trim().toLowerCase();
+      return computeNumbers(docData().nodes).filter((n) => {
+        if (S.filterType === 'section' && n.kind !== 'section') return false;
+        if (S.filterType === 'plain' && !(n.kind === 'item' && n.itemType === 'plain')) return false;
+        if (S.filterType === 'shared' && !(n.kind === 'item' && n.itemType === 'shared')) return false;
+        if (S.filterType === 'dataview' && !(n.kind === 'item' && n.itemType === 'dataview')) return false;
+        if (S.filterType === 'locked' && !n.lock) return false;
+        if (q) {
+          const hay = `${n.title} ${n.cid || ''} ${n.num || ''} ${n.lock || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    $('bareMain').innerHTML = `
+      <header id="stHeader" class="px-lg py-sm border-b border-light-outline-subtle bg-light-surface flex flex-wrap items-center justify-between gap-md shrink-0"></header>
+      <div id="stBanner" class="hidden px-lg py-xs border-b border-light-outline-subtle bg-light-warning-container/60 text-light-on-warning-container text-body-sm flex items-center justify-between gap-md shrink-0"></div>
+      <div class="flex-1 flex min-h-0 overflow-hidden bg-light-surface-wave">
+        <section id="stMain" class="flex-1 min-w-0 flex flex-col min-h-0 overflow-hidden bg-light-surface"></section>
+        <div class="ks-split" aria-hidden="false">
+          <button type="button" id="toggleRight" class="ks-split-btn" title="Collapse inspector" aria-label="Collapse inspector" aria-expanded="true">
+            <span class="material-symbols-outlined">chevron_right</span>
+          </button>
+        </div>
+        <aside id="stRight" aria-label="Structure inspector" class="w-80 shrink-0 border-l border-light-outline-subtle bg-light-surface flex flex-col min-h-0 overflow-y-auto"></aside>
+      </div>
+    `;
+
+    function renderHeader() {
+      const d = docMeta(), data = docData();
+      $('stHeader').innerHTML = `
+        <div class="flex items-center gap-md min-w-0">
+          <a href="${esc(d.editorHref)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle shrink-0">
+            ${icon('arrow_back', 16)}Back to Editor
+          </a>
+          <div class="min-w-0">
+            <div class="flex items-center gap-xs text-label-sm text-light-on-surface-muted">
+              <span>${esc(d.path)}</span><span>·</span><span>ID ${esc(d.docId)}</span>
+            </div>
+            <div class="flex items-center gap-sm flex-wrap">
+              ${icon('account_tree', 20, 'text-light-primary shrink-0')}
+              <h1 class="text-title-md truncate">Structure editor</h1>
+              <label for="docSwitcher" class="sr-only">Switch document</label>
+              <select id="docSwitcher" class="rounded-sm border border-light-outline bg-light-surface pl-sm pr-xl py-0.5 text-body-sm font-medium text-light-on-surface focus:border-light-primary focus:ring-0">
+                ${PD.DOCUMENTS.map((doc) => `<option value="${esc(doc.id)}" ${doc.id === S.docId ? 'selected' : ''}>${esc(doc.name)}</option>`).join('')}
+              </select>
+              <span class="text-body-sm text-light-on-surface-muted tabular-nums">v${esc(data.version)}</span>
+              ${d.isKeyplan ? chip('Keyplan', 'info') : d.isDynamic ? chip('Dynamic', 'purple') : ''}
+              ${S.locked ? chip('Structure locked to you', 'warning') : chip('Read-only', 'neutral')}
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-sm flex-wrap">
+          <a href="publish.html?doc=${esc(d.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('publish', 16)}Publishing</a>
+          <a href="publish-settings.html?doc=${esc(d.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('tune', 16)}Settings</a>
+          ${d.isKeyplan ? `<a href="comment-points.html?doc=${esc(d.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('pin_drop', 16)}Comment points</a>` : ''}
+          ${S.locked
+            ? `<button type="button" id="discardStructBtn" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('undo', 16)}Discard</button>
+               <button type="button" id="saveStructBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('save', 16)}Save structure</button>`
+            : `<button type="button" id="editStructBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('edit', 16)}Edit structure</button>`}
+        </div>
+      `;
+
+      const ban = $('stBanner');
+      if (S.locked) {
+        ban.classList.remove('hidden');
+        ban.innerHTML = `
+          <span class="inline-flex items-center gap-xs">${icon('lock', 16)}<span>You hold the structure lock on <b>${esc(d.name)}</b>. Reorder, rename, add or link items below, then save to create a new structure version.</span></span>
+          <span class="text-label-sm font-medium shrink-0">${S.dirty ? 'Unsaved changes' : 'No changes yet'}</span>
+        `;
+      } else {
+        ban.classList.add('hidden');
+      }
+    }
+
+    function renderMain() {
+      const data = docData();
+      const rows = filteredNodes();
+      const totalSecs = data.nodes.filter((n) => n.kind === 'section').length;
+      const totalItems = data.nodes.filter((n) => n.kind === 'item').length;
+      const totalShared = data.nodes.filter((n) => n.kind === 'item' && n.itemType === 'shared').length;
+      const totalDv = data.nodes.filter((n) => n.kind === 'item' && n.itemType === 'dataview').length;
+      const totalLocked = data.nodes.filter((n) => !!n.lock).length;
+      const filterBtn = (k, label) => `<button type="button" data-flt="${k}" aria-pressed="${S.filterType === k}" class="px-sm py-1 rounded-full text-label-sm border transition-colors ${S.filterType === k ? 'bg-light-primary-container text-light-primary border-light-primary font-medium' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${label}</button>`;
+
+      $('stMain').innerHTML = `
+        <div class="px-lg py-sm border-b border-light-outline-subtle bg-light-surface-subtle/40 flex flex-wrap items-center justify-between gap-sm shrink-0">
+          <div class="flex items-center gap-sm flex-wrap">
+            <search class="relative">
+              <label for="stSearch" class="sr-only">Filter structure</label>
+              <span class="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted">${icon('search', 16)}</span>
+              <input id="stSearch" type="search" value="${esc(S.q)}" placeholder="Filter sections or content items…" class="w-64 rounded-sm border border-light-outline bg-light-surface pl-8 pr-sm py-1 text-body-sm focus:border-light-primary focus:ring-0" />
+            </search>
+            <div class="flex items-center gap-1 flex-wrap" role="group" aria-label="Filter by type">
+              ${filterBtn('all', `All (${data.nodes.length})`)}
+              ${filterBtn('section', `Sections (${totalSecs})`)}
+              ${filterBtn('plain', `Content (${totalItems - totalShared - totalDv})`)}
+              ${totalShared ? filterBtn('shared', `Shared (${totalShared})`) : ''}
+              ${totalDv ? filterBtn('dataview', `Data views (${totalDv})`) : ''}
+              ${totalLocked ? filterBtn('locked', `Locked (${totalLocked})`) : ''}
+            </div>
+          </div>
+          <div class="flex items-center gap-xs flex-wrap">
+            <button type="button" id="addSecBtn" ${S.locked ? '' : 'disabled'} title="${S.locked ? 'Add a new document section' : 'Click Edit structure first'}" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle disabled:opacity-45 disabled:cursor-not-allowed">${icon('create_new_folder', 15)}Add section</button>
+            <button type="button" id="addItemBtn" ${S.locked ? '' : 'disabled'} title="${S.locked ? 'Add a new content item' : 'Click Edit structure first'}" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle disabled:opacity-45 disabled:cursor-not-allowed">${icon('note_add', 15)}New item</button>
+            <button type="button" id="linkSharedBtn" ${S.locked ? '' : 'disabled'} title="${S.locked ? 'Reuse a shared content item from the library' : 'Click Edit structure first'}" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-primary text-light-primary text-label-sm hover:bg-light-primary-container disabled:opacity-45 disabled:cursor-not-allowed">${icon('hub', 15)}Link shared</button>
+          </div>
+        </div>
+        <div class="flex-1 overflow-y-auto px-lg py-md">
+          <div class="max-w-4xl mx-auto flex flex-col gap-1.5" role="listbox" aria-label="Document structure">
+            ${rows.length ? rows.map((n) => {
+              const rawIdx = data.nodes.findIndex((x) => x.id === n.id);
+              const isSel = S.selectedId === n.id;
+              const isSec = n.kind === 'section';
+              const indent = isSec ? (n.level === 2 ? 'ml-6' : '') : 'ml-12';
+              const badge = isSec
+                ? `<button type="button" data-tok="section" title="Filter by Sections" class="px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-light-primary-container/60 text-light-primary hover:ring-1 hover:ring-light-primary">Section L${n.level}</button>`
+                : n.itemType === 'shared'
+                  ? `<button type="button" data-tok="shared" title="Filter by Shared items" class="px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-[#F0E4FD] text-[#5B1E96] hover:ring-1 hover:ring-[#5B1E96]">Shared · ${n.used || 1} docs</button>`
+                  : n.itemType === 'dataview'
+                    ? `<button type="button" data-tok="dataview" title="Filter by Data views" class="px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-light-info-container text-light-on-info-container hover:ring-1 hover:ring-light-primary">Data view</button>`
+                    : `<button type="button" data-tok="plain" title="Filter by Content items" class="px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-light-surface-container text-light-on-surface-variant hover:ring-1 hover:ring-light-outline">Content item</button>`;
+              const lockBadge = n.lock
+                ? `<button type="button" data-tok="locked" title="Filter by Locked items" class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm text-[11px] font-medium bg-light-warning-container text-light-on-warning-container">${icon('lock', 12)}${esc(n.lock)}</button>`
+                : '';
+              const titleCell = S.renamingId === n.id
+                ? `<input type="text" data-rename-input="${n.id}" value="${esc(n.title)}" aria-label="Rename ${esc(n.title)}" class="flex-1 min-w-0 rounded-sm border border-light-primary bg-light-surface px-xs py-0.5 text-body-sm focus:ring-0" />`
+                : `<span class="truncate flex-1 min-w-0 ${isSec ? 'font-semibold text-light-on-surface' : 'text-light-on-surface'}">${isSec ? `<span class="font-mono text-light-primary mr-1.5">${esc(n.num)}</span>` : ''}${esc(n.title)}</span>`;
+              return `
+                <div class="st-row ${indent} rounded-md border border-light-outline-subtle bg-light-surface px-sm py-2 flex items-center gap-sm cursor-pointer transition-colors hover:border-light-outline" data-node-id="${n.id}" role="option" aria-selected="${isSel}">
+                  <span class="text-light-on-surface-muted shrink-0">${icon(isSec ? 'folder' : n.itemType === 'shared' ? 'hub' : n.itemType === 'dataview' ? 'table_chart' : 'article', 18, isSec ? 'text-light-primary' : n.itemType === 'shared' ? 'text-[#5B1E96]' : '')}</span>
+                  ${titleCell}
+                  ${n.cid ? `<span class="font-mono text-[11px] text-light-on-surface-muted shrink-0">${esc(n.cid)} · v${esc(n.ver)}</span>` : ''}
+                  <div class="flex items-center gap-1 shrink-0">${badge}${lockBadge}</div>
+                  ${S.locked ? `
+                    <div class="flex items-center gap-0.5 shrink-0 pl-xs border-l border-light-outline-subtle">
+                      <button type="button" data-act="up" data-id="${n.id}" ${rawIdx === 0 ? 'disabled' : ''} title="Move up" aria-label="Move up" class="w-6 h-6 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-30">${icon('arrow_upward', 15)}</button>
+                      <button type="button" data-act="down" data-id="${n.id}" ${rawIdx === data.nodes.length - 1 ? 'disabled' : ''} title="Move down" aria-label="Move down" class="w-6 h-6 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle disabled:opacity-30">${icon('arrow_downward', 15)}</button>
+                      ${isSec ? `<button type="button" data-act="level" data-id="${n.id}" title="${n.level === 1 ? 'Demote to sub-section (L2)' : 'Promote to top-level section (L1)'}" aria-label="Toggle section level" class="w-6 h-6 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(n.level === 1 ? 'format_indent_increase' : 'format_indent_decrease', 15)}</button>` : ''}
+                      <button type="button" data-act="rename" data-id="${n.id}" title="Rename" aria-label="Rename" class="w-6 h-6 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('edit', 15)}</button>
+                      <button type="button" data-act="remove" data-id="${n.id}" title="Remove from structure" aria-label="Remove" class="w-6 h-6 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:text-light-error hover:bg-light-error-container/40">${icon('delete_outline', 15)}</button>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('') : `<div class="rounded-md border border-dashed border-light-outline-subtle p-xl text-center text-body-sm text-light-on-surface-muted">No sections or content items match your filter.</div>`}
+          </div>
+        </div>
+      `;
+
+      if (S.renamingId) {
+        const inp = document.querySelector(`[data-rename-input="${S.renamingId}"]`);
+        if (inp) { inp.focus(); inp.select(); }
+      }
+    }
+
+    function renderRight() {
+      const right = $('stRight');
+      right.classList.toggle('ks-panel-closed', !S.rightOpen);
+      const btn = $('toggleRight');
+      btn.setAttribute('aria-expanded', String(S.rightOpen));
+      btn.querySelector('.material-symbols-outlined').textContent = S.rightOpen ? 'chevron_right' : 'chevron_left';
+      if (!S.rightOpen) return;
+
+      const d = docMeta();
+      const data = docData();
+      const sel = computeNumbers(data.nodes).find((n) => n.id === S.selectedId);
+      const selHtml = sel ? `
+        <div class="p-md border-b border-light-outline-subtle">
+          <div class="flex items-center justify-between gap-xs mb-xs">
+            <p class="text-label-sm font-semibold text-light-on-surface-muted uppercase tracking-wider">Selected ${sel.kind === 'section' ? 'Section' : 'Content item'}</p>
+            <a href="${esc(d.editorHref)}" class="inline-flex items-center gap-0.5 text-label-sm text-light-primary hover:underline">${icon('open_in_new', 14)}Open in Editor</a>
+          </div>
+          <h3 class="text-title-sm break-words mb-sm">${sel.num ? `<span class="font-mono text-light-primary mr-1">${esc(sel.num)}</span>` : ''}${esc(sel.title)}</h3>
+          <dl class="text-body-sm flex flex-col gap-1.5">
+            <div class="flex justify-between"><dt class="text-light-on-surface-variant">Type</dt><dd class="font-medium">${sel.kind === 'section' ? `Section (Level ${sel.level})` : sel.itemType === 'shared' ? 'Shared content' : sel.itemType === 'dataview' ? 'Data view' : 'Content item'}</dd></div>
+            ${sel.cid ? `<div class="flex justify-between"><dt class="text-light-on-surface-variant">Content ID</dt><dd class="font-mono">${esc(sel.cid)}</dd></div>` : ''}
+            ${sel.ver ? `<div class="flex justify-between"><dt class="text-light-on-surface-variant">Item version</dt><dd class="font-mono">v${esc(sel.ver)}</dd></div>` : ''}
+            ${sel.used ? `<div class="flex justify-between"><dt class="text-light-on-surface-variant">Used in</dt><dd>${sel.used} documents</dd></div>` : ''}
+            ${sel.kind === 'item' ? `<div class="flex justify-between"><dt class="text-light-on-surface-variant">Content lock</dt><dd>${sel.lock ? chip(sel.lock, 'warning') : chip('Unlocked', 'neutral')}</dd></div>` : ''}
+          </dl>
+          <p class="text-[11px] text-light-on-surface-muted mt-sm">Reordering or removing an item updates the document structure without modifying the content inside the item.</p>
+        </div>
+      ` : `
+        <div class="p-md border-b border-light-outline-subtle">
+          <p class="text-label-sm font-semibold text-light-on-surface-muted uppercase tracking-wider mb-xs">Document structure</p>
+          <p class="text-body-sm text-light-on-surface-variant">Select any section or content item to inspect its ID, version, and shared reuse. Click <b>Edit structure</b> to reorder, rename, add or link items.</p>
+        </div>
+      `;
+
+      right.innerHTML = `
+        ${selHtml}
+        <div class="p-md">
+          <p class="text-label-sm font-semibold text-light-on-surface-muted uppercase tracking-wider mb-sm">Structure versions</p>
+          <ol class="flex flex-col gap-sm">
+            ${data.history.map((h, i) => `
+              <li class="flex gap-sm text-body-sm">
+                <span class="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0 ${i === 0 ? 'bg-light-primary ring-4 ring-light-primary/15' : 'bg-light-outline'}"></span>
+                <div class="min-w-0">
+                  <p class="font-semibold text-light-on-surface tabular-nums">v${esc(h.v)} <span class="font-normal text-light-on-surface-muted">· ${esc(h.when)}</span></p>
+                  <p class="text-light-on-surface-variant">${esc(h.what)}</p>
+                  <p class="text-label-sm text-light-on-surface-muted">${esc(h.by)}</p>
+                </div>
+              </li>
+            `).join('')}
+          </ol>
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderMain();
+      renderRight();
+    }
+
+    function switchDocument(nextDocId) {
+      if (S.locked && S.dirty) {
+        KS.dialog({
+          title: 'Discard unsaved structure changes?',
+          confirm: 'Discard and switch',
+          body: '<p class="text-body-sm text-light-on-surface-variant">You have unsaved structure changes on the current document. Switching documents will discard those changes and release your structure lock.</p>',
+          onConfirm: () => {
+            if (S.snapshot) docData().nodes = structuredClone(S.snapshot);
+            S.locked = false; S.snapshot = null; S.dirty = false; S.renamingId = null;
+            applySwitch(nextDocId);
+          },
+        });
+        renderHeader();
+        return;
+      }
+      if (S.locked) { S.locked = false; S.snapshot = null; S.dirty = false; S.renamingId = null; }
+      applySwitch(nextDocId);
+    }
+
+    function applySwitch(nextDocId) {
+      S.docId = PD.docById(nextDocId).id;
+      S.selectedId = null;
+      S.filterType = 'all';
+      S.q = '';
+      const url = new URL(location.href);
+      url.searchParams.set('doc', S.docId);
+      history.replaceState(null, '', url.toString());
+      renderAll();
+    }
+
+    function enterEdit() {
+      S.locked = true;
+      S.snapshot = structuredClone(docData().nodes);
+      S.dirty = false;
+      renderAll();
+      KS.toast('Structure locked to you. Make your changes and save.');
+    }
+
+    function saveStructure() {
+      const d = docData();
+      const [maj, min] = d.version.split('.').map(Number);
+      d.version = `${maj}.${(min || 0) + 1}`;
+      d.history.unshift({ v: d.version, by: ME, when: 'Just now', what: 'Updated document structure in Structure editor' });
+      S.locked = false;
+      S.snapshot = null;
+      S.dirty = false;
+      S.renamingId = null;
+      saveStore();
+      renderAll();
+      KS.toast(`Saved structure version v${d.version}. Lock released.`);
+    }
+
+    function discardStructure() {
+      if (S.snapshot) docData().nodes = structuredClone(S.snapshot);
+      S.locked = false;
+      S.snapshot = null;
+      S.dirty = false;
+      S.renamingId = null;
+      renderAll();
+      KS.toast('Structure changes discarded. Lock released.');
+    }
+
+    function openAddDialog(kind) {
+      const isSec = kind === 'section';
+      const box = KS.dialog({
+        title: isSec ? 'Add document section' : 'Add new content item',
+        confirm: isSec ? 'Add section' : 'Add item',
+        body: `
+          <form id="addNodeForm" class="flex flex-col gap-md">
+            <div>
+              <label for="newNodeTitle" class="block text-label-md font-medium mb-1">${isSec ? 'Section title' : 'Content item title'}</label>
+              <input id="newNodeTitle" name="title" type="text" required placeholder="${isSec ? 'e.g. Regulatory disclosures' : 'e.g. Policy 14-4: Monitoring standards'}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+            </div>
+            ${isSec ? `
+              <fieldset class="flex flex-col gap-xs">
+                <legend class="text-label-md font-medium mb-1">Hierarchy level</legend>
+                <label class="flex items-center gap-xs text-body-sm"><input type="radio" name="lvl" value="1" checked /> Top-level section (Level 1)</label>
+                <label class="flex items-center gap-xs text-body-sm"><input type="radio" name="lvl" value="2" /> Sub-section (Level 2)</label>
+              </fieldset>
+            ` : ''}
+          </form>
+        `,
+        onConfirm: () => {
+          const title = (box.querySelector('#newNodeTitle').value || '').trim();
+          if (!title) { KS.toast('Enter a title first.'); return false; }
+          const id = 'n-' + Date.now();
+          const node = isSec
+            ? { id, kind: 'section', level: +(box.querySelector('input[name="lvl"]:checked')?.value || 1), title }
+            : { id, kind: 'item', itemType: 'plain', cid: 'CI-' + Math.floor(4100 + Math.random() * 800), ver: '0.1', title, lock: '' };
+          const nodes = docData().nodes;
+          const idx = S.selectedId ? nodes.findIndex((x) => x.id === S.selectedId) : nodes.length - 1;
+          nodes.splice(idx >= 0 ? idx + 1 : nodes.length, 0, node);
+          S.selectedId = id;
+          S.dirty = true;
+          renderAll();
+          KS.toast(`Added “${title}”.`);
+        },
+      });
+      setTimeout(() => box.querySelector('#newNodeTitle')?.focus(), 40);
+    }
+
+    function openLinkSharedDialog() {
+      const box = KS.dialog({
+        title: 'Link shared content from library',
+        confirm: 'Link selected',
+        body: `
+          <p class="text-body-sm text-light-on-surface-variant mb-sm">Choose a reusable shared content item to insert into this document's structure.</p>
+          <fieldset class="flex flex-col gap-xs">
+            <legend class="sr-only">Shared content items</legend>
+            ${SHARED_LIBRARY.map((item, i) => `
+              <label class="flex items-start gap-sm rounded-md border border-light-outline-subtle p-sm cursor-pointer hover:bg-light-surface-subtle">
+                <input type="radio" name="sharedPick" value="${esc(item.cid)}" ${i === 0 ? 'checked' : ''} class="mt-1" />
+                <span class="min-w-0 flex-1">
+                  <span class="block text-body-sm font-medium text-light-on-surface">${esc(item.title)}</span>
+                  <span class="block text-label-sm text-light-on-surface-muted font-mono">${esc(item.cid)} · v${esc(item.ver)} · Used in ${item.used} documents</span>
+                </span>
+              </label>
+            `).join('')}
+          </fieldset>
+        `,
+        onConfirm: () => {
+          const cid = box.querySelector('input[name="sharedPick"]:checked')?.value;
+          const pick = SHARED_LIBRARY.find((x) => x.cid === cid);
+          if (!pick) return;
+          const id = 'sh-' + Date.now();
+          const nodes = docData().nodes;
+          const idx = S.selectedId ? nodes.findIndex((x) => x.id === S.selectedId) : nodes.length - 1;
+          nodes.splice(idx >= 0 ? idx + 1 : nodes.length, 0, {
+            id, kind: 'item', itemType: 'shared', cid: pick.cid, ver: pick.ver, used: pick.used + 1, title: pick.title, lock: '',
+          });
+          S.selectedId = id;
+          S.dirty = true;
+          renderAll();
+          KS.toast(`Linked shared item “${pick.title}”.`);
+        },
+      });
+    }
+
+    /* ---------- Events ---------- */
+    $('bareMain').addEventListener('change', (e) => {
+      if (e.target.id === 'docSwitcher') switchDocument(e.target.value);
+    });
+
+    $('bareMain').addEventListener('click', (e) => {
+      if (e.target.closest('#toggleRight')) { S.rightOpen = !S.rightOpen; renderRight(); return; }
+      if (e.target.closest('#editStructBtn')) return enterEdit();
+      if (e.target.closest('#saveStructBtn')) return saveStructure();
+      if (e.target.closest('#discardStructBtn')) return discardStructure();
+      if (e.target.closest('#addSecBtn')) return openAddDialog('section');
+      if (e.target.closest('#addItemBtn')) return openAddDialog('item');
+      if (e.target.closest('#linkSharedBtn')) return openLinkSharedDialog();
+
+      const tok = e.target.closest('[data-tok]');
+      if (tok) {
+        e.stopPropagation();
+        const t = tok.dataset.tok;
+        S.filterType = S.filterType === t ? 'all' : t;
+        renderMain();
+        return;
+      }
+
+      const flt = e.target.closest('[data-flt]');
+      if (flt) { S.filterType = flt.dataset.flt; renderMain(); return; }
+
+      const act = e.target.closest('[data-act]');
+      if (act) {
+        e.stopPropagation();
+        const nodes = docData().nodes;
+        const idx = nodes.findIndex((x) => x.id === act.dataset.id);
+        if (idx < 0) return;
+        const a = act.dataset.act;
+        if (a === 'up' && idx > 0) {
+          [nodes[idx - 1], nodes[idx]] = [nodes[idx], nodes[idx - 1]];
+          S.dirty = true; renderAll();
+        } else if (a === 'down' && idx < nodes.length - 1) {
+          [nodes[idx + 1], nodes[idx]] = [nodes[idx], nodes[idx + 1]];
+          S.dirty = true; renderAll();
+        } else if (a === 'level') {
+          nodes[idx].level = nodes[idx].level === 1 ? 2 : 1;
+          S.dirty = true; renderAll();
+        } else if (a === 'rename') {
+          S.renamingId = nodes[idx].id;
+          renderMain();
+        } else if (a === 'remove') {
+          const removed = nodes.splice(idx, 1)[0];
+          if (S.selectedId === removed.id) S.selectedId = null;
+          S.dirty = true; renderAll();
+          KS.toast(`Removed “${removed.title}” from structure.`);
+        }
+        return;
+      }
+
+      const row = e.target.closest('[data-node-id]');
+      if (row && !e.target.closest('input')) {
+        S.selectedId = row.dataset.nodeId;
+        renderMain();
+        renderRight();
+      }
+    });
+
+    $('bareMain').addEventListener('input', (e) => {
+      if (e.target.id === 'stSearch') { S.q = e.target.value; renderMain(); }
+    });
+
+    $('bareMain').addEventListener('keydown', (e) => {
+      const inp = e.target.closest('[data-rename-input]');
+      if (!inp) return;
+      if (e.key === 'Escape') { S.renamingId = null; renderMain(); }
+      if (e.key === 'Enter' && !KS.isComposing(e)) {
+        const val = inp.value.trim();
+        const node = docData().nodes.find((x) => x.id === inp.dataset.renameInput);
+        if (node && val && val !== node.title) { node.title = val; S.dirty = true; }
+        S.renamingId = null;
+        renderAll();
+      }
+    });
+
+    $('bareMain').addEventListener('focusout', (e) => {
+      const inp = e.target.closest('[data-rename-input]');
+      if (!inp) return;
+      const val = inp.value.trim();
+      const node = docData().nodes.find((x) => x.id === inp.dataset.renameInput);
+      if (node && val && val !== node.title) { node.title = val; S.dirty = true; }
+      S.renamingId = null;
+      renderAll();
+    });
+
+    renderAll();
+  })();
+  </script>
+</body>
+</html>

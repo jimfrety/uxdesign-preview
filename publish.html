@@ -50,7 +50,7 @@
     const SD = window.KSStakeholders;
 
     /* Mount app shell */
-    KS.mountShell('Browse', { bare: true });
+    KS.mountShell('Publishing', { bare: true });
     const bareMain = document.getElementById('bareMain');
 
     const params = new URLSearchParams(location.search);
@@ -396,6 +396,13 @@
           </div>
         </div>
         <div class="flex items-center gap-sm flex-wrap">
+          <a href="structure.html?doc=${esc(d.id)}" title="Open Structure editor (reorder, rename, link shared content)" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle">
+            ${icon('account_tree', 16)}Structure
+          </a>
+          <a href="publish-settings.html?doc=${esc(d.id)}" title="Configure output templates, headers, accessibility & defaults" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle">
+            ${icon('tune', 16)}Publishing settings
+          </a>
+          ${d.isKeyplan ? `<a href="comment-points.html?doc=${esc(d.id)}" title="Manage Keyplan consultation comment points" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle">${icon('pin_drop', 16)}Comment points</a>` : ''}
           <label class="inline-flex items-center gap-xs text-label-sm text-light-on-surface-variant" for="docSwitcher">
             Document
             <select id="docSwitcher" class="rounded-sm border border-light-outline bg-light-surface pl-sm pr-xl py-xs text-body-sm text-light-on-surface focus:border-light-primary focus:ring-0">

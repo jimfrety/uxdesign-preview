@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Publishing settings — Objective Keystone</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
+  <script src="shared/tailwind-config.js"></script>
+  <script src="shared/ks.js"></script>
+  <script src="shared/publish-data.js"></script>
+  <script src="shared/feedback.js"></script>
+  <style>
+    .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; vertical-align: middle; line-height: 1; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-sans antialiased">
+  <div id="app"></div>
+
+  <script>
+  (function () {
+    'use strict';
+    const { esc, icon, chip } = KS;
+    const $ = (id) => document.getElementById(id);
+    const PD = window.KSPublishData;
+    const STORE_KEY = 'ks.publish.settings.v2';
+
+    const params = new URLSearchParams(location.search);
+    const initialDocId = params.get('doc') || 'pds';
+    const initialMeta = PD.docById(initialDocId);
+
+    KS.mountShell(initialMeta.isKeyplan ? 'Keyplan editor' : initialMeta.id === 'dtp' ? 'DTP editor' : 'Editor', { bare: true });
+
+    const STYLESHEETS = [
+      'MyOrg FSI Fact Sheet v4.2',
+      'MyOrg Corporate Brand 2026',
+      'Victorian Planning Scheme (DTP Ordinance)',
+      'Keyplan Regional Plan (Consultation Web + PDF)',
+      'Keyplan Exhibition Consultation',
+    ];
+
+    const DEFAULTS = (d) => {
+      const isDtp = d.id === 'dtp';
+      const isKp = !!d.isKeyplan;
+      return {
+        defaultFormat: isKp ? 'portal' : 'printRgb',
+        stylesheet: isKp
+          ? 'Keyplan Regional Plan (Consultation Web + PDF)'
+          : isDtp
+            ? 'Victorian Planning Scheme (DTP Ordinance)'
+            : 'MyOrg FSI Fact Sheet v4.2',
+        pageSize: 'A4 Portrait',
+        bleedMm: '3',
+        cropMarks: !isKp,
+        headerText: '{docName} · v{version}',
+        footerText: isDtp ? 'Planning Scheme Ordinance · Page {page} of {pages}' : 'Page {page} of {pages} · Confidential',
+        tocDepth: '2',
+        numbering: isDtp ? 'clause' : 'decimal',
+        includeCover: !isDtp && !isKp,
+        accessiblePdfDefault: true,
+        enforceAltText: true,
+        appendCertificates: false,
+        watermarkDraft: 'DRAFT — NOT FOR DISTRIBUTION',
+        missingFieldPolicy: 'token',
+        batchFilePattern: '{docName}_{stakeholderName}_{date}',
+        includeSystemNotes: false,
+        showClauseHistory: true,
+        gazettalStamp: 'Exhibition Draft — Subject to Ministerial Approval',
+        portalTheme: 'Taranaki Regional Consultation Portal (WCAG AA)',
+        commentPointPrefix: 'CP-',
+        autoCommentPoints: true,
+        portalDownloads: 'pdf_word',
+      };
+    };
+
+    function loadStore() {
+      try {
+        const raw = sessionStorage.getItem(STORE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return {};
+    }
+    const savedMap = loadStore();
+
+    const S = {
+      docId: initialMeta.id,
+      section: 'output',
+      dirty: false,
+      draft: null,
+    };
+
+    const docMeta = () => PD.docById(S.docId);
+    function initDraft() {
+      const d = docMeta();
+      S.draft = { ...DEFAULTS(d), ...(savedMap[d.id] || {}) };
+      S.dirty = false;
+    }
+    initDraft();
+
+    function sectionsFor(d) {
+      const list = [
+        { id: 'output', icon: 'output', label: 'Output & templates', desc: 'Default format, stylesheet and page setup' },
+        { id: 'layout', icon: 'format_list_numbered', label: 'Headers, footers & numbering', desc: 'Running furniture, TOC depth and numbering' },
+        { id: 'compliance', icon: 'verified_user', label: 'Accessibility & compliance', desc: 'PDF/UA tagging, certificates and watermarks' },
+      ];
+      if (d.isDynamic) {
+        list.push({ id: 'dynamic', icon: 'data_object', label: 'Dynamic & batch naming', desc: 'Missing field rules and stakeholder filenames' });
+      }
+      if (d.id === 'dtp') {
+        list.push({ id: 'ordinance', icon: 'gavel', label: 'Planning & ordinance', desc: 'System notes, clause history and gazettal footer' });
+      }
+      if (d.isKeyplan) {
+        list.push({ id: 'portal', icon: 'public', label: 'Portal & comment points', desc: 'Keyplan consultation portal and anchor defaults' });
+      }
+      return list;
+    }
+
+    function previewTokens(str, d) {
+      return String(str || '')
+        .replaceAll('{docName}', d.name)
+        .replaceAll('{version}', d.version)
+        .replaceAll('{page}', '3')
+        .replaceAll('{pages}', '24');
+    }
+
+    $('bareMain').innerHTML = `
+      <header id="psHeader" class="px-lg py-sm border-b border-light-outline-subtle bg-light-surface flex flex-wrap items-center justify-between gap-md shrink-0"></header>
+      <div class="flex-1 flex min-h-0 overflow-hidden bg-light-surface-wave">
+        <nav id="psNav" aria-label="Publishing settings categories" class="w-64 shrink-0 border-r border-light-outline-subtle bg-light-surface p-sm overflow-y-auto"></nav>
+        <div class="flex-1 min-w-0 overflow-y-auto p-lg">
+          <form id="psForm" class="max-w-3xl mx-auto flex flex-col gap-lg" aria-labelledby="psHeading"></form>
+        </div>
+      </div>
+    `;
+
+    function renderHeader() {
+      const d = docMeta();
+      $('psHeader').innerHTML = `
+        <div class="flex items-center gap-md min-w-0">
+          <a href="${esc(d.editorHref)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle shrink-0">
+            ${icon('arrow_back', 16)}Back to Editor
+          </a>
+          <div class="min-w-0">
+            <div class="flex items-center gap-xs text-label-sm text-light-on-surface-muted">
+              <span>${esc(d.path)}</span><span>·</span><span>ID ${esc(d.docId)}</span>
+            </div>
+            <div class="flex items-center gap-sm flex-wrap">
+              ${icon('tune', 20, 'text-light-primary shrink-0')}
+              <h1 id="psHeading" class="text-title-md truncate">Publishing settings</h1>
+              <label for="docSwitcher" class="sr-only">Switch document</label>
+              <select id="docSwitcher" class="rounded-sm border border-light-outline bg-light-surface pl-sm pr-xl py-0.5 text-body-sm font-medium text-light-on-surface focus:border-light-primary focus:ring-0">
+                ${PD.DOCUMENTS.map((doc) => `<option value="${esc(doc.id)}" ${doc.id === S.docId ? 'selected' : ''}>${esc(doc.name)}</option>`).join('')}
+              </select>
+              ${d.isKeyplan ? chip('Keyplan', 'info') : d.isDynamic ? chip('Dynamic', 'purple') : ''}
+              ${S.dirty ? chip('Unsaved changes', 'warning') : chip('Saved', 'success')}
+            </div>
+          </div>
+        </div>
+        <div class="flex items-center gap-sm flex-wrap">
+          <a href="structure.html?doc=${esc(d.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('account_tree', 16)}Structure</a>
+          <a href="publish.html?doc=${esc(d.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('publish', 16)}Publishing</a>
+          ${d.isKeyplan ? `<a href="comment-points.html?doc=${esc(d.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('pin_drop', 16)}Comment points</a>` : ''}
+          <button type="button" id="resetSettingsBtn" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('restart_alt', 16)}Reset defaults</button>
+          <button type="submit" form="psForm" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('save', 16)}Save settings</button>
+        </div>
+      `;
+    }
+
+    function renderNav() {
+      const secs = sectionsFor(docMeta());
+      if (!secs.some((x) => x.id === S.section)) S.section = 'output';
+      $('psNav').innerHTML = `
+        <p class="px-sm py-xs text-label-sm font-semibold text-light-on-surface-muted uppercase tracking-wider">Settings</p>
+        <ul class="flex flex-col gap-1 mt-xs">
+          ${secs.map((s) => `
+            <li>
+              <button type="button" data-sec="${s.id}" aria-current="${S.section === s.id ? 'page' : 'false'}" class="w-full text-left px-sm py-2 rounded-md flex items-start gap-sm transition-colors ${S.section === s.id ? 'bg-light-primary-container text-light-primary font-medium' : 'text-light-on-surface hover:bg-light-surface-subtle'}">
+                ${icon(s.icon, 18, 'mt-0.5 shrink-0')}
+                <span class="min-w-0">
+                  <span class="block text-body-sm leading-snug">${esc(s.label)}</span>
+                  <span class="block text-[11px] font-normal text-light-on-surface-muted mt-0.5">${esc(s.desc)}</span>
+                </span>
+              </button>
+            </li>
+          `).join('')}
+        </ul>
+      `;
+    }
+
+    function card(title, desc, body) {
+      return `
+        <fieldset class="rounded-md border border-light-outline-subtle bg-light-surface p-lg flex flex-col gap-md">
+          <legend class="sr-only">${esc(title)}</legend>
+          <div>
+            <h2 class="text-title-sm text-light-on-surface">${esc(title)}</h2>
+            ${desc ? `<p class="text-body-sm text-light-on-surface-variant mt-0.5">${esc(desc)}</p>` : ''}
+          </div>
+          ${body}
+        </fieldset>
+      `;
+    }
+
+    function renderForm() {
+      const d = docMeta(), v = S.draft;
+      let html = '';
+
+      if (S.section === 'output') {
+        html = card('Default output & template', 'Applied automatically when authors open Publishing for this document.', `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+            <div>
+              <label for="fDefaultFormat" class="block text-label-md font-medium mb-1">Default output format</label>
+              <select id="fDefaultFormat" name="defaultFormat" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                ${PD.OUTPUT_FORMATS.map((o) => `<option value="${o.id}" ${v.defaultFormat === o.id ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label for="fStylesheet" class="block text-label-md font-medium mb-1">Publishing stylesheet</label>
+              <select id="fStylesheet" name="stylesheet" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                ${STYLESHEETS.map((s) => `<option value="${esc(s)}" ${v.stylesheet === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label for="fPageSize" class="block text-label-md font-medium mb-1">Page size &amp; orientation</label>
+              <select id="fPageSize" name="pageSize" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                ${['A4 Portrait', 'A4 Landscape', 'US Letter Portrait'].map((s) => `<option value="${esc(s)}" ${v.pageSize === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label for="fBleed" class="block text-label-md font-medium mb-1">CMYK print bleed (mm)</label>
+              <input id="fBleed" name="bleedMm" type="text" inputmode="numeric" pattern="\\d+" value="${esc(v.bleedMm)}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+            </div>
+          </div>
+          <label class="inline-flex items-center gap-sm text-body-sm cursor-pointer">
+            <input type="checkbox" name="cropMarks" ${v.cropMarks ? 'checked' : ''} class="rounded-sm" />
+            <span>Include printer crop marks on PDF (CMYK) outputs</span>
+          </label>
+        `);
+      } else if (S.section === 'layout') {
+        html = card('Headers, footers & numbering', 'Use tokens such as {docName}, {version}, {page}, and {pages}.', `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+            <div>
+              <label for="fHeader" class="block text-label-md font-medium mb-1">Running header</label>
+              <input id="fHeader" name="headerText" type="text" value="${esc(v.headerText)}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+              <p id="headerPreview" class="text-[11px] text-light-on-surface-muted mt-1">Preview: ${esc(previewTokens(v.headerText, d))}</p>
+            </div>
+            <div>
+              <label for="fFooter" class="block text-label-md font-medium mb-1">Running footer</label>
+              <input id="fFooter" name="footerText" type="text" value="${esc(v.footerText)}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+              <p id="footerPreview" class="text-[11px] text-light-on-surface-muted mt-1">Preview: ${esc(previewTokens(v.footerText, d))}</p>
+            </div>
+            <div>
+              <label for="fToc" class="block text-label-md font-medium mb-1">Table of contents depth</label>
+              <select id="fToc" name="tocDepth" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                <option value="0" ${v.tocDepth === '0' ? 'selected' : ''}>None</option>
+                <option value="1" ${v.tocDepth === '1' ? 'selected' : ''}>Level 1 headings</option>
+                <option value="2" ${v.tocDepth === '2' ? 'selected' : ''}>Levels 1–2 headings</option>
+                <option value="3" ${v.tocDepth === '3' ? 'selected' : ''}>Levels 1–3 headings</option>
+              </select>
+            </div>
+            <div>
+              <label for="fNum" class="block text-label-md font-medium mb-1">Section numbering style</label>
+              <select id="fNum" name="numbering" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                <option value="decimal" ${v.numbering === 'decimal' ? 'selected' : ''}>Decimal (1, 1.1, 1.2)</option>
+                <option value="clause" ${v.numbering === 'clause' ? 'selected' : ''}>Planning Clause (1.0, 2.0, 3.0)</option>
+                <option value="none" ${v.numbering === 'none' ? 'selected' : ''}>Unnumbered</option>
+              </select>
+            </div>
+          </div>
+          <label class="inline-flex items-center gap-sm text-body-sm cursor-pointer">
+            <input type="checkbox" name="includeCover" ${v.includeCover ? 'checked' : ''} class="rounded-sm" />
+            <span>Generate branded cover page</span>
+          </label>
+        `);
+      } else if (S.section === 'compliance') {
+        html = card('Accessibility & verification compliance', 'Control PDF/UA tagging, alt-text checks and verification certificates.', `
+          <div class="flex flex-col gap-sm">
+            <label class="flex items-center gap-sm text-body-sm cursor-pointer">
+              <input type="checkbox" name="accessiblePdfDefault" ${v.accessiblePdfDefault ? 'checked' : ''} class="rounded-sm" />
+              <span>Enable Accessible PDF (PDF/UA) tagging by default</span>
+            </label>
+            <label class="flex items-center gap-sm text-body-sm cursor-pointer">
+              <input type="checkbox" name="enforceAltText" ${v.enforceAltText ? 'checked' : ''} class="rounded-sm" />
+              <span>Warn before publishing if any image is missing alternative text</span>
+            </label>
+            <label class="flex items-center gap-sm text-body-sm cursor-pointer">
+              <input type="checkbox" name="appendCertificates" ${v.appendCertificates ? 'checked' : ''} class="rounded-sm" />
+              <span>Append verification certificates automatically for verified sections</span>
+            </label>
+          </div>
+          <div>
+            <label for="fWatermark" class="block text-label-md font-medium mb-1">Draft / unverified watermark text</label>
+            <input id="fWatermark" name="watermarkDraft" type="text" value="${esc(v.watermarkDraft)}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+          </div>
+        `);
+      } else if (S.section === 'dynamic') {
+        html = card('Dynamic fields & batch file naming', 'Rules used when publishing for individual stakeholders or stakeholder groups.', `
+          <div>
+            <p class="text-label-md font-medium mb-1">When a stakeholder field value is missing</p>
+            <div class="flex flex-col gap-xs">
+              <label class="flex items-center gap-xs text-body-sm cursor-pointer"><input type="radio" name="missingFieldPolicy" value="token" ${v.missingFieldPolicy === 'token' ? 'checked' : ''} /> Render placeholder token (e.g. [Field])</label>
+              <label class="flex items-center gap-xs text-body-sm cursor-pointer"><input type="radio" name="missingFieldPolicy" value="blank" ${v.missingFieldPolicy === 'blank' ? 'checked' : ''} /> Leave blank</label>
+              <label class="flex items-center gap-xs text-body-sm cursor-pointer"><input type="radio" name="missingFieldPolicy" value="halt" ${v.missingFieldPolicy === 'halt' ? 'checked' : ''} /> Block publish and report missing values</label>
+            </div>
+          </div>
+          <div>
+            <label for="fBatchName" class="block text-label-md font-medium mb-1">Batch output filename pattern</label>
+            <input id="fBatchName" name="batchFilePattern" type="text" value="${esc(v.batchFilePattern)}" autocorrect="off" autocapitalize="none" spellcheck="false" class="w-full font-mono rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+            <p class="text-[11px] text-light-on-surface-muted mt-1">Available tokens: {docName}, {stakeholderName}, {groupName}, {date}, {version}</p>
+          </div>
+        `);
+      } else if (S.section === 'ordinance') {
+        html = card('Planning scheme & ordinance output', 'Controls specific to Victorian DTP planning scheme amendments.', `
+          <div class="flex flex-col gap-sm">
+            <label class="flex items-center gap-sm text-body-sm cursor-pointer">
+              <input type="checkbox" name="includeSystemNotes" ${v.includeSystemNotes ? 'checked' : ''} class="rounded-sm" />
+              <span>Include Keystone system notes in published exhibition PDFs</span>
+            </label>
+            <label class="flex items-center gap-sm text-body-sm cursor-pointer">
+              <input type="checkbox" name="showClauseHistory" ${v.showClauseHistory ? 'checked' : ''} class="rounded-sm" />
+              <span>Print amendment reference and clause history footers on each Schedule</span>
+            </label>
+          </div>
+          <div>
+            <label for="fGazettal" class="block text-label-md font-medium mb-1">Exhibition / gazettal banner text</label>
+            <input id="fGazettal" name="gazettalStamp" type="text" value="${esc(v.gazettalStamp)}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+          </div>
+        `);
+      } else if (S.section === 'portal') {
+        html = card('Keyplan Consultation Portal & Comment points', 'Configure how this planning document publishes to the public Consultation Portal.', `
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+            <div>
+              <label for="fPortalTheme" class="block text-label-md font-medium mb-1">Consultation portal theme</label>
+              <input id="fPortalTheme" name="portalTheme" type="text" value="${esc(v.portalTheme)}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+            </div>
+            <div>
+              <label for="fCpPrefix" class="block text-label-md font-medium mb-1">Comment point code prefix</label>
+              <input id="fCpPrefix" name="commentPointPrefix" type="text" value="${esc(v.commentPointPrefix)}" autocorrect="off" autocapitalize="none" spellcheck="false" class="w-full font-mono rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+            </div>
+            <div class="md:col-span-2">
+              <label for="fPortalDl" class="block text-label-md font-medium mb-1">Public portal downloads</label>
+              <select id="fPortalDl" name="portalDownloads" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+                <option value="pdf_word" ${v.portalDownloads === 'pdf_word' ? 'selected' : ''}>PDF &amp; Word (.docx) available to public</option>
+                <option value="pdf_only" ${v.portalDownloads === 'pdf_only' ? 'selected' : ''}>Accessible PDF only</option>
+                <option value="none" ${v.portalDownloads === 'none' ? 'selected' : ''}>Web consultation only (no file downloads)</option>
+              </select>
+            </div>
+          </div>
+          <label class="flex items-center gap-sm text-body-sm cursor-pointer">
+            <input type="checkbox" name="autoCommentPoints" ${v.autoCommentPoints ? 'checked' : ''} class="rounded-sm" />
+            <span>Automatically generate snapshot comment points when publishing to Portal</span>
+          </label>
+          <div class="pt-sm border-t border-light-outline-subtle flex items-center justify-between gap-sm">
+            <p class="text-body-sm text-light-on-surface-variant">Manage individual consultation anchors, Question Sets and Subjects in the Comment Points Dashboard.</p>
+            <a href="comment-points.html?doc=${esc(d.id)}" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-primary text-light-primary text-label-sm hover:bg-light-primary-container">${icon('pin_drop', 15)}Open Comment Points Dashboard</a>
+          </div>
+        `);
+      }
+
+      $('psForm').innerHTML = html;
+    }
+
+    function renderAll() {
+      renderHeader();
+      renderNav();
+      renderForm();
+    }
+
+    function switchDocument(nextDocId) {
+      const apply = () => {
+        S.docId = PD.docById(nextDocId).id;
+        initDraft();
+        const url = new URL(location.href);
+        url.searchParams.set('doc', S.docId);
+        history.replaceState(null, '', url.toString());
+        renderAll();
+      };
+      if (S.dirty) {
+        KS.dialog({
+          title: 'Discard unsaved publishing settings?',
+          confirm: 'Discard and switch',
+          body: '<p class="text-body-sm text-light-on-surface-variant">You have unsaved publishing settings for the current document. Switching documents will discard those changes.</p>',
+          onConfirm: apply,
+        });
+        renderHeader();
+        return;
+      }
+      apply();
+    }
+
+    $('psHeader').addEventListener('change', (e) => {
+      if (e.target.id === 'docSwitcher') switchDocument(e.target.value);
+    });
+
+    $('psNav').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-sec]');
+      if (!b) return;
+      S.section = b.dataset.sec;
+      renderNav();
+      renderForm();
+    });
+
+    $('psForm').addEventListener('change', (e) => {
+      const el = e.target;
+      if (!el.name) return;
+      S.draft[el.name] = el.type === 'checkbox' ? el.checked : el.value;
+      S.dirty = true;
+      renderHeader();
+    });
+
+    $('psForm').addEventListener('input', (e) => {
+      const el = e.target;
+      if (!el.name || el.type === 'checkbox' || el.type === 'radio') return;
+      S.draft[el.name] = el.value;
+      if (el.name === 'headerText' && $('headerPreview')) $('headerPreview').textContent = 'Preview: ' + previewTokens(el.value, docMeta());
+      if (el.name === 'footerText' && $('footerPreview')) $('footerPreview').textContent = 'Preview: ' + previewTokens(el.value, docMeta());
+      if (!S.dirty) { S.dirty = true; renderHeader(); }
+    });
+
+    $('psForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      savedMap[S.docId] = { ...S.draft };
+      try { sessionStorage.setItem(STORE_KEY, JSON.stringify(savedMap)); } catch (err) {}
+      S.dirty = false;
+      renderHeader();
+      KS.toast('Publishing settings saved for ' + docMeta().name + '.');
+    });
+
+    $('bareMain').addEventListener('click', (e) => {
+      if (e.target.closest('#resetSettingsBtn')) {
+        S.draft = DEFAULTS(docMeta());
+        S.dirty = true;
+        renderAll();
+        KS.toast('Reset to default publishing settings. Save to apply.');
+      }
+    });
+
+    renderAll();
+  })();
+  </script>
+</body>
+</html>
