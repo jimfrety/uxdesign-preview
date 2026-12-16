@@ -409,7 +409,7 @@
   KS.rightRailOpen = () => { try { return localStorage.getItem('ks.rail.open') === '1'; } catch (e) { return false; } };
   KS.toggleRightRail = () => { const next = !KS.rightRailOpen(); try { localStorage.setItem('ks.rail.open', next ? '1' : '0'); } catch (e) {} return next; };
   KS.railCls = (wide, extra = '') => `${wide ? 'w-60' : 'w-14'} bg-light-surface border-l border-light-outline-subtle flex flex-col items-stretch py-sm gap-1 shrink-0 ${extra}`;
-  KS.railItemCls = (on, wide, extra = '') => `relative w-full h-12 rounded-none flex items-center ${wide ? 'px-lg justify-start gap-md' : 'justify-center'} ${on ? 'bg-[#E0F3FE] text-[#3560C1] font-medium' : 'text-[#32373F] hover:bg-light-surface-subtle font-normal'} transition-colors duration-state-change ${extra}`;
+  KS.railItemCls = (on, wide, extra = '') => `relative w-full h-10 shrink-0 rounded-none flex items-center ${wide ? 'px-[18px] justify-start gap-md' : 'justify-center'} ${on ? 'bg-[#E0F3FE] text-[#3560C1] font-medium' : 'text-[#32373F] hover:bg-light-surface-subtle font-normal'} transition-colors duration-state-change ${extra}`;
   KS.railToggleBtn = (open) => `<button type="button" data-rail-toggle title="${open ? 'Collapse menu' : 'Expand menu'}" aria-label="${open ? 'Collapse menu' : 'Expand menu'}" aria-expanded="${open}" class="${KS.railItemCls(false, open, 'mt-auto shrink-0')}">${KS.icon(open ? 'chevron_left' : 'chevron_right', 20)}${open ? '<span class="text-[15px] truncate">Collapse</span>' : ''}</button>`;
   (() => {
     const st = document.createElement('style');
@@ -635,6 +635,9 @@
     const activeNav = ['Editor', 'DTP editor', 'Keyplan editor', 'Publishing', 'Dashboard', 'Browse & find', 'Verifications', 'Evidence library', 'My tasks', 'Stakeholders'].includes(active) ? active : 'Portfolio management';
     const navOpen = (() => { try { return localStorage.getItem('ks.nav.open') === '1'; } catch (e) { return false; } })();
     const navItemCls = (on, wide) => KS.railItemCls(on, wide);
+    const leftNavCls = (wide) => wide
+      ? 'fixed top-14 left-0 z-30 w-60 h-[calc(100vh-56px)] bg-light-surface border-r border-light-outline-subtle shadow-lg flex flex-col items-stretch pt-sm overflow-hidden'
+      : 'sticky top-0 self-start w-14 h-[calc(100vh-56px)] bg-light-surface border-r border-light-outline-subtle flex flex-col items-stretch pt-sm overflow-hidden';
     const navHtml = nav.map(([ic, t]) => {
       if (hrefs[t]) {
         const on = t === activeNav;
@@ -663,10 +666,12 @@
           </div>
         </header>
         <div class="flex-1 flex min-w-0 ${opts.bare ? 'min-h-0' : ''}">
-          <aside id="ksLeftNav" aria-label="Primary navigation" class="${navOpen ? 'w-60' : 'w-14'} bg-light-surface border-r border-light-outline-subtle flex flex-col items-stretch py-sm justify-between shrink-0 sticky top-0 self-start h-[calc(100vh-56px)] overflow-y-auto">
-            <nav class="flex flex-col items-stretch gap-1 w-full">${navHtml}</nav>
-            <button type="button" data-nav-toggle title="${navOpen ? 'Collapse menu' : 'Expand menu'}" aria-label="${navOpen ? 'Collapse menu' : 'Expand menu'}" aria-expanded="${navOpen}" class="${KS.railItemCls(false, navOpen, 'shrink-0')}">${KS.icon(navOpen ? 'chevron_left' : 'chevron_right', 20)}${navOpen ? '<span class="text-[15px] truncate">Collapse</span>' : ''}</button>
-          </aside>
+          <div id="ksLeftNavSlot" class="w-14 shrink-0">
+            <aside id="ksLeftNav" aria-label="Primary navigation" class="${leftNavCls(navOpen)}">
+              <nav class="flex-1 min-h-0 overflow-y-auto flex flex-col items-stretch gap-0.5 w-full pb-sm">${navHtml}</nav>
+              <button type="button" data-nav-toggle title="${navOpen ? 'Collapse menu' : 'Expand menu'}" aria-label="${navOpen ? 'Collapse menu' : 'Expand menu'}" aria-expanded="${navOpen}" class="${KS.railItemCls(false, navOpen, 'shrink-0 border-t border-light-outline-subtle')}">${KS.icon(navOpen ? 'chevron_left' : 'chevron_right', 20)}${navOpen ? '<span class="text-[15px] truncate">Collapse</span>' : ''}</button>
+            </aside>
+          </div>
           ${opts.bare ? '<main id="bareMain" class="flex-1 min-w-0 flex flex-col bg-light-surface"></main>' : `          <main class="flex-1 min-w-0 flex flex-col bg-light-surface">
             <div class="px-xl pt-sm bg-light-surface border-b border-light-outline-subtle">
               <div class="flex items-baseline gap-md min-w-0"><h1 class="font-headline text-title-lg whitespace-nowrap">Portfolio management</h1>
@@ -694,9 +699,9 @@
     if (!opts.bare) KS.paintRail();
     const paintLeftNav = (wide) => {
       const aside = document.getElementById('ksLeftNav'); if (!aside) return;
-      aside.className = `${wide ? 'w-60' : 'w-14'} bg-light-surface border-r border-light-outline-subtle flex flex-col items-stretch py-sm justify-between shrink-0 sticky top-0 self-start h-[calc(100vh-56px)] overflow-y-auto`;
+      aside.className = leftNavCls(wide);
       const navEl = aside.querySelector('nav');
-      if (navEl) navEl.className = 'flex flex-col items-stretch gap-1 w-full';
+      if (navEl) navEl.className = 'flex-1 min-h-0 overflow-y-auto flex flex-col items-stretch gap-0.5 w-full pb-sm';
       aside.querySelectorAll('[data-nav-item]').forEach((el) => {
         el.className = navItemCls(el.dataset.on === '1', wide);
         const lbl = el.querySelector('[data-nav-label]'); if (lbl) lbl.classList.toggle('hidden', !wide);
@@ -706,7 +711,7 @@
         tog.title = wide ? 'Collapse menu' : 'Expand menu';
         tog.setAttribute('aria-label', tog.title);
         tog.setAttribute('aria-expanded', String(wide));
-        tog.className = KS.railItemCls(false, wide, 'shrink-0');
+        tog.className = KS.railItemCls(false, wide, 'shrink-0 border-t border-light-outline-subtle');
         tog.innerHTML = `${KS.icon(wide ? 'chevron_left' : 'chevron_right', 20)}${wide ? '<span class="text-[15px] truncate">Collapse</span>' : ''}`;
       }
     };

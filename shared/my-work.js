@@ -84,16 +84,10 @@
     const chips = `<div class="flex flex-wrap items-center gap-xs">${overdue ? chip(`${overdue} overdue`, 'error') : ''}${week ? chip(`${week} due this week`, 'warning') : ''}${viaGroup ? chip(`${viaGroup} via my groups`, 'info') : ''}</div>`;
     const urgent = all[0];
     const dueTag = (t) => { const d = due(t); return d.sev === 0 ? `<span class="px-sm py-0.5 rounded-sm bg-light-error-container text-light-on-error-container text-label-sm shrink-0">Overdue ${-days(t.due)}d</span>` : `<span class="text-body-sm shrink-0 ${d.cls}">${esc(d.text)}</span>`; };
-    /* Summary shows one breakdown at a time, chosen from the tabs in the header (the Stitch dashboard design) */
-    const SUMTABS = [['urgency', 'By due date'], ['kind', 'By kind'], ['source', 'How it reached you']];
-    if (CFG.compact || !SUMTABS.some(([k]) => k === st.sum)) st.sum = 'urgency';
-    const sumTabs = CFG.compact ? '' : `<div role="tablist" aria-label="Attention breakdown" class="inline-flex rounded-sm border border-light-outline-subtle overflow-hidden">${SUMTABS.map(([k, l], i) => `<button type="button" role="tab" aria-selected="${st.sum === k}" data-w-sumtab="${k}" class="px-sm py-xs text-label-sm ${i < 2 ? 'border-r border-light-outline-subtle' : ''} ${st.sum === k ? 'bg-light-primary-container text-light-primary' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>`).join('')}</div>`;
-    const panel = st.sum === 'kind' ? KS.barRows(Object.entries(SOURCES).map(([k, s]) => ({ label: s.tab, n: count((t) => t.source === k), color: KS.COLORS.info, attrs: `data-w-kind="${k}"` })))
-      : st.sum === 'source' ? KS.barRows(Object.entries(VIAS).map(([k, l]) => ({ label: l, n: count((t) => t.via.kind === k), color: KS.COLORS.purple, attrs: `data-w-via="${k}"` })))
-      : `<div class="grid grid-cols-2 ${CFG.slim ? '' : 'sm:grid-cols-4'} gap-sm">${['overdue', 'today', 'week', 'later'].map((k) => KS.kpi({ label: BUCKETS[k], value: all.filter((t) => bucket(t) === k).length, tone: { overdue: 'error', today: 'warning', week: 'info', later: 'neutral' }[k], attrs: `data-w-due="${k}"` })).join('')}</div>`;
+    const panel = `<div class="grid grid-cols-2 ${CFG.slim ? '' : 'sm:grid-cols-4'} gap-sm">${['overdue', 'today', 'week', 'later'].map((k) => KS.kpi({ label: BUCKETS[k], value: all.filter((t) => bucket(t) === k).length, tone: { overdue: 'error', today: 'warning', week: 'info', later: 'neutral' }[k], attrs: `data-w-due="${k}"` })).join('')}</div>`;
     const summary = all.length ? `<div id="att-panel" role="tabpanel">${panel}</div>
       ${KS.urgentRow({ title: esc(urgent.title), tag: dueTag(urgent), action: KS.urgentBtn(`data-w-open="${urgent.id}"`, esc(CFG.openLabel)) })}` : '';
-    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Needs your attention', icon: 'notification_important', iconCls: 'text-light-error', badge: all.length, chips, headExtra: sumTabs, summary, body, footer, slim: CFG.slim, href: 'editor.html', hrefLabel: 'Open editor' });
+    const card = (body, footer) => KS.widgetCard({ key: CFG.key, title: 'Needs your attention', icon: 'notification_important', iconCls: 'text-light-error', badge: all.length, chips, summary, body, footer, slim: CFG.slim, href: 'editor.html', hrefLabel: 'Open editor' });
 
     if (!all.length) { el.innerHTML = card(`<div class="px-lg pb-lg flex items-center gap-sm text-body-md text-light-on-surface-variant">${icon('check_circle', 20, 'text-light-success')}You are all caught up. Nothing is waiting for you.</div>`); return; }
 

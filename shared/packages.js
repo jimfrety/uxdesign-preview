@@ -120,7 +120,7 @@
       ${withAlerts.length < 2 ? '' : `<div><p class="text-label-md text-light-on-surface-variant mb-xs">By package</p>
       ${KS.barRows(withAlerts.map((x) => ({ label: x.p.name, n: x.c.length, color: x.c.some((a) => a.sev === 'high') ? KS.COLORS.error : KS.COLORS.warning, attrs: `data-pa-sum="pkg:${x.p.id}"` })))}</div>`}
       ${KS.urgentRow({ title: `${esc(top.title)} in ${esc(top.pkg.name)}`, action: KS.urgentBtn(`data-pa-open="${top.pkg.id}"`, 'Open package', 'a', `process-control.html?package=${encodeURIComponent(top.pkg.id)}&alerts=1`) })}` : '');
-    const meta = CFG.compact ? `${all.length} ${all.length === 1 ? 'alert' : 'alerts'}` : (withAlerts.length === 1 ? withAlerts[0].p.name : withAlerts.length ? `${withAlerts.length} packages` : '');
+    const meta = CFG.compact ? `${all.length} ${all.length === 1 ? 'alert' : 'alerts'}` : '';
     const card = (body, footer) => KS.widgetCard({
       key: CFG.key, title: 'Package alerts', icon: 'notification_important',
       iconCls: CFG.compact ? 'text-light-primary' : 'text-light-warning',

@@ -1016,9 +1016,12 @@
   const TABS = [['mine', 'My verifications'], ['templates', 'Templates']];
   const PM_TABS = [['process', 'Process control', 'process-control.html'], ['builder', 'Package builder', 'package-builder.html'], ['item', 'Verification by item', '#item'], ['apply', 'Apply a template', '#apply']];
   function syncNav(pm) {
+    const aside = document.getElementById('ksLeftNav');
+    const wide = aside ? aside.classList.contains('w-60') : false;
     document.querySelectorAll('aside[aria-label="Primary navigation"] a').forEach((a) => {
       const on = a.getAttribute('aria-label') === (pm ? 'Portfolio management' : 'Verifications');
-      a.className = `w-10 h-10 rounded-sm flex items-center justify-center ${on ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}`;
+      a.dataset.on = on ? '1' : '';
+      a.className = KS.railItemCls(on, wide);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
   }

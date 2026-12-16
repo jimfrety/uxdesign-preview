@@ -43,20 +43,18 @@
           <span class="block text-body-sm text-light-on-surface-muted truncate font-mono text-mono-sm" title="${esc(r.path)}">${esc(r.path)}</span></span>
         <span class="shrink-0 text-right"><span class="block text-body-sm text-light-on-surface-variant whitespace-nowrap">${esc(when(r[st.tab]))}</span>${chip(r.state, STATE_CHIP[r.state] || 'neutral')}</span></button></li>`;
     }).join('');
-    /* Summary: the three most recent items, with All / Edited / Viewed pills (the Stitch dashboard design) */
-    const PILLS = [['all', 'All'], ['edited', 'Edited'], ['viewed', 'Viewed']];
-    const last = (r, k) => (k === 'all' ? [['edited', r.edited], ['viewed', r.viewed]].filter((x) => x[1]).sort((a, b) => b[1].localeCompare(a[1]))[0] : [k, r[k]]);
-    const recent = SEED.filter((r) => last(r, st.pill) && last(r, st.pill)[1]).sort((a, b) => last(b, st.pill)[1].localeCompare(last(a, st.pill)[1])).slice(0, 3);
-    const pills = `<div role="group" aria-label="Show" class="flex items-center gap-xs">${PILLS.map(([k, l]) => `<button type="button" data-rd-pill="${k}" aria-pressed="${st.pill === k}" class="px-sm py-0.5 rounded-sm text-label-sm ${st.pill === k ? 'bg-light-primary-container text-light-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${l}</button>`).join('')}</div>`;
+    /* Summary: the three most recent items without header filter pills */
+    const last = (r) => [['edited', r.edited], ['viewed', r.viewed]].filter((x) => x[1]).sort((a, b) => b[1].localeCompare(a[1]))[0];
+    const recent = SEED.filter((r) => last(r) && last(r)[1]).sort((a, b) => last(b)[1].localeCompare(last(a)[1])).slice(0, 3);
     const glance = `<ul class="divide-y divide-light-outline-subtle border-t border-light-outline-subtle">${recent.map((r) => {
-      const [k, ts] = last(r, st.pill);
+      const [k, ts] = last(r);
       return `<li class="py-sm flex items-center justify-between gap-sm"><div class="flex items-center gap-sm min-w-0">
         <span class="shrink-0 ${r.editor ? 'text-light-primary' : 'text-light-on-surface-variant'}" title="${esc(KIND[r.kind][1])}">${icon(KIND[r.kind][0], 18)}</span>
         <div class="min-w-0"><p class="text-title-sm text-light-on-surface truncate" title="${esc(r.title)}">${esc(r.title)}</p><p class="text-body-sm text-light-on-surface-muted">${k === 'edited' ? 'Edited' : 'Viewed'} · ${esc(when(ts))}</p></div></div>
         <button type="button" data-rd-open="${r.id}" class="text-label-sm text-light-primary hover:underline shrink-0" aria-label="Open ${esc(r.title)}">Open</button></li>`;
     }).join('') || '<li class="py-md text-body-md text-light-on-surface-variant">Nothing here yet.</li>'}</ul>`;
     el.innerHTML = KS.widgetCard({
-      key: 'recent', title: 'Recent documents', icon: 'history', headExtra: pills, summary: glance, href: 'browse.html', hrefLabel: 'Browse & find',
+      key: 'recent', title: 'Recent documents', icon: 'history', summary: glance, href: 'browse.html', hrefLabel: 'Browse & find',
       body: `<div class="px-lg pb-sm"><div role="tablist" aria-label="Recent documents" class="inline-flex rounded-sm border border-light-outline overflow-hidden">${TABS.map(tab).join('')}</div></div>
         <ul class="border-t border-light-outline-subtle divide-y divide-light-outline-subtle">${rows || '<li class="px-lg py-lg text-body-md text-light-on-surface-variant">Nothing here yet.</li>'}</ul>`,
       footer: list.length > LIMIT ? `<footer class="mt-auto px-lg py-sm border-t border-light-outline-subtle flex justify-end"><button type="button" data-rd="more" class="text-label-md text-light-primary hover:underline">${st.showAll ? 'Show fewer' : `Show all ${list.length}`}</button></footer>` : '',

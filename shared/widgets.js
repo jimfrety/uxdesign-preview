@@ -48,9 +48,9 @@
     if (!slim && KS.widgetState(key).min) return '';
     const html = `
     <section aria-label="${esc(title)}" data-wkey="${key}" class="bg-light-surface border border-light-outline-subtle rounded-md flex flex-col min-w-0 w-full">
-      <header class="px-lg pt-lg pb-md flex items-start justify-between gap-md">
-        <div class="flex flex-wrap items-center gap-x-md gap-y-xs min-w-0">
-          <div class="flex items-center gap-sm">${icon(ic, 18, iconCls)}<h2 class="text-title-md">${esc(title)}</h2>
+      <header class="px-lg pt-lg pb-md flex items-center justify-between gap-md">
+        <div class="flex items-center gap-x-sm min-w-0">
+          <div class="flex items-center gap-sm min-w-0">${icon(ic, 18, iconCls + ' shrink-0')}<h2 class="text-title-md whitespace-nowrap truncate">${esc(title)}</h2>
             ${badge === undefined ? '' : `<span class="inline-flex items-center justify-center min-w-4 h-4 px-xs rounded-full text-label-sm tabular-nums text-light-on-primary bg-light-primary" aria-label="${badge} items">${badge}</span>`}</div>
           ${sub ? `<p class="text-body-sm text-light-on-surface-variant">${esc(sub)}</p>` : ''}${open ? chips : ''}
         </div>
@@ -158,7 +158,7 @@
           btn.setAttribute('data-wsize', w.key);
           btn.title = `Widget width: ${SIZE_LABEL[curSpan] || curSpan + '/12'} — click to resize`;
           btn.setAttribute('aria-label', `Resize widget (${SIZE_LABEL[curSpan] || curSpan + '/12'})`);
-          btn.className = 'px-xs h-7 rounded-sm text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-on-surface inline-flex items-center gap-0.5 tabular-nums';
+          btn.className = 'hidden group-hover/wg:inline-flex focus-visible:inline-flex px-xs h-7 rounded-sm text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-on-surface items-center gap-0.5 tabular-nums';
           btn.innerHTML = `${icon('width', 16)}<span>${SIZE_LABEL[curSpan] || curSpan + '/12'}</span>`;
           right.insertBefore(btn, right.firstChild);
         }
