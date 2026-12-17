@@ -17,7 +17,7 @@
   /* The link to the feedback sheet, shown on the admin page. */
   const SHEET_URL = 'https://docs.google.com/spreadsheets/d/1qujW-RoanbgpPr5gge93mzYxUubVpvejIgQZrheIH1w/edit?gid=0#gid=0';
   /* Must match READ_KEY in feedback-sheet/Code.gs. The web app checks it before returning the rows. */
-  const READ_KEY = ''; /* admin read key removed from the public copy */
+  const READ_KEY = 'kfb-9c4e2a71d6b8f035';
 
   const KEY = 'ks.feedback', NAME_KEY = 'ks.feedback.name', ADMIN_KEY = 'ks.feedback.admin', STATUS_KEY = 'ks.feedback.status';
   const KINDS = [['Idea', 'lightbulb', 'info'], ['Problem', 'bug_report', 'error'], ['Question', 'help_outline', 'warning'], ['Praise', 'thumb_up', 'success']];

@@ -492,6 +492,7 @@
     function contentStatusCell(p, nested) {
       const resync = hasDrift(p) ? ` ${chip('Master Resync Required', 'warning')}` : '';
       if (nested) {
+        if (p.status === 'Applied') return `${chip('Content', 'purple')} ${chip('Applied', 'success')}${resync}`;
         const sync = p.connectSyncStatus;
         if (sync) return `${chip('Content', 'purple')} ${chip(connectSyncLabel(sync), connectSyncKind(sync))}${resync}`;
         return `${chip('Content', 'purple')} ${chip(p.status, statusKind(p.status))}${resync}`;
@@ -502,8 +503,17 @@
       return `${chip('Content', 'purple')} ${chip(p.status, statusKind(p.status))}${sync}${resync}`;
     }
 
-    function contentRow(p, nested) {
+    function isBatchImported(docPc) {
+      return !!(docPc && docPc.connect && (docPc.connect.status === 'imported' || docPc.connect.status === 'downloaded'));
+    }
+
+    function isCancelledPc(p) {
+      return !!(p && (p.status === 'Withdrawn' || p.connectSyncStatus === 'cancelled'));
+    }
+
+    function contentRow(p, nested, batchImported) {
       const connectChip = nested ? '—' : (window.KSEditorConnect ? KSEditorConnect.statusChip(p.connect, chip) : '—');
+      const canApplyIndiv = nested && batchImported && !isCancelledPc(p) && p.status !== 'Applied';
       return `<tr class="border-t border-light-outline-subtle hover:bg-light-surface-subtle/50 ${nested ? 'bg-light-surface-wave/40' : ''}" data-row="${esc(p.id)}">
         <td class="px-md py-sm ${nested ? 'pl-10' : ''}">
           <div class="flex items-start gap-sm">
@@ -520,6 +530,7 @@
         <td class="px-md py-sm text-light-on-surface-muted"><span class="block">${esc(p.modifiedBy)}</span><span class="text-label-sm">${esc(p.modifiedAt)}</span></td>
         <td class="px-md py-sm whitespace-nowrap">
           <button type="button" data-open="${esc(p.id)}" class="text-label-sm text-light-primary hover:underline mr-sm">Open</button>
+          ${canApplyIndiv ? `<button type="button" data-apply-pc="${esc(p.id)}" class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">Apply</button>` : ''}
           ${nested ? '' : connectActions(p.id, 'content')}
         </td>
       </tr>`;
@@ -557,6 +568,8 @@
         return docPc.status || 'Open';
       })();
       if (st.status !== 'all' && !kids.length && statusRollup !== st.status) return '';
+      const batchImported = isBatchImported(docPc);
+      const pendingApplyKids = allKids.filter((k) => !isCancelledPc(k) && k.status !== 'Applied');
       return `<tbody class="border-t-2 border-light-outline-subtle">
         <tr class="bg-[#F0E4FD]/35" data-docpc="${esc(docPc.id)}">
           <td class="px-md py-sm">
@@ -573,9 +586,14 @@
           <td class="px-md py-sm text-light-on-surface-muted">—</td>
           <td class="px-md py-sm">${connectChip}</td>
           <td class="px-md py-sm text-light-on-surface-muted"><span class="block">${esc(docPc.modifiedBy || docPc.createdBy)}</span><span class="text-label-sm">${esc(docPc.modifiedAt || docPc.createdAt)}</span></td>
-          <td class="px-md py-sm whitespace-nowrap">${connectActions(docPc.id, 'doc')}</td>
+          <td class="px-md py-sm whitespace-nowrap">
+            <div class="flex flex-col items-start gap-xs">
+              ${batchImported && pendingApplyKids.length ? `<button type="button" data-apply-all="${esc(docPc.id)}" class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">Apply all (${pendingApplyKids.length})</button>` : ''}
+              ${connectActions(docPc.id, 'doc')}
+            </div>
+          </td>
         </tr>
-        ${open ? (kids.length ? kids.map((k) => contentRow(k, true)).join('') : `<tr class="bg-light-surface-wave/40"><td colspan="6" class="px-md py-sm pl-14 text-body-sm text-light-on-surface-muted">No content proposed changes match the current filters.</td></tr>`) : ''}
+        ${open ? (kids.length ? kids.map((k) => contentRow(k, true, batchImported)).join('') : `<tr class="bg-light-surface-wave/40"><td colspan="6" class="px-md py-sm pl-14 text-body-sm text-light-on-surface-muted">No content proposed changes match the current filters.</td></tr>`) : ''}
       </tbody>`;
     }
 
@@ -913,6 +931,26 @@
       }));
       main.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
         openEditor(S.proposedChanges.find((p) => p.id === b.dataset.open));
+      }));
+      main.querySelectorAll('[data-apply-pc]').forEach((b) => b.addEventListener('click', () => {
+        const p = (S.proposedChanges || []).find((x) => x.id === b.dataset.applyPc);
+        if (!p || isCancelledPc(p)) return;
+        p.status = 'Applied';
+        p.modifiedBy = ME;
+        p.modifiedAt = stamp();
+        persist(); paint();
+        KS.toast(`Applied proposed change “${p.title}”.`);
+      }));
+      main.querySelectorAll('[data-apply-all]').forEach((b) => b.addEventListener('click', () => {
+        const batch = (S.docPcBatches || []).find((x) => x.id === b.dataset.applyAll);
+        if (!batch) return;
+        const kids = childrenOf(batch).filter((k) => !isCancelledPc(k) && k.status !== 'Applied');
+        kids.forEach((k) => { k.status = 'Applied'; k.modifiedBy = ME; k.modifiedAt = stamp(); });
+        batch.status = 'Applied';
+        batch.modifiedBy = ME;
+        batch.modifiedAt = stamp();
+        persist(); paint();
+        KS.toast(`Applied ${kids.length} proposed ${kids.length === 1 ? 'change' : 'changes'} for “${batch.title || batch.name}”.`);
       }));
     }
 
