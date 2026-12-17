@@ -25,10 +25,10 @@
   }
 
   function statusChip(connect, chip) {
-    if (!connect || !connect.workspaceUuid) return chip('Not linked', 'neutral');
-    if (connect.status === 'uploaded') return chip('Uploaded to Connect', 'info');
+    if (!connect || !connect.workspaceUuid) return chip('Not in Connect', 'neutral');
+    if (connect.status === 'uploaded') return chip('Current version loaded to Connect', 'info');
     if (connect.status === 'downloaded' || connect.status === 'imported') return chip('Imported from Connect', 'success');
-    return chip('Workspace linked', 'purple');
+    return chip('Workspace linked (not uploaded)', 'purple');
   }
 
   function wasUploaded(connect) {
@@ -71,6 +71,8 @@
       target, /* document or content PC record */
       scopeLabel = 'proposed change',
       onChange,
+      onUpload,
+      onImport,
     } = ctx;
     if (!target) return;
     const c = ensureConnect(target);
@@ -164,12 +166,17 @@
       }
       if (act === 'upload') {
         if (!requireWs()) return;
+        const people = (box.querySelector('#ocPeople').value || '').split(',').map((s) => s.trim()).filter(Boolean);
+        c.participants = people;
         c.status = 'uploaded';
         c.lastUploadAt = stamp();
-        if (target.kind === 'document' || target.itemCount != null) {
-          /* Document PC upload is handled on the manage screen for child statuses */
-        } else if (!target.connectSyncStatus || target.connectSyncStatus === 'uploaded-as-doc') {
-          /* Standalone content upload — import still required for sync status */
+        if (typeof onUpload === 'function') {
+          const shouldClose = onUpload(c, target, box);
+          if (shouldClose) {
+            const dlg = box.closest('dialog');
+            if (dlg && dlg.open) dlg.close();
+          }
+          return;
         }
         box.querySelector('#ocStatus').innerHTML = `Uploaded to <b>${esc(c.workspaceName)}</b> at ${esc(c.lastUploadAt)} (simulates Connect Integration Upload Batch).`;
         const impBtn = box.querySelector('[data-oc="download"]');
@@ -185,6 +192,12 @@
         }
         c.status = 'imported';
         c.lastDownloadAt = stamp();
+        if (typeof onImport === 'function') {
+          onImport(c, target, box);
+          const dlg = box.closest('dialog');
+          if (dlg && dlg.open) dlg.close();
+          return;
+        }
         /* Mark that content may have been refreshed from Connect */
         if (target.kind !== 'document' && target.bodyHtml) {
           target.wordSync = 'synced';

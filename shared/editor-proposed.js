@@ -450,6 +450,11 @@
     }
 
     function newDialog() {
+      if (S.sel && S.sel.kind === 'document') {
+        const docId = (ctx.DOC && ctx.DOC.id) || '2749165';
+        window.location.href = `proposed-changes.html?doc=${encodeURIComponent(docId)}&new=1`;
+        return;
+      }
       const curSecId = S.sel.secId || S.sel.id || (ctx.defaultSec || 'about');
       const curSec = secEl(curSecId);
       const body = `<div class="flex flex-col gap-md">

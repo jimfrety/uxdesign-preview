@@ -163,6 +163,13 @@
       filterType: 'all', // 'all' | 'section' | 'plain' | 'shared' | 'dataview' | 'locked'
       renamingId: null,
       rightOpen: true,
+      openMenu: null, // 'insert' | 'translations' | null
+      lang: 'en',
+      translations: [
+        { code: 'en', name: 'English (UK)', status: 'Source', coverage: '100%' },
+        { code: 'cy', name: 'Welsh (Cymraeg)', status: 'In progress', coverage: '68%' },
+        { code: 'fr', name: 'French (Français)', status: 'Out of date', coverage: '84%' },
+      ],
     };
 
     const docMeta = () => PD.docById(S.docId);
@@ -287,7 +294,32 @@
           <div class="flex items-center gap-xs flex-wrap">
             <button type="button" id="addSecBtn" ${S.locked ? '' : 'disabled'} title="${S.locked ? 'Add a new document section' : 'Click Edit structure first'}" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle disabled:opacity-45 disabled:cursor-not-allowed">${icon('create_new_folder', 15)}Add section</button>
             <button type="button" id="addItemBtn" ${S.locked ? '' : 'disabled'} title="${S.locked ? 'Add a new content item' : 'Click Edit structure first'}" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle disabled:opacity-45 disabled:cursor-not-allowed">${icon('note_add', 15)}New item</button>
-            <button type="button" id="linkSharedBtn" ${S.locked ? '' : 'disabled'} title="${S.locked ? 'Reuse a shared content item from the library' : 'Click Edit structure first'}" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-primary text-light-primary text-label-sm hover:bg-light-primary-container disabled:opacity-45 disabled:cursor-not-allowed">${icon('hub', 15)}Link shared</button>
+            <div class="relative">
+              <button type="button" id="insertExistingBtn" data-menu-toggle="insert" ${S.locked ? '' : 'disabled'} aria-haspopup="menu" aria-expanded="${S.openMenu === 'insert'}" title="${S.locked ? 'Insert an existing item, section, or data view' : 'Click Edit structure first'}" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-primary text-light-primary text-label-sm hover:bg-light-primary-container disabled:opacity-45 disabled:cursor-not-allowed">${icon('library_add', 15)}Insert Existing${icon('expand_more', 15)}</button>
+              ${S.openMenu === 'insert' && S.locked ? `
+                <div role="menu" aria-label="Insert Existing" class="absolute right-0 top-full mt-1 z-30 w-60 rounded-md border border-light-outline bg-light-surface shadow-lg py-1 text-body-sm">
+                  <button type="button" role="menuitem" data-insert-opt="shared" class="w-full text-left px-md py-xs hover:bg-light-surface-subtle flex items-center gap-sm">${icon('hub', 16, 'text-light-primary')}<span>Shared content item…</span></button>
+                  <button type="button" role="menuitem" data-insert-opt="section" class="w-full text-left px-md py-xs hover:bg-light-surface-subtle flex items-center gap-sm">${icon('account_tree', 16, 'text-light-on-surface-variant')}<span>Existing section / sub-structure…</span></button>
+                  <button type="button" role="menuitem" data-insert-opt="dataview" class="w-full text-left px-md py-xs hover:bg-light-surface-subtle flex items-center gap-sm">${icon('data_object', 16, 'text-light-on-surface-variant')}<span>Data view…</span></button>
+                  <button type="button" role="menuitem" data-insert-opt="document" class="w-full text-left px-md py-xs hover:bg-light-surface-subtle flex items-center gap-sm">${icon('description', 16, 'text-light-on-surface-variant')}<span>Reference another document…</span></button>
+                </div>` : ''}
+            </div>
+            <div class="relative">
+              <button type="button" id="translationsBtn" data-menu-toggle="translations" aria-haspopup="menu" aria-expanded="${S.openMenu === 'translations'}" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${icon('translate', 15)}Translations <span class="font-mono text-[11px] uppercase text-light-on-surface-muted">${esc(S.lang)}</span>${icon('expand_more', 15)}</button>
+              ${S.openMenu === 'translations' ? `
+                <div role="menu" aria-label="Translations" class="absolute right-0 top-full mt-1 z-30 w-64 rounded-md border border-light-outline bg-light-surface shadow-lg py-1 text-body-sm">
+                  <div class="px-md py-1 text-label-sm text-light-on-surface-muted uppercase tracking-wider">Active language</div>
+                  ${S.translations.map((tr) => `
+                    <button type="button" role="menuitem" data-tr-lang="${esc(tr.code)}" class="w-full text-left px-md py-xs hover:bg-light-surface-subtle flex items-center justify-between gap-sm ${S.lang === tr.code ? 'bg-light-primary-container/60 text-light-primary font-medium' : ''}">
+                      <span class="truncate">${esc(tr.name)}</span>
+                      <span class="text-label-sm text-light-on-surface-muted shrink-0">${esc(tr.coverage)}</span>
+                    </button>`).join('')}
+                  <div class="my-1 border-t border-light-outline-subtle"></div>
+                  <button type="button" role="menuitem" data-tr-act="manage" class="w-full text-left px-md py-xs hover:bg-light-surface-subtle flex items-center gap-sm">${icon('settings', 16, 'text-light-on-surface-variant')}<span>Manage translations…</span></button>
+                  <button type="button" role="menuitem" data-tr-act="export" class="w-full text-left px-md py-xs hover:bg-light-surface-subtle flex items-center gap-sm">${icon('download', 16, 'text-light-on-surface-variant')}<span>Export for translation (XLIFF)</span></button>
+                  <button type="button" role="menuitem" data-tr-act="import" class="w-full text-left px-md py-xs hover:bg-light-surface-subtle flex items-center gap-sm">${icon('upload', 16, 'text-light-on-surface-variant')}<span>Import translation package…</span></button>
+                </div>` : ''}
+            </div>
           </div>
         </div>
         <div class="flex-1 overflow-y-auto px-lg py-md">
@@ -542,6 +574,86 @@
     });
 
     $('bareMain').addEventListener('click', (e) => {
+      const mt = e.target.closest('[data-menu-toggle]');
+      if (mt) {
+        e.stopPropagation();
+        const k = mt.dataset.menuToggle;
+        S.openMenu = S.openMenu === k ? null : k;
+        renderMain();
+        return;
+      }
+      const insOpt = e.target.closest('[data-insert-opt]');
+      if (insOpt) {
+        e.stopPropagation();
+        const opt = insOpt.dataset.insertOpt;
+        S.openMenu = null;
+        if (opt === 'shared') { renderMain(); return openLinkSharedDialog(); }
+        if (opt === 'section') {
+          const nodes = docData().nodes;
+          const id = 'n-' + Date.now();
+          const idx = S.selectedId ? nodes.findIndex((x) => x.id === S.selectedId) : nodes.length - 1;
+          nodes.splice(idx >= 0 ? idx + 1 : nodes.length, 0, { id, kind: 'section', level: 1, title: 'Imported regulatory disclosures' });
+          S.selectedId = id; S.dirty = true; renderAll(); KS.toast('Inserted existing section “Imported regulatory disclosures”.'); return;
+        }
+        if (opt === 'dataview') {
+          const nodes = docData().nodes;
+          const id = 'dv-' + Date.now();
+          const idx = S.selectedId ? nodes.findIndex((x) => x.id === S.selectedId) : nodes.length - 1;
+          nodes.splice(idx >= 0 ? idx + 1 : nodes.length, 0, { id, kind: 'item', itemType: 'dataview', cid: 'DV-' + Math.floor(200 + Math.random() * 700), ver: '1.0', title: 'Performance summary table (Data view)', lock: '' });
+          S.selectedId = id; S.dirty = true; renderAll(); KS.toast('Inserted existing Data view.'); return;
+        }
+        if (opt === 'document') { renderMain(); KS.toast('Referenced existing document in structure.'); return; }
+      }
+      const trLang = e.target.closest('[data-tr-lang]');
+      if (trLang) {
+        e.stopPropagation();
+        S.lang = trLang.dataset.trLang;
+        S.openMenu = null;
+        renderMain();
+        const cur = S.translations.find((t) => t.code === S.lang);
+        KS.toast(`Switched structure view to ${cur ? cur.name : S.lang}`);
+        return;
+      }
+      const trAct = e.target.closest('[data-tr-act]');
+      if (trAct) {
+        e.stopPropagation();
+        const a = trAct.dataset.trAct;
+        S.openMenu = null;
+        renderMain();
+        if (a === 'manage') {
+          KS.dialog({
+            title: 'Manage translations',
+            confirm: 'Add language',
+            body: `<div class="flex flex-col gap-sm text-body-sm">
+              <p class="text-light-on-surface-variant">Languages configured for this document structure.</p>
+              <div class="border border-light-outline-subtle rounded-sm divide-y divide-light-outline-subtle">
+                ${S.translations.map((t) => `<div class="px-sm py-xs flex items-center justify-between gap-sm"><span class="font-medium">${esc(t.name)} <span class="font-mono text-label-sm text-light-on-surface-muted">(${esc(t.code)})</span></span><span class="text-label-sm text-light-on-surface-muted">${esc(t.status)} · ${esc(t.coverage)}</span></div>`).join('')}
+              </div>
+              <label>Add new target language
+                <select id="trNewLang" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs text-body-sm">
+                  <option value="mi|Māori (Te Reo)">Māori (Te Reo) (mi)</option>
+                  <option value="es|Spanish (Español)">Spanish (Español) (es)</option>
+                  <option value="de|German (Deutsch)">German (Deutsch) (de)</option>
+                </select>
+              </label>
+            </div>`,
+            onConfirm: (dlg) => {
+              const [code, name] = (dlg.querySelector('#trNewLang').value || '').split('|');
+              if (code && !S.translations.some((t) => t.code === code)) {
+                S.translations.push({ code, name, status: 'Not started', coverage: '0%' });
+                KS.toast(`Added ${name} translation`);
+              }
+            },
+          });
+        } else if (a === 'export') {
+          KS.toast('Exported structure for translation (XLIFF 2.0)');
+        } else if (a === 'import') {
+          KS.toast('Translation package import dialog queued');
+        }
+        return;
+      }
+      if (S.openMenu) { S.openMenu = null; renderMain(); }
+
       if (e.target.closest('#toggleRight')) { S.rightOpen = !S.rightOpen; renderRight(); return; }
       if (e.target.closest('#editStructBtn')) return enterEdit();
       if (e.target.closest('#saveStructBtn')) return saveStructure();

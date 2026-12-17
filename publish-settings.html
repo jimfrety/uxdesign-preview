@@ -6,7 +6,7 @@
   <title>Publishing settings — Objective Keystone</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700&family=Source+Code+Pro:wght@400;500&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com?plugins=forms"></script>
   <script src="shared/tailwind-config.js"></script>
   <script src="shared/ks.js"></script>
@@ -16,7 +16,7 @@
     .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20; vertical-align: middle; line-height: 1; }
   </style>
 </head>
-<body class="bg-light-surface text-light-on-surface font-sans antialiased">
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
   <div id="app"></div>
 
   <script>
@@ -25,7 +25,7 @@
     const { esc, icon, chip } = KS;
     const $ = (id) => document.getElementById(id);
     const PD = window.KSPublishData;
-    const STORE_KEY = 'ks.publish.settings.v2';
+    const STORE_KEY = 'ks.publish.settings.v4';
 
     const params = new URLSearchParams(location.search);
     const initialDocId = params.get('doc') || 'pds';
@@ -33,41 +33,147 @@
 
     KS.mountShell(initialMeta.isKeyplan ? 'Keyplan editor' : initialMeta.id === 'dtp' ? 'DTP editor' : 'Editor', { bare: true });
 
-    const STYLESHEETS = [
-      'MyOrg FSI Fact Sheet v4.2',
-      'MyOrg Corporate Brand 2026',
-      'Victorian Planning Scheme (DTP Ordinance)',
-      'Keyplan Regional Plan (Consultation Web + PDF)',
-      'Keyplan Exhibition Consultation',
+    const NUM_FROM = ['Document', 'Document - Section', 'Document - Section - Sub Section', 'Section', 'Section - Sub Section'];
+    const NUM_FMT  = ['1', 'a', 'A', 'i', 'I'];
+    const ALIGN_OPTS = ['Default', 'Left', 'Centre', 'Right'];
+    const BREAK_OPTS = ['None - Continuous document', 'New Page', 'Start on Odd', 'Start on Even'];
+    const FONT_FAMILIES = ['Noto Sans', 'Arial', 'Calibri', 'Georgia', 'PT Serif', 'Helvetica Neue'];
+    const BOX_TYPES = [
+      { key: 'box',       label: 'Custom box', defTitle: 'Box',       defBg: '#F4F6FA', defBorder: '#3560C1' },
+      { key: 'policy',    label: 'Policy',     defTitle: 'Policy',    defBg: '#EBF3FE', defBorder: '#1D4ED8' },
+      { key: 'statement', label: 'Statement',  defTitle: 'Statement', defBg: '#ECFDF5', defBorder: '#0E8A7D' },
+      { key: 'question',  label: 'Question',   defTitle: 'Question',  defBg: '#FEF3C7', defBorder: '#B45309' },
+      { key: 'site',      label: 'Site',       defTitle: 'Site',      defBg: '#F3E8FF', defBorder: '#6B21A8' },
+      { key: 'issue',     label: 'Issue',      defTitle: 'Issue',     defBg: '#FEE2E2', defBorder: '#B91C1C' },
+      { key: 'option',    label: 'Option',     defTitle: 'Option',    defBg: '#E0F2FE', defBorder: '#0369A1' },
     ];
+    const TOC_LISTING_TYPES = ['None', 'Table', 'Figure', 'Map', 'Box', 'Policy', 'Statement', 'Question', 'Site', 'Issue', 'Option'];
+
+    const PRESETS = {
+      document: ['MyOrg Standard Document Preset (v2.4)', 'Short Form PDS — ASIC RG 97 (v3.1)', 'Keyplan Consultation Preset (v1.8)'],
+      pdf:      ['Print-Ready PDF CMYK (v4.0)', 'Accessible Web PDF/UA (v2.1)', 'Draft Review PDF with Comments (v1.3)'],
+      pdfTpl:   ['Corporate Cover & Running Header (v2.0)', 'Statutory Plain A4 Layout (v1.4)', 'Board Pack Landscape Layout (v1.1)'],
+      region:   ['Standard Region Numbering (v1.5)', 'Continuous Chapter Region (v1.2)'],
+    };
 
     const DEFAULTS = (d) => {
-      const isDtp = d.id === 'dtp';
       const isKp = !!d.isKeyplan;
+      const boxDefaults = {};
+      BOX_TYPES.forEach((b) => {
+        boxDefaults[`${b.key}Title`] = b.defTitle;
+        boxDefaults[`${b.key}NumberFrom`] = 'Document - Section';
+        boxDefaults[`${b.key}Bg`] = b.defBg;
+        boxDefaults[`${b.key}TitleColour`] = b.defBorder;
+      });
       return {
-        defaultFormat: isKp ? 'portal' : 'printRgb',
-        stylesheet: isKp
-          ? 'Keyplan Regional Plan (Consultation Web + PDF)'
-          : isDtp
-            ? 'Victorian Planning Scheme (DTP Ordinance)'
-            : 'MyOrg FSI Fact Sheet v4.2',
-        pageSize: 'A4 Portrait',
-        bleedMm: '3',
-        cropMarks: !isKp,
-        headerText: '{docName} · v{version}',
-        footerText: isDtp ? 'Planning Scheme Ordinance · Page {page} of {pages}' : 'Page {page} of {pages} · Confidential',
-        tocDepth: '2',
-        numbering: isDtp ? 'clause' : 'decimal',
-        includeCover: !isDtp && !isKp,
-        accessiblePdfDefault: true,
-        enforceAltText: true,
-        appendCertificates: false,
-        watermarkDraft: 'DRAFT — NOT FOR DISTRIBUTION',
-        missingFieldPolicy: 'token',
-        batchFilePattern: '{docName}_{stakeholderName}_{date}',
-        includeSystemNotes: false,
-        showClauseHistory: true,
-        gazettalStamp: 'Exhibition Draft — Subject to Ministerial Approval',
+        /* Presets */
+        docPreset: PRESETS.document[0],
+        pdfPreset: PRESETS.pdf[0],
+        pdfTplPreset: PRESETS.pdfTpl[0],
+        regionPreset: PRESETS.region[0],
+        /* Document Settings — CONTENT */
+        hideIncompleteTasks: true,
+        hideRejectedTasks: true,
+        outputComments: false,
+        boxAlwaysLabel: true,
+        outputLinkTitles: true,
+        publishStrikeout: false,
+        ...boxDefaults,
+        /* Document Settings — LAYOUT */
+        alignImages: 'Default',
+        captionPosition: 'After',
+        alignTables: 'Default',
+        numberColumns: '1',
+        orientation: 'Portrait',
+        /* Document Settings — NUMBERING */
+        footnoteFrom: 'Document',
+        imageNumberFrom: 'Document - Section',
+        tableNumberFrom: 'Document - Section',
+        numberHeadings: true,
+        footnoteNumberFormat: '1',
+        tablenoteNumberFormat: 'a',
+        /* Document Settings — SECTION & STYLING */
+        sectionColour1: '#3560C1',
+        sectionColour2: '#00928F',
+        sectionColour3: '#6B21A8',
+        chapterImage: 'None',
+        roundedBoxCorners: true,
+        roundedBoxLineThickness: '0.5',
+        roundedBoxCornersRadius: '2',
+        captionBold: true,
+        /* PDF Settings — CONTENT */
+        pdfStaticText: `${d.name} · Copyright © 2026 MyOrg`,
+        pdfFrontCover: !isKp,
+        pdfFrontCoverImage: 'Corporate_Front_Cover_2026.pdf',
+        pdfBackCover: false,
+        pdfBackCoverImage: 'Corporate_Back_Cover_2026.pdf',
+        pdfCropMarks: false,
+        pdfDraftMode: false,
+        pdfChapterTitles: true,
+        pdfTocMode: 'Standard indented',
+        pdfIndexMode: 'Two-column alphabetical',
+        /* PDF Settings — FONT */
+        baseFontFamily: 'Noto Sans',
+        baseFontSize: '10',
+        baseFontColor: '#32373F',
+        chapterFontFamily: 'Noto Sans',
+        chapterFontSize: '18',
+        sectionFontFamily: 'Noto Sans',
+        sectionFontSize: '14',
+        captionFontSize: '9',
+        footnoteFontSize: '8',
+        highlightFontColor: '#281800',
+        highlightBgColor: '#FEF08A',
+        /* PDF Settings — LAYOUT */
+        paperWidth: '210',
+        paperHeight: '297',
+        marginTop: '20',
+        marginBottom: '20',
+        marginInner: '22',
+        marginOuter: '18',
+        headerSpace: '12',
+        footerSpace: '12',
+        columnGap: '6',
+        chapterBreaks: 'New Page',
+        paraJustify: false,
+        lineHeightRatio: '1.4',
+        lineHeightShifts: 'Consider Shifts',
+        paraIndent: '0',
+        paraNumberIndent: '10',
+        boxKeep: true,
+        orphans: '2',
+        widows: '2',
+        /* PDF Settings — STYLING */
+        chapterTitleColorTitles: true,
+        chapterTitleColorBullets: false,
+        chapterTitleColorParaNum: false,
+        useChapterColoursToc: true,
+        /* Region Settings */
+        regionStart: 'No',
+        chapterStart: 'Part of a page with chapter text starting below',
+        paraNumberFrom: 'Document - Section',
+        sectionNumbering: true,
+        pageNumberFormat: '1',
+        chapterNumberFormat: '1',
+        initialPageNumber: '',
+        initialChapterNumber: '1',
+        chapterNumberTitle: 'Section',
+        chapterNumberPunctuation: '.',
+        regionChapterColour: '#3560C1',
+        regionTitleInToc: true,
+        /* Table of Contents Settings */
+        tocDepth: '3',
+        tocExtras: [
+          { listing: 'Table', title: 'List of Tables' },
+          { listing: 'Figure', title: 'List of Figures' },
+          { listing: 'Policy', title: 'Index of Policies' },
+          { listing: 'Map', title: 'List of Maps' },
+          { listing: 'None', title: '' },
+          { listing: 'None', title: '' },
+          { listing: 'None', title: '' },
+          { listing: 'None', title: '' },
+        ],
+        /* Keyplan Comment Points */
         portalTheme: 'Taranaki Regional Consultation Portal (WCAG AA)',
         commentPointPrefix: 'CP-',
         autoCommentPoints: true,
@@ -76,17 +182,17 @@
     };
 
     function loadStore() {
-      try {
-        const raw = sessionStorage.getItem(STORE_KEY);
-        if (raw) return JSON.parse(raw);
-      } catch (e) {}
+      try { const raw = sessionStorage.getItem(STORE_KEY); if (raw) return JSON.parse(raw); } catch (e) {}
       return {};
     }
     const savedMap = loadStore();
 
     const S = {
       docId: initialMeta.id,
-      section: 'output',
+      nodeId: 'doc',          // 'doc' | 'reg-1' | 'sec-1' | 'sec-2'
+      tab: 'document',        // 'document' | 'pdf' | 'region' | 'toc' | 'pdf-template' | 'comment-points'
+      subTab: 'content',      // sub-group within Document / PDF
+      treeQ: '',
       dirty: false,
       draft: null,
     };
@@ -94,43 +200,106 @@
     const docMeta = () => PD.docById(S.docId);
     function initDraft() {
       const d = docMeta();
-      S.draft = { ...DEFAULTS(d), ...(savedMap[d.id] || {}) };
+      const base = DEFAULTS(d);
+      S.draft = { ...base, ...(savedMap[d.id] || {}), tocExtras: structuredClone((savedMap[d.id] && savedMap[d.id].tocExtras) || base.tocExtras) };
       S.dirty = false;
     }
     initDraft();
 
-    function sectionsFor(d) {
-      const list = [
-        { id: 'output', icon: 'output', label: 'Output & templates', desc: 'Default format, stylesheet and page setup' },
-        { id: 'layout', icon: 'format_list_numbered', label: 'Headers, footers & numbering', desc: 'Running furniture, TOC depth and numbering' },
-        { id: 'compliance', icon: 'verified_user', label: 'Accessibility & compliance', desc: 'PDF/UA tagging, certificates and watermarks' },
+    function treeNodes(d) {
+      return [
+        { id: 'doc',   kind: 'document', indent: 0, icon: 'description', label: d.name, badge: 'Document' },
+        { id: 'reg-1', kind: 'region',   indent: 1, icon: 'folder_open', label: 'Main Body Region', badge: 'Region' },
+        { id: 'sec-1', kind: 'section',  indent: 2, icon: 'article',     label: '1. Overview & Objectives', badge: 'Section' },
+        { id: 'sec-2', kind: 'section',  indent: 2, icon: 'article',     label: '2. Policy Framework & Fees', badge: 'Section' },
+        { id: 'reg-2', kind: 'region',   indent: 1, icon: 'folder_open', label: 'Appendices Region', badge: 'Region' },
       ];
-      if (d.isDynamic) {
-        list.push({ id: 'dynamic', icon: 'data_object', label: 'Dynamic & batch naming', desc: 'Missing field rules and stakeholder filenames' });
-      }
-      if (d.id === 'dtp') {
-        list.push({ id: 'ordinance', icon: 'gavel', label: 'Planning & ordinance', desc: 'System notes, clause history and gazettal footer' });
-      }
-      if (d.isKeyplan) {
-        list.push({ id: 'portal', icon: 'public', label: 'Portal & comment points', desc: 'Keyplan consultation portal and anchor defaults' });
-      }
+    }
+
+    function mainTabs(d) {
+      const list = [
+        { id: 'document',     icon: 'description',    label: 'Document Settings' },
+        { id: 'pdf',          icon: 'picture_as_pdf', label: 'PDF Settings' },
+        { id: 'region',       icon: 'view_agenda',    label: 'Region Settings' },
+        { id: 'toc',          icon: 'toc',            label: 'Table of Contents' },
+        { id: 'pdf-template', icon: 'style',          label: 'PDF Template' },
+      ];
+      if (d.isKeyplan) list.push({ id: 'comment-points', icon: 'pin_drop', label: 'Comment Points' });
       return list;
     }
 
-    function previewTokens(str, d) {
-      return String(str || '')
-        .replaceAll('{docName}', d.name)
-        .replaceAll('{version}', d.version)
-        .replaceAll('{page}', '3')
-        .replaceAll('{pages}', '24');
-    }
+    const SUB_TABS = {
+      document: [
+        { id: 'content',   label: 'CONTENT' },
+        { id: 'layout',    label: 'LAYOUT' },
+        { id: 'numbering', label: 'NUMBERING' },
+        { id: 'section',   label: 'SECTION' },
+        { id: 'styling',   label: 'STYLING' },
+      ],
+      pdf: [
+        { id: 'content', label: 'CONTENT' },
+        { id: 'font',    label: 'FONT' },
+        { id: 'layout',  label: 'LAYOUT' },
+        { id: 'styling', label: 'STYLING' },
+      ],
+    };
+
+    /* Helpers */
+    const selField = (name, label, opts, val, help = '') => `
+      <div>
+        <label for="f_${name}" class="block text-label-md font-medium mb-1">${esc(label)}</label>
+        <select id="f_${name}" name="${name}" class="w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+          ${opts.map((o) => {
+            const [ov, ol] = Array.isArray(o) ? o : [o, o];
+            return `<option value="${esc(ov)}" ${String(val) === String(ov) ? 'selected' : ''}>${esc(ol)}</option>`;
+          }).join('')}
+        </select>
+        ${help ? `<p class="text-[11px] text-light-on-surface-muted mt-0.5">${esc(help)}</p>` : ''}
+      </div>`;
+
+    const txtField = (name, label, val, opts = {}) => `
+      <div>
+        <label for="f_${name}" class="block text-label-md font-medium mb-1">${esc(label)}</label>
+        <input id="f_${name}" name="${name}" type="${opts.type || 'text'}" value="${esc(val ?? '')}" ${opts.placeholder ? `placeholder="${esc(opts.placeholder)}"` : ''} class="w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm ${opts.mono ? 'font-mono' : ''} focus:border-light-primary focus:ring-0" />
+        ${opts.help ? `<p class="text-[11px] text-light-on-surface-muted mt-0.5">${esc(opts.help)}</p>` : ''}
+      </div>`;
+
+    const chkField = (name, label, checked, help = '') => `
+      <label class="flex items-start gap-sm text-body-sm cursor-pointer">
+        <input type="checkbox" name="${name}" ${checked ? 'checked' : ''} class="mt-0.5 rounded-xs" />
+        <span><span class="block text-light-on-surface">${esc(label)}</span>${help ? `<span class="block text-[11px] text-light-on-surface-muted">${esc(help)}</span>` : ''}</span>
+      </label>`;
+
+    const colorField = (name, label, val) => `
+      <div class="flex items-center justify-between gap-sm rounded-sm border border-light-outline-subtle bg-light-surface-subtle/50 px-sm py-xs">
+        <label for="f_${name}" class="text-body-sm text-light-on-surface">${esc(label)}</label>
+        <div class="flex items-center gap-xs shrink-0">
+          <input id="f_${name}" name="${name}" type="color" value="${esc(val || '#3560C1')}" class="w-7 h-7 rounded-xs border border-light-outline-input p-0.5 cursor-pointer bg-light-surface" />
+          <span class="font-mono text-mono-sm text-light-on-surface-muted uppercase w-16">${esc(val || '#3560C1')}</span>
+        </div>
+      </div>`;
+
+    const card = (title, desc, body) => `
+      <fieldset class="rounded-md border border-light-outline-subtle bg-light-surface p-lg flex flex-col gap-md">
+        <legend class="sr-only">${esc(title)}</legend>
+        <div>
+          <h2 class="text-title-sm text-light-on-surface">${esc(title)}</h2>
+          ${desc ? `<p class="text-body-sm text-light-on-surface-variant mt-0.5">${esc(desc)}</p>` : ''}
+        </div>
+        ${body}
+      </fieldset>`;
 
     $('bareMain').innerHTML = `
       <header id="psHeader" class="px-lg py-sm border-b border-light-outline-subtle bg-light-surface flex flex-wrap items-center justify-between gap-md shrink-0"></header>
+      <div id="psPresetBar" class="px-lg py-xs border-b border-light-outline-subtle bg-light-surface-subtle/60 flex flex-wrap items-center justify-between gap-sm shrink-0"></div>
       <div class="flex-1 flex min-h-0 overflow-hidden bg-light-surface-wave">
-        <nav id="psNav" aria-label="Publishing settings categories" class="w-64 shrink-0 border-r border-light-outline-subtle bg-light-surface p-sm overflow-y-auto"></nav>
-        <div class="flex-1 min-w-0 overflow-y-auto p-lg">
-          <form id="psForm" class="max-w-3xl mx-auto flex flex-col gap-lg" aria-labelledby="psHeading"></form>
+        <aside id="psTree" aria-label="Document structure navigator" class="w-64 shrink-0 border-r border-light-outline-subtle bg-light-surface flex flex-col overflow-hidden"></aside>
+        <div class="flex-1 min-w-0 flex flex-col overflow-hidden">
+          <div id="psTabs" class="px-lg pt-sm border-b border-light-outline-subtle bg-light-surface flex items-center gap-1 overflow-x-auto shrink-0"></div>
+          <div id="psSubTabs" class="px-lg py-xs border-b border-light-outline-subtle bg-light-surface-subtle/40 flex items-center gap-xs overflow-x-auto shrink-0"></div>
+          <div class="flex-1 min-w-0 overflow-y-auto p-lg">
+            <form id="psForm" class="max-w-4xl mx-auto flex flex-col gap-md" aria-labelledby="psHeading"></form>
+          </div>
         </div>
       </div>
     `;
@@ -144,217 +313,307 @@
           </a>
           <div class="min-w-0">
             <div class="flex items-center gap-xs text-label-sm text-light-on-surface-muted">
-              <span>${esc(d.path)}</span><span>·</span><span>ID ${esc(d.docId)}</span>
+              <span>${esc(d.path)}</span><span>·</span><span>Document ID: ${esc(d.docId)}</span>
             </div>
             <div class="flex items-center gap-sm flex-wrap">
               ${icon('tune', 20, 'text-light-primary shrink-0')}
-              <h1 id="psHeading" class="text-title-md truncate">Publishing settings</h1>
-              <label for="docSwitcher" class="sr-only">Switch document</label>
-              <select id="docSwitcher" class="rounded-sm border border-light-outline bg-light-surface pl-sm pr-xl py-0.5 text-body-sm font-medium text-light-on-surface focus:border-light-primary focus:ring-0">
-                ${PD.DOCUMENTS.map((doc) => `<option value="${esc(doc.id)}" ${doc.id === S.docId ? 'selected' : ''}>${esc(doc.name)}</option>`).join('')}
-              </select>
+              <h1 id="psHeading" class="text-title-md truncate">Publishing Settings — ${esc(d.name)}</h1>
               ${d.isKeyplan ? chip('Keyplan', 'info') : d.isDynamic ? chip('Dynamic', 'purple') : ''}
               ${S.dirty ? chip('Unsaved changes', 'warning') : chip('Saved', 'success')}
             </div>
           </div>
         </div>
         <div class="flex items-center gap-sm flex-wrap">
-          <a href="structure.html?doc=${esc(d.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('account_tree', 16)}Structure</a>
           <a href="publish.html?doc=${esc(d.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('publish', 16)}Publishing</a>
-          ${d.isKeyplan ? `<a href="comment-points.html?doc=${esc(d.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('pin_drop', 16)}Comment points</a>` : ''}
-          <button type="button" id="resetSettingsBtn" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('restart_alt', 16)}Reset defaults</button>
+          <button type="button" id="restorePresetBtn" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('restart_alt', 16)}Restore Preset</button>
           <button type="submit" form="psForm" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('save', 16)}Save settings</button>
         </div>
       `;
     }
 
-    function renderNav() {
-      const secs = sectionsFor(docMeta());
-      if (!secs.some((x) => x.id === S.section)) S.section = 'output';
-      $('psNav').innerHTML = `
-        <p class="px-sm py-xs text-label-sm font-semibold text-light-on-surface-muted uppercase tracking-wider">Settings</p>
-        <ul class="flex flex-col gap-1 mt-xs">
-          ${secs.map((s) => `
-            <li>
-              <button type="button" data-sec="${s.id}" aria-current="${S.section === s.id ? 'page' : 'false'}" class="w-full text-left px-sm py-2 rounded-md flex items-start gap-sm transition-colors ${S.section === s.id ? 'bg-light-primary-container text-light-primary font-medium' : 'text-light-on-surface hover:bg-light-surface-subtle'}">
-                ${icon(s.icon, 18, 'mt-0.5 shrink-0')}
-                <span class="min-w-0">
-                  <span class="block text-body-sm leading-snug">${esc(s.label)}</span>
-                  <span class="block text-[11px] font-normal text-light-on-surface-muted mt-0.5">${esc(s.desc)}</span>
-                </span>
+    function renderPresetBar() {
+      const v = S.draft;
+      const presetKey = S.tab === 'pdf' ? 'pdfPreset' : S.tab === 'region' ? 'regionPreset' : S.tab === 'pdf-template' ? 'pdfTplPreset' : 'docPreset';
+      const presetPool = S.tab === 'pdf' ? PRESETS.pdf : S.tab === 'region' ? PRESETS.region : S.tab === 'pdf-template' ? PRESETS.pdfTpl : PRESETS.document;
+      const node = treeNodes(docMeta()).find((n) => n.id === S.nodeId) || treeNodes(docMeta())[0];
+      $('psPresetBar').innerHTML = `
+        <div class="flex items-center gap-sm flex-wrap text-body-sm">
+          <span class="text-label-sm uppercase tracking-wider text-light-on-surface-muted">Scope:</span>
+          <span class="inline-flex items-center gap-1 px-sm py-0.5 rounded-sm bg-light-primary-container text-light-primary text-label-sm font-medium">${icon(node.icon, 14)}${esc(node.label)}</span>
+          <span class="text-light-outline-subtle">|</span>
+          <label for="presetPicker" class="text-label-sm text-light-on-surface-variant">Select Preset:</label>
+          <select id="presetPicker" data-preset-key="${presetKey}" class="rounded-sm border border-light-outline-input bg-light-surface pl-sm pr-xl py-0.5 text-body-sm focus:border-light-primary focus:ring-0">
+            ${presetPool.map((p) => `<option value="${esc(p)}" ${v[presetKey] === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}
+          </select>
+          <button type="button" id="addNewPresetBtn" class="inline-flex items-center gap-1 px-sm py-0.5 rounded-sm border border-light-outline bg-light-surface text-label-sm text-light-primary hover:bg-light-primary-container">${icon('add', 14)}Add New Preset</button>
+        </div>
+        <a href="settings.html" class="text-label-sm text-light-primary hover:underline inline-flex items-center gap-1">${icon('open_in_new', 14)}Manage presets in Settings → Templates</a>
+      `;
+    }
+
+    function renderTree() {
+      const q = S.treeQ.trim().toLowerCase();
+      const nodes = treeNodes(docMeta()).filter((n) => !q || n.label.toLowerCase().includes(q));
+      $('psTree').innerHTML = `
+        <div class="p-sm border-b border-light-outline-subtle">
+          <p class="px-xs pb-xs text-label-sm font-semibold text-light-on-surface-muted uppercase tracking-wider">Document Structure</p>
+          <input id="treeFilter" type="search" value="${esc(S.treeQ)}" placeholder="Filter structure…" class="w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-1 text-body-sm focus:border-light-primary focus:ring-0" />
+        </div>
+        <ul class="flex-1 overflow-y-auto p-xs flex flex-col gap-0.5">
+          ${nodes.map((n) => {
+            const on = S.nodeId === n.id;
+            const pad = n.indent === 0 ? 'pl-2' : n.indent === 1 ? 'pl-5' : 'pl-8';
+            return `<li>
+              <button type="button" data-node="${n.id}" class="w-full text-left ${pad} pr-2 py-1.5 rounded-sm flex items-center gap-xs text-body-sm transition-colors ${on ? 'bg-light-primary-container text-light-primary font-medium' : 'text-light-on-surface hover:bg-light-surface-subtle'}">
+                ${icon(n.icon, 16, 'shrink-0')}
+                <span class="truncate flex-1">${esc(n.label)}</span>
               </button>
-            </li>
-          `).join('')}
+            </li>`;
+          }).join('')}
         </ul>
       `;
     }
 
-    function card(title, desc, body) {
-      return `
-        <fieldset class="rounded-md border border-light-outline-subtle bg-light-surface p-lg flex flex-col gap-md">
-          <legend class="sr-only">${esc(title)}</legend>
-          <div>
-            <h2 class="text-title-sm text-light-on-surface">${esc(title)}</h2>
-            ${desc ? `<p class="text-body-sm text-light-on-surface-variant mt-0.5">${esc(desc)}</p>` : ''}
-          </div>
-          ${body}
-        </fieldset>
-      `;
+    function renderTabs() {
+      const tabs = mainTabs(docMeta());
+      if (!tabs.some((t) => t.id === S.tab)) S.tab = 'document';
+      $('psTabs').innerHTML = tabs.map((t) => {
+        const on = S.tab === t.id;
+        return `<button type="button" data-main-tab="${t.id}" class="px-md py-2 text-label-md border-b-2 inline-flex items-center gap-xs whitespace-nowrap transition-colors ${on ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">${icon(t.icon, 16)}${esc(t.label)}</button>`;
+      }).join('');
+
+      const subs = SUB_TABS[S.tab];
+      if (!subs) {
+        $('psSubTabs').classList.add('hidden');
+        $('psSubTabs').innerHTML = '';
+      } else {
+        $('psSubTabs').classList.remove('hidden');
+        if (!subs.some((x) => x.id === S.subTab)) S.subTab = subs[0].id;
+        $('psSubTabs').innerHTML = subs.map((s) => {
+          const on = S.subTab === s.id;
+          return `<button type="button" data-sub-tab="${s.id}" class="px-sm py-1 rounded-sm text-label-sm tracking-wider transition-colors ${on ? 'bg-light-primary-container text-light-primary font-semibold' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${esc(s.label)}</button>`;
+        }).join('');
+      }
     }
 
     function renderForm() {
       const d = docMeta(), v = S.draft;
       let html = '';
 
-      if (S.section === 'output') {
-        html = card('Default output & template', 'Applied automatically when authors open Publishing for this document.', `
+      if (S.tab === 'document') {
+        if (S.subTab === 'content') {
+          html = card('Content publishing rules', 'Control tasks, review comments, cross-reference titles, and strikeout text when publishing.', `
+            <div class="flex flex-col gap-sm">
+              ${chkField('hideIncompleteTasks', 'Hide incomplete tasks when publishing', v.hideIncompleteTasks)}
+              ${chkField('hideRejectedTasks', 'Hide rejected tasks when publishing', v.hideRejectedTasks)}
+              ${chkField('outputComments', 'Include comments in published document (works for PDF only)', v.outputComments)}
+              ${chkField('outputLinkTitles', 'Include destination titles in cross references', v.outputLinkTitles)}
+              ${chkField('publishStrikeout', 'Publish text with strike out', v.publishStrikeout)}
+              ${chkField('boxAlwaysLabel', 'Output titles for boxes that are not numbered', v.boxAlwaysLabel)}
+            </div>
+          `) + card('Box titles', 'Customise the label word rendered on each box type.', `
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-md">
+              ${BOX_TYPES.map((b) => txtField(`${b.key}Title`, `The title in ${b.label} boxes`, v[`${b.key}Title`])).join('')}
+            </div>
+          `);
+        } else if (S.subTab === 'layout') {
+          html = card('Document layout & alignment', 'Default alignment, captions, columns, and page orientation.', `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+              ${selField('orientation', 'The direction of the text on the page', ['Portrait', 'Landscape'], v.orientation)}
+              ${selField('numberColumns', 'Number of columns', ['1', '2', '3', '4'], v.numberColumns)}
+              ${selField('alignImages', 'Override alignment of block images', ALIGN_OPTS, v.alignImages)}
+              ${selField('alignTables', 'The default alignment of block tables', ALIGN_OPTS, v.alignTables)}
+              ${selField('captionPosition', 'Position of image and table captions', ['Before', 'After'], v.captionPosition)}
+            </div>
+          `);
+        } else if (S.subTab === 'numbering') {
+          html = card('Headings, footnotes & captions numbering', 'Configure numbering scope and formats across the document.', `
+            <div class="flex flex-col gap-md">
+              ${chkField('numberHeadings', 'Number headings in copy (H1 – H6)', v.numberHeadings)}
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+                ${selField('footnoteFrom', 'How footnotes are numbered', NUM_FROM, v.footnoteFrom)}
+                ${selField('footnoteNumberFormat', 'The format of footnotes', NUM_FMT, v.footnoteNumberFormat)}
+                ${selField('tablenoteNumberFormat', 'The format of tablenotes', NUM_FMT, v.tablenoteNumberFormat)}
+                ${selField('imageNumberFrom', 'How images are numbered', NUM_FROM, v.imageNumberFrom)}
+                ${selField('tableNumberFrom', 'How tables are numbered', NUM_FROM, v.tableNumberFrom)}
+              </div>
+            </div>
+          `) + card('Box numbering scope', 'Choose whether each box type resets per document, section, or sub-section.', `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+              ${BOX_TYPES.map((b) => selField(`${b.key}NumberFrom`, `How ${b.label} boxes are numbered`, NUM_FROM, v[`${b.key}NumberFrom`])).join('')}
+            </div>
+          `);
+        } else if (S.subTab === 'section') {
+          html = card('Section colours & images', 'Assign brand colours and banner images to top-level document sections.', `
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-sm">
+              ${colorField('sectionColour1', 'Section Colour 1', v.sectionColour1)}
+              ${colorField('sectionColour2', 'Section Colour 2', v.sectionColour2)}
+              ${colorField('sectionColour3', 'Section Colour 3', v.sectionColour3)}
+            </div>
+            ${selField('chapterImage', 'Section images', ['None', 'Use section start styles', 'Yes, use a PDF image', 'Yes, use a PDF image (no blank page)'], v.chapterImage)}
+          `);
+        } else if (S.subTab === 'styling') {
+          html = card('Captions & rounded box geometry', 'Controls border thickness, corner radius (PDF only), and caption weight.', `
+            <div class="flex flex-col gap-md">
+              <div class="flex flex-col gap-sm">
+                ${chkField('captionBold', 'Use bold text for captions', v.captionBold)}
+                ${chkField('roundedBoxCorners', 'Rounded corners on boxes (PDF only)', v.roundedBoxCorners)}
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+                ${txtField('roundedBoxLineThickness', 'Rounded boxes border thickness (mm)', v.roundedBoxLineThickness)}
+                ${txtField('roundedBoxCornersRadius', 'Rounded boxes corner radius (mm)', v.roundedBoxCornersRadius)}
+              </div>
+            </div>
+          `) + card('Box background & border colours', 'Set the background fill and title/border accent colour for every box type.', `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-sm">
+              ${BOX_TYPES.map((b) => `
+                ${colorField(`${b.key}Bg`, `${b.label} background colour`, v[`${b.key}Bg`])}
+                ${colorField(`${b.key}TitleColour`, `${b.label} title & border colour`, v[`${b.key}TitleColour`])}
+              `).join('')}
+            </div>
+          `);
+        }
+      } else if (S.tab === 'pdf') {
+        if (S.subTab === 'content') {
+          html = card('PDF content, covers & footer', 'Running footer text, cover pages, crop marks, draft mode, TOC & index styles.', `
+            <div class="flex flex-col gap-md">
+              ${txtField('pdfStaticText', 'The footer text for each page (often a copyright)', v.pdfStaticText)}
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+                <div class="flex flex-col gap-sm">
+                  ${chkField('pdfFrontCover', 'Insert a front cover page', v.pdfFrontCover)}
+                  ${txtField('pdfFrontCoverImage', 'Front cover PDF image', v.pdfFrontCoverImage, { mono: true })}
+                </div>
+                <div class="flex flex-col gap-sm">
+                  ${chkField('pdfBackCover', 'Insert a back cover page', v.pdfBackCover)}
+                  ${txtField('pdfBackCoverImage', 'Back cover PDF image', v.pdfBackCoverImage, { mono: true })}
+                </div>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+                ${selField('pdfTocMode', 'Table of contents style', ['Standard indented', 'Compact two-column', 'Dot leaders with page numbers', 'Minimal'], v.pdfTocMode)}
+                ${selField('pdfIndexMode', 'The format used to display the index', ['Two-column alphabetical', 'Single-column grouped', 'None'], v.pdfIndexMode)}
+              </div>
+              <div class="flex flex-col gap-sm">
+                ${chkField('pdfChapterTitles', 'Publish section titles in the body text', v.pdfChapterTitles)}
+                ${chkField('pdfCropMarks', 'Publish crop marks', v.pdfCropMarks)}
+                ${chkField('pdfDraftMode', 'Publish in draft mode', v.pdfDraftMode)}
+              </div>
+            </div>
+          `);
+        } else if (S.subTab === 'font') {
+          html = card('Typography & font sizes (pt)', 'Base, section, subsection, caption, and footnote typography for PDF output.', `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+              ${selField('baseFontFamily', 'The base font family', FONT_FAMILIES, v.baseFontFamily)}
+              ${txtField('baseFontSize', 'The base font size (pt)', v.baseFontSize)}
+              ${selField('chapterFontFamily', 'The Section font family', FONT_FAMILIES, v.chapterFontFamily)}
+              ${txtField('chapterFontSize', 'The Section font size (pt)', v.chapterFontSize)}
+              ${selField('sectionFontFamily', 'The Subsection font family', FONT_FAMILIES, v.sectionFontFamily)}
+              ${txtField('sectionFontSize', 'The Subsection font size (pt)', v.sectionFontSize)}
+              ${txtField('captionFontSize', 'The caption font size (pt)', v.captionFontSize)}
+              ${txtField('footnoteFontSize', 'The footnote font size (pt)', v.footnoteFontSize)}
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-sm pt-xs">
+              ${colorField('baseFontColor', 'Base font colour', v.baseFontColor)}
+              ${colorField('highlightFontColor', 'Text highlight colour', v.highlightFontColor)}
+              ${colorField('highlightBgColor', 'Text background highlight', v.highlightBgColor)}
+            </div>
+          `);
+        } else if (S.subTab === 'layout') {
+          html = card('Page dimensions, margins & header/footer space (mm)', 'Exact print geometry for PDF rendering.', `
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-md">
+              ${txtField('paperWidth', 'Page width (mm)', v.paperWidth)}
+              ${txtField('paperHeight', 'Page height (mm)', v.paperHeight)}
+              ${txtField('headerSpace', 'Header space (mm)', v.headerSpace)}
+              ${txtField('footerSpace', 'Footer space (mm)', v.footerSpace)}
+              ${txtField('marginTop', 'Top margin (mm)', v.marginTop)}
+              ${txtField('marginBottom', 'Bottom margin (mm)', v.marginBottom)}
+              ${txtField('marginInner', 'Inner edge (mm)', v.marginInner)}
+              ${txtField('marginOuter', 'Outer edge (mm)', v.marginOuter)}
+            </div>
+          `) + card('Paragraph flow, columns & pagination', 'Section breaks, justification, line height, indentation, and widow/orphan control.', `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+              ${selField('chapterBreaks', 'Page break type for starting a new section', BREAK_OPTS, v.chapterBreaks)}
+              ${selField('lineHeightShifts', 'Superscript line-height handling', ['Consider Shifts', 'Disregard Shifts'], v.lineHeightShifts)}
+              ${txtField('lineHeightRatio', 'Line height ratio', v.lineHeightRatio, { help: 'e.g. 1.4 sets minimum line height to 1.4 × font size' })}
+              ${txtField('columnGap', 'Gutter between columns (mm)', v.columnGap)}
+              ${txtField('paraIndent', 'Paragraph indent (mm)', v.paraIndent)}
+              ${txtField('paraNumberIndent', 'Hanging indent for paragraph numbers (mm)', v.paraNumberIndent)}
+              ${txtField('orphans', 'Minimum number of orphans', v.orphans)}
+              ${txtField('widows', 'Minimum number of widows', v.widows)}
+            </div>
+            <div class="flex flex-col gap-sm pt-xs">
+              ${chkField('paraJustify', 'Justify document paragraphs', v.paraJustify)}
+              ${chkField('boxKeep', 'Keep boxes together by adding whitespace', v.boxKeep)}
+            </div>
+          `);
+        } else if (S.subTab === 'styling') {
+          html = card('Section colour accents in PDF', 'Apply section colours automatically to titles, bullets, paragraph numbers, and TOC entries.', `
+            <div class="flex flex-col gap-sm">
+              ${chkField('chapterTitleColorTitles', 'Use section colours for titles', v.chapterTitleColorTitles)}
+              ${chkField('chapterTitleColorBullets', 'Use section colours for bullets', v.chapterTitleColorBullets)}
+              ${chkField('chapterTitleColorParaNum', 'Use section colours for paragraph numbers', v.chapterTitleColorParaNum)}
+              ${chkField('useChapterColoursToc', 'Use section colours for the section titles in the table of contents', v.useChapterColoursToc)}
+            </div>
+          `);
+        }
+      } else if (S.tab === 'region') {
+        html = card('Region Settings', 'Controls region start pages, section & paragraph numbering, and initial numbers for the selected region.', `
           <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
-            <div>
-              <label for="fDefaultFormat" class="block text-label-md font-medium mb-1">Default output format</label>
-              <select id="fDefaultFormat" name="defaultFormat" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
-                ${PD.OUTPUT_FORMATS.map((o) => `<option value="${o.id}" ${v.defaultFormat === o.id ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label for="fStylesheet" class="block text-label-md font-medium mb-1">Publishing stylesheet</label>
-              <select id="fStylesheet" name="stylesheet" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
-                ${STYLESHEETS.map((s) => `<option value="${esc(s)}" ${v.stylesheet === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label for="fPageSize" class="block text-label-md font-medium mb-1">Page size &amp; orientation</label>
-              <select id="fPageSize" name="pageSize" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
-                ${['A4 Portrait', 'A4 Landscape', 'US Letter Portrait'].map((s) => `<option value="${esc(s)}" ${v.pageSize === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
-              </select>
-            </div>
-            <div>
-              <label for="fBleed" class="block text-label-md font-medium mb-1">CMYK print bleed (mm)</label>
-              <input id="fBleed" name="bleedMm" type="text" inputmode="numeric" pattern="\\d+" value="${esc(v.bleedMm)}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
-            </div>
+            ${selField('regionStart', 'Create region start pages?', ['No', 'A full page', 'Yes, use a PDF image', 'Yes, use a PDF image. Do not add a blank page'], v.regionStart)}
+            ${selField('chapterStart', 'Create section start pages', ['Part of a page with chapter text starting below', 'A full page', 'Yes, use section start styles'], v.chapterStart)}
+            ${selField('paraNumberFrom', 'How should paragraphs be numbered', NUM_FROM, v.paraNumberFrom)}
+            ${selField('pageNumberFormat', 'The format of page numbering', NUM_FMT, v.pageNumberFormat)}
+            ${selField('chapterNumberFormat', 'The format of section numbering', NUM_FMT, v.chapterNumberFormat)}
+            ${txtField('initialPageNumber', 'Initial page number in this region', v.initialPageNumber, { placeholder: 'Leave blank for continuous' })}
+            ${txtField('initialChapterNumber', 'Initial section number in this region', v.initialChapterNumber)}
+            ${txtField('chapterNumberTitle', 'Title to precede numbering in sections', v.chapterNumberTitle, { placeholder: 'e.g. Section or Chapter' })}
+            ${txtField('chapterNumberPunctuation', 'Punctuation to follow numbering in section', v.chapterNumberPunctuation, { placeholder: 'e.g. . or :' })}
           </div>
-          <label class="inline-flex items-center gap-sm text-body-sm cursor-pointer">
-            <input type="checkbox" name="cropMarks" ${v.cropMarks ? 'checked' : ''} class="rounded-sm" />
-            <span>Include printer crop marks on PDF (CMYK) outputs</span>
-          </label>
-        `);
-      } else if (S.section === 'layout') {
-        html = card('Headers, footers & numbering', 'Use tokens such as {docName}, {version}, {page}, and {pages}.', `
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
-            <div>
-              <label for="fHeader" class="block text-label-md font-medium mb-1">Running header</label>
-              <input id="fHeader" name="headerText" type="text" value="${esc(v.headerText)}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
-              <p id="headerPreview" class="text-[11px] text-light-on-surface-muted mt-1">Preview: ${esc(previewTokens(v.headerText, d))}</p>
-            </div>
-            <div>
-              <label for="fFooter" class="block text-label-md font-medium mb-1">Running footer</label>
-              <input id="fFooter" name="footerText" type="text" value="${esc(v.footerText)}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
-              <p id="footerPreview" class="text-[11px] text-light-on-surface-muted mt-1">Preview: ${esc(previewTokens(v.footerText, d))}</p>
-            </div>
-            <div>
-              <label for="fToc" class="block text-label-md font-medium mb-1">Table of contents depth</label>
-              <select id="fToc" name="tocDepth" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
-                <option value="0" ${v.tocDepth === '0' ? 'selected' : ''}>None</option>
-                <option value="1" ${v.tocDepth === '1' ? 'selected' : ''}>Level 1 headings</option>
-                <option value="2" ${v.tocDepth === '2' ? 'selected' : ''}>Levels 1–2 headings</option>
-                <option value="3" ${v.tocDepth === '3' ? 'selected' : ''}>Levels 1–3 headings</option>
-              </select>
-            </div>
-            <div>
-              <label for="fNum" class="block text-label-md font-medium mb-1">Section numbering style</label>
-              <select id="fNum" name="numbering" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
-                <option value="decimal" ${v.numbering === 'decimal' ? 'selected' : ''}>Decimal (1, 1.1, 1.2)</option>
-                <option value="clause" ${v.numbering === 'clause' ? 'selected' : ''}>Planning Clause (1.0, 2.0, 3.0)</option>
-                <option value="none" ${v.numbering === 'none' ? 'selected' : ''}>Unnumbered</option>
-              </select>
-            </div>
-          </div>
-          <label class="inline-flex items-center gap-sm text-body-sm cursor-pointer">
-            <input type="checkbox" name="includeCover" ${v.includeCover ? 'checked' : ''} class="rounded-sm" />
-            <span>Generate branded cover page</span>
-          </label>
-        `);
-      } else if (S.section === 'compliance') {
-        html = card('Accessibility & verification compliance', 'Control PDF/UA tagging, alt-text checks and verification certificates.', `
+          ${colorField('regionChapterColour', 'Section Colour 1 (Region override)', v.regionChapterColour)}
           <div class="flex flex-col gap-sm">
-            <label class="flex items-center gap-sm text-body-sm cursor-pointer">
-              <input type="checkbox" name="accessiblePdfDefault" ${v.accessiblePdfDefault ? 'checked' : ''} class="rounded-sm" />
-              <span>Enable Accessible PDF (PDF/UA) tagging by default</span>
-            </label>
-            <label class="flex items-center gap-sm text-body-sm cursor-pointer">
-              <input type="checkbox" name="enforceAltText" ${v.enforceAltText ? 'checked' : ''} class="rounded-sm" />
-              <span>Warn before publishing if any image is missing alternative text</span>
-            </label>
-            <label class="flex items-center gap-sm text-body-sm cursor-pointer">
-              <input type="checkbox" name="appendCertificates" ${v.appendCertificates ? 'checked' : ''} class="rounded-sm" />
-              <span>Append verification certificates automatically for verified sections</span>
-            </label>
-          </div>
-          <div>
-            <label for="fWatermark" class="block text-label-md font-medium mb-1">Draft / unverified watermark text</label>
-            <input id="fWatermark" name="watermarkDraft" type="text" value="${esc(v.watermarkDraft)}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+            ${chkField('sectionNumbering', 'Number sub-sections', v.sectionNumbering)}
+            ${chkField('regionTitleInToc', 'Show the region title in the TOC', v.regionTitleInToc)}
           </div>
         `);
-      } else if (S.section === 'dynamic') {
-        html = card('Dynamic fields & batch file naming', 'Rules used when publishing for individual stakeholders or stakeholder groups.', `
-          <div>
-            <p class="text-label-md font-medium mb-1">When a stakeholder field value is missing</p>
-            <div class="flex flex-col gap-xs">
-              <label class="flex items-center gap-xs text-body-sm cursor-pointer"><input type="radio" name="missingFieldPolicy" value="token" ${v.missingFieldPolicy === 'token' ? 'checked' : ''} /> Render placeholder token (e.g. [Field])</label>
-              <label class="flex items-center gap-xs text-body-sm cursor-pointer"><input type="radio" name="missingFieldPolicy" value="blank" ${v.missingFieldPolicy === 'blank' ? 'checked' : ''} /> Leave blank</label>
-              <label class="flex items-center gap-xs text-body-sm cursor-pointer"><input type="radio" name="missingFieldPolicy" value="halt" ${v.missingFieldPolicy === 'halt' ? 'checked' : ''} /> Block publish and report missing values</label>
-            </div>
+      } else if (S.tab === 'toc') {
+        html = card('Table of Contents Settings', 'Set maximum TOC heading depth and up to 8 additional listings (Tables, Figures, Policies, Maps, etc.).', `
+          <div class="max-w-xs">
+            ${selField('tocDepth', 'Maximum levels (depth) in the table of contents', ['1', '2', '3', '4', '5', '6'], v.tocDepth)}
           </div>
-          <div>
-            <label for="fBatchName" class="block text-label-md font-medium mb-1">Batch output filename pattern</label>
-            <input id="fBatchName" name="batchFilePattern" type="text" value="${esc(v.batchFilePattern)}" autocorrect="off" autocapitalize="none" spellcheck="false" class="w-full font-mono rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
-            <p class="text-[11px] text-light-on-surface-muted mt-1">Available tokens: {docName}, {stakeholderName}, {groupName}, {date}, {version}</p>
-          </div>
-        `);
-      } else if (S.section === 'ordinance') {
-        html = card('Planning scheme & ordinance output', 'Controls specific to Victorian DTP planning scheme amendments.', `
-          <div class="flex flex-col gap-sm">
-            <label class="flex items-center gap-sm text-body-sm cursor-pointer">
-              <input type="checkbox" name="includeSystemNotes" ${v.includeSystemNotes ? 'checked' : ''} class="rounded-sm" />
-              <span>Include Keystone system notes in published exhibition PDFs</span>
-            </label>
-            <label class="flex items-center gap-sm text-body-sm cursor-pointer">
-              <input type="checkbox" name="showClauseHistory" ${v.showClauseHistory ? 'checked' : ''} class="rounded-sm" />
-              <span>Print amendment reference and clause history footers on each Schedule</span>
-            </label>
-          </div>
-          <div>
-            <label for="fGazettal" class="block text-label-md font-medium mb-1">Exhibition / gazettal banner text</label>
-            <input id="fGazettal" name="gazettalStamp" type="text" value="${esc(v.gazettalStamp)}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
+          <div class="border border-light-outline-subtle rounded-sm overflow-hidden">
+            <table class="w-full text-left border-collapse text-body-sm">
+              <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant">
+                <tr><th class="px-md py-xs w-44">Extra</th><th class="px-md py-xs w-48">Listing</th><th class="px-md py-xs">Title</th></tr>
+              </thead>
+              <tbody class="divide-y divide-light-outline-subtle">
+                ${v.tocExtras.map((ex, i) => `
+                  <tr>
+                    <td class="px-md py-xs text-light-on-surface-variant">Table of contents extras ${i + 1}</td>
+                    <td class="px-md py-xs">
+                      <select data-toc-idx="${i}" data-toc-k="listing" class="w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-1 text-body-sm">
+                        ${TOC_LISTING_TYPES.map((t) => `<option value="${t}" ${ex.listing === t ? 'selected' : ''}>${t}</option>`).join('')}
+                      </select>
+                    </td>
+                    <td class="px-md py-xs">
+                      <input type="text" data-toc-idx="${i}" data-toc-k="title" value="${esc(ex.title)}" placeholder="Listing heading…" class="w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-1 text-body-sm" />
+                    </td>
+                  </tr>`).join('')}
+              </tbody>
+            </table>
           </div>
         `);
-      } else if (S.section === 'portal') {
-        html = card('Keyplan Consultation Portal & Comment points', 'Configure how this planning document publishes to the public Consultation Portal.', `
+      } else if (S.tab === 'pdf-template') {
+        html = card('PDF Template Settings', 'Select the PDF layout template preset used for covers, running headers, and footers.', `
+          ${selField('pdfTplPreset', 'Active PDF Template Preset', PRESETS.pdfTpl, v.pdfTplPreset)}
+          <p class="text-body-sm text-light-on-surface-variant">PDF Template presets are centrally managed under <a href="settings.html" class="text-light-primary hover:underline">Settings → Templates → PDF Template Publish Setting Presets</a>.</p>
+        `);
+      } else if (S.tab === 'comment-points') {
+        html = card('Comment Points & Consultation Portal', 'Keyplan consultation portal branding, comment point numbering, and downloadable formats.', `
           <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
-            <div>
-              <label for="fPortalTheme" class="block text-label-md font-medium mb-1">Consultation portal theme</label>
-              <input id="fPortalTheme" name="portalTheme" type="text" value="${esc(v.portalTheme)}" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
-            </div>
-            <div>
-              <label for="fCpPrefix" class="block text-label-md font-medium mb-1">Comment point code prefix</label>
-              <input id="fCpPrefix" name="commentPointPrefix" type="text" value="${esc(v.commentPointPrefix)}" autocorrect="off" autocapitalize="none" spellcheck="false" class="w-full font-mono rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0" />
-            </div>
-            <div class="md:col-span-2">
-              <label for="fPortalDl" class="block text-label-md font-medium mb-1">Public portal downloads</label>
-              <select id="fPortalDl" name="portalDownloads" class="w-full rounded-sm border border-light-outline bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
-                <option value="pdf_word" ${v.portalDownloads === 'pdf_word' ? 'selected' : ''}>PDF &amp; Word (.docx) available to public</option>
-                <option value="pdf_only" ${v.portalDownloads === 'pdf_only' ? 'selected' : ''}>Accessible PDF only</option>
-                <option value="none" ${v.portalDownloads === 'none' ? 'selected' : ''}>Web consultation only (no file downloads)</option>
-              </select>
-            </div>
+            ${txtField('portalTheme', 'Portal theme', v.portalTheme)}
+            ${txtField('commentPointPrefix', 'Comment point reference prefix', v.commentPointPrefix, { mono: true })}
+            ${selField('portalDownloads', 'Consultee downloadable formats', [['pdf_word', 'Accessible PDF + Word (.docx)'], ['pdf_only', 'Accessible PDF only'], ['none', 'Online portal reading only']], v.portalDownloads)}
           </div>
-          <label class="flex items-center gap-sm text-body-sm cursor-pointer">
-            <input type="checkbox" name="autoCommentPoints" ${v.autoCommentPoints ? 'checked' : ''} class="rounded-sm" />
-            <span>Automatically generate snapshot comment points when publishing to Portal</span>
-          </label>
-          <div class="pt-sm border-t border-light-outline-subtle flex items-center justify-between gap-sm">
-            <p class="text-body-sm text-light-on-surface-variant">Manage individual consultation anchors, Question Sets and Subjects in the Comment Points Dashboard.</p>
-            <a href="comment-points.html?doc=${esc(d.id)}" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-primary text-light-primary text-label-sm hover:bg-light-primary-container">${icon('pin_drop', 15)}Open Comment Points Dashboard</a>
-          </div>
+          ${chkField('autoCommentPoints', 'Automatically create a comment point anchor for every Level 1 section', v.autoCommentPoints)}
         `);
       }
 
@@ -363,77 +622,106 @@
 
     function renderAll() {
       renderHeader();
-      renderNav();
+      renderPresetBar();
+      renderTree();
+      renderTabs();
       renderForm();
     }
 
-    function switchDocument(nextDocId) {
-      const apply = () => {
-        S.docId = PD.docById(nextDocId).id;
-        initDraft();
-        const url = new URL(location.href);
-        url.searchParams.set('doc', S.docId);
-        history.replaceState(null, '', url.toString());
+    /* Events */
+    $('bareMain').addEventListener('click', (e) => {
+      const n = e.target.closest('[data-node]');
+      if (n) {
+        S.nodeId = n.dataset.node;
+        if (n.dataset.node.startsWith('reg-')) S.tab = 'region';
         renderAll();
-      };
-      if (S.dirty) {
-        KS.dialog({
-          title: 'Discard unsaved publishing settings?',
-          confirm: 'Discard and switch',
-          body: '<p class="text-body-sm text-light-on-surface-variant">You have unsaved publishing settings for the current document. Switching documents will discard those changes.</p>',
-          onConfirm: apply,
-        });
-        renderHeader();
         return;
       }
-      apply();
-    }
-
-    $('psHeader').addEventListener('change', (e) => {
-      if (e.target.id === 'docSwitcher') switchDocument(e.target.value);
+      const mt = e.target.closest('[data-main-tab]');
+      if (mt) {
+        S.tab = mt.dataset.mainTab;
+        if (SUB_TABS[S.tab]) S.subTab = SUB_TABS[S.tab][0].id;
+        renderPresetBar(); renderTabs(); renderForm();
+        return;
+      }
+      const st = e.target.closest('[data-sub-tab]');
+      if (st) {
+        S.subTab = st.dataset.subTab;
+        renderTabs(); renderForm();
+        return;
+      }
+      if (e.target.closest('#restorePresetBtn')) {
+        S.draft = DEFAULTS(docMeta());
+        S.dirty = true;
+        renderAll();
+        KS.toast('Restored preset defaults. Click Save settings to keep.');
+        return;
+      }
+      if (e.target.closest('#addNewPresetBtn')) {
+        KS.dialog({
+          title: 'Add New Preset',
+          confirm: 'Save preset',
+          body: `<div class="flex flex-col gap-sm text-body-sm">
+            <p class="text-light-on-surface-variant">Save the current settings as a reusable Publish Setting Preset.</p>
+            <label>Preset name<input id="npName" type="text" placeholder="e.g. Q4 Board Pack PDF Preset" class="mt-xs w-full rounded-sm border border-light-outline-input px-sm py-xs"></label>
+          </div>`,
+          onConfirm: (dlg) => {
+            const name = (dlg.querySelector('#npName').value || '').trim();
+            if (!name) return false;
+            const pool = S.tab === 'pdf' ? PRESETS.pdf : S.tab === 'region' ? PRESETS.region : S.tab === 'pdf-template' ? PRESETS.pdfTpl : PRESETS.document;
+            pool.unshift(name);
+            const key = S.tab === 'pdf' ? 'pdfPreset' : S.tab === 'region' ? 'regionPreset' : S.tab === 'pdf-template' ? 'pdfTplPreset' : 'docPreset';
+            S.draft[key] = name;
+            S.dirty = true;
+            renderPresetBar();
+            KS.toast(`Created preset “${name}”`);
+          },
+        });
+      }
     });
 
-    $('psNav').addEventListener('click', (e) => {
-      const b = e.target.closest('[data-sec]');
-      if (!b) return;
-      S.section = b.dataset.sec;
-      renderNav();
-      renderForm();
+    $('bareMain').addEventListener('input', (e) => {
+      if (e.target.id === 'treeFilter') { S.treeQ = e.target.value; renderTree(); return; }
+      if (e.target.dataset.tocIdx !== undefined) {
+        const i = +e.target.dataset.tocIdx;
+        S.draft.tocExtras[i][e.target.dataset.tocK] = e.target.value;
+        S.dirty = true; renderHeader(); return;
+      }
+      if (e.target.name) {
+        S.draft[e.target.name] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+        S.dirty = true;
+        renderHeader();
+        if (e.target.type === 'color' && e.target.nextElementSibling) e.target.nextElementSibling.textContent = e.target.value.toUpperCase();
+      }
     });
 
-    $('psForm').addEventListener('change', (e) => {
-      const el = e.target;
-      if (!el.name) return;
-      S.draft[el.name] = el.type === 'checkbox' ? el.checked : el.value;
-      S.dirty = true;
-      renderHeader();
-    });
-
-    $('psForm').addEventListener('input', (e) => {
-      const el = e.target;
-      if (!el.name || el.type === 'checkbox' || el.type === 'radio') return;
-      S.draft[el.name] = el.value;
-      if (el.name === 'headerText' && $('headerPreview')) $('headerPreview').textContent = 'Preview: ' + previewTokens(el.value, docMeta());
-      if (el.name === 'footerText' && $('footerPreview')) $('footerPreview').textContent = 'Preview: ' + previewTokens(el.value, docMeta());
-      if (!S.dirty) { S.dirty = true; renderHeader(); }
+    $('bareMain').addEventListener('change', (e) => {
+      if (e.target.id === 'presetPicker') {
+        S.draft[e.target.dataset.presetKey] = e.target.value;
+        S.dirty = true;
+        renderHeader();
+        KS.toast(`Applied preset “${e.target.value}”`);
+        return;
+      }
+      if (e.target.dataset.tocIdx !== undefined) {
+        const i = +e.target.dataset.tocIdx;
+        S.draft.tocExtras[i][e.target.dataset.tocK] = e.target.value;
+        S.dirty = true; renderHeader(); return;
+      }
+      if (e.target.name) {
+        S.draft[e.target.name] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+        S.dirty = true;
+        renderHeader();
+      }
     });
 
     $('psForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      savedMap[S.docId] = { ...S.draft };
+      savedMap[S.docId] = structuredClone(S.draft);
       try { sessionStorage.setItem(STORE_KEY, JSON.stringify(savedMap)); } catch (err) {}
       S.dirty = false;
       renderHeader();
-      KS.toast('Publishing settings saved for ' + docMeta().name + '.');
-    });
-
-    $('bareMain').addEventListener('click', (e) => {
-      if (e.target.closest('#resetSettingsBtn')) {
-        S.draft = DEFAULTS(docMeta());
-        S.dirty = true;
-        renderAll();
-        KS.toast('Reset to default publishing settings. Save to apply.');
-      }
+      KS.toast(`Saved Publishing Settings for ${docMeta().name}.`);
     });
 
     renderAll();

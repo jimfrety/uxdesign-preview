@@ -560,7 +560,7 @@
 
     /* ---------- Right panel ---------- */
     /* Changes review lives inside Versions after a version is selected for merge (no separate Changes rail tab) */
-    const TABS = [['props', 'tune', 'Properties'], ['ai', 'auto_awesome', 'AI assistant'], ['comments', 'chat_bubble_outline', 'Comments'], ['reviewnotes', 'sticky_note_2', 'Review notes'], ['proposed', 'change_circle', 'Proposed changes'], ['versions', 'history', 'Versions'], ['impact', 'hub', 'Impact'], ['publish', 'publish', 'Publish']];
+    const TABS = [['props', 'tune', 'Properties'], ['ai', 'auto_awesome', 'AI assistant'], ['impact', 'hub', 'Impacts'], ['comments', 'chat_bubble_outline', 'Comments'], ['reviewnotes', 'sticky_note_2', 'Review notes'], ['proposed', 'change_circle', 'Proposed changes'], ['versions', 'history', 'Versions'], ['publish', 'publish', 'Publish']];
     if (!S.mergeVers) S.mergeVers = new Set();
     if (S.mergeReview == null) S.mergeReview = false;
     if (!S.mergePanel) S.mergePanel = 'history'; /* 'history' | 'review' — sub-view within Versions */

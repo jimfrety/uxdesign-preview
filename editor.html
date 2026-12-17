@@ -727,9 +727,10 @@
 
     /* ---------- Right panel ---------- */
     /* Changes review lives inside Versions after a version is selected for merge (no separate Changes rail tab) */
-    const TABS_ALL = [['tasks', 'task_alt', 'My tasks'], ['workflow', 'account_tree', 'Workflow'], ['props', 'tune', 'Properties'], ['ai', 'auto_awesome', 'AI assistant'], ['owners', 'manage_accounts', 'Owners'], ['comments', 'chat_bubble_outline', 'Comments'], ['reviewnotes', 'sticky_note_2', 'Review notes'], ['proposed', 'change_circle', 'Proposed changes'], ['versions', 'history', 'Versions'], ['translations', 'translate', 'Translations'], ['forms', 'dynamic_form', 'Forms'], ['impact', 'hub', 'Impact'], ['publish', 'publish', 'Publish']];
+    const TABS_ALL = [['tasks', 'task_alt', 'My tasks'], ['props', 'tune', 'Properties'], ['ai', 'auto_awesome', 'AI assistant'], ['impact', 'hub', 'Impacts'], ['owners', 'manage_accounts', 'Owners'], ['comments', 'chat_bubble_outline', 'Comments'], ['reviewnotes', 'sticky_note_2', 'Review notes'], ['proposed', 'change_circle', 'Proposed changes'], ['forms', 'dynamic_form', 'Forms'], ['versions', 'history', 'Versions'], ['workflow', 'account_tree', 'Workflow'], ['translations', 'translate', 'Translations'], ['publish', 'publish', 'Publish']];
     /* Full editor for a review note or proposed change: every context tab except Review notes / Proposed changes */
     const TABS = (_isRnMode || _isPcMode) ? TABS_ALL.filter(([id]) => id !== 'reviewnotes' && id !== 'proposed') : TABS_ALL;
+    const activeTabs = () => (S.sel && S.sel.kind === 'document') ? TABS.filter(([id]) => id !== 'forms') : TABS;
     if (!S.mergeVers) S.mergeVers = new Set();
     if (S.mergeReview == null) S.mergeReview = false;
     if (!S.mergePanel) S.mergePanel = 'history'; /* 'history' | 'review' — sub-view within Versions */
@@ -749,8 +750,10 @@
       const mergePending = (S.mergeReview || S.track) ? scopedChangeEls().length : 0;
       const badge = { versions: mergePending || undefined, comments: openComments().length, reviewnotes: rnCount, proposed: pcCount, tasks: KS.myWork.count() + KS.verifications.count(), workflow: WF.count() };
       const wide = KS.rightRailOpen();
+      const tabs = activeTabs();
+      if (S.panel && !tabs.some(([id]) => id === S.panel)) S.panel = 'props';
       $('rail').className = KS.railCls(wide);
-      $('rail').innerHTML = TABS.map(([id, ic, l]) => {
+      $('rail').innerHTML = tabs.map(([id, ic, l]) => {
         const on = S.panel === id;
         const bdg = badge[id] ? (wide ? `<span class="ml-auto min-w-[18px] h-4 px-1 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>` : `<span class="absolute top-1.5 right-2 min-w-[16px] h-4 px-0.5 rounded-full bg-light-primary text-light-on-primary text-label-sm flex items-center justify-center">${badge[id]}</span>`) : '';
         return `<button type="button" data-tab="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="${KS.railItemCls(on, wide)}">${icon(ic, 20)}${wide ? `<span class="text-[15px] truncate">${l}</span>` : ''}${bdg}</button>`;
@@ -1318,8 +1321,7 @@
               ${pbtn('docpc-match', 'Match & sync Word', 'sync')}
               ${pbtn('docpc-manage', 'Proposed change dashboard', 'dashboard')}
             </div>
-          </div>
-          <div class="flex flex-col gap-sm"><a href="structure.html?doc=pds" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-outline text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('account_tree', 16)}Structure editor</a>${pbtn('goto-versions', 'Document versions', 'history')}${pbtn('goto-owners', 'Document owners', 'manage_accounts')}${pbtn('goto-proposed', 'Proposed changes panel', 'change_circle')}</div>`;
+          </div>`;
       }
       if (s.kind === 'table' && s.el && s.el.isConnected) return OBJ.tableBody();
       if (s.kind === 'image' && s.el && s.el.isConnected) return OBJ.imageBody();

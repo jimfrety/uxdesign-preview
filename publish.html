@@ -396,19 +396,7 @@
           </div>
         </div>
         <div class="flex items-center gap-sm flex-wrap">
-          <a href="structure.html?doc=${esc(d.id)}" title="Open Structure editor (reorder, rename, link shared content)" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle">
-            ${icon('account_tree', 16)}Structure
-          </a>
-          <a href="publish-settings.html?doc=${esc(d.id)}" title="Configure output templates, headers, accessibility & defaults" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle">
-            ${icon('tune', 16)}Publishing settings
-          </a>
           ${d.isKeyplan ? `<a href="comment-points.html?doc=${esc(d.id)}" title="Manage Keyplan consultation comment points" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle">${icon('pin_drop', 16)}Comment points</a>` : ''}
-          <label class="inline-flex items-center gap-xs text-label-sm text-light-on-surface-variant" for="docSwitcher">
-            Document
-            <select id="docSwitcher" class="rounded-sm border border-light-outline bg-light-surface pl-sm pr-xl py-xs text-body-sm text-light-on-surface focus:border-light-primary focus:ring-0">
-              ${PD.DOCUMENTS.map((x) => `<option value="${x.id}" ${x.id === d.id ? 'selected' : ''}>${esc(x.name)} (${x.isDynamic ? 'Dynamic' : 'Standard'})</option>`).join('')}
-            </select>
-          </label>
           ${issues ? chip(`${issues} review items`, 'warning') : chip('Ready to publish', 'success')}
         </div>
       `;
@@ -978,6 +966,33 @@
     /* ---------- Render Right Inspector ---------- */
     function renderRight() {
       const el = $('pubRight');
+      if (S.rightTab === 'props') {
+        const d = doc();
+        el.innerHTML = `
+          <div class="px-md py-sm border-b border-light-outline-subtle flex items-center justify-between gap-sm shrink-0">
+            <div class="flex items-center gap-xs min-w-0">${icon('tune', 18, 'text-light-primary')}<h2 class="text-title-sm truncate">Properties</h2></div>
+          </div>
+          <div class="flex-1 overflow-y-auto px-md py-md flex flex-col gap-md">
+            <div>
+              <h3 class="text-title-sm">${esc(d.name)}</h3>
+              <p class="text-body-sm text-light-on-surface-variant mt-xs">v${esc(d.version)} · ${d.isDynamic ? 'Dynamic document' : 'Standard document'}</p>
+            </div>
+            <dl class="text-body-sm divide-y divide-light-outline-subtle border-y border-light-outline-subtle">
+              <div class="py-xs flex justify-between gap-sm"><dt class="text-light-on-surface-muted">Document ID</dt><dd class="font-mono">${esc(d.id)}</dd></div>
+              <div class="py-xs flex justify-between gap-sm"><dt class="text-light-on-surface-muted">Snapshots</dt><dd class="tabular-nums">${docSnaps().length}</dd></div>
+              <div class="py-xs flex justify-between gap-sm"><dt class="text-light-on-surface-muted">Published outputs</dt><dd class="tabular-nums">${docSnaps().reduce((n, s) => n + (s.outputs ? s.outputs.length : 0), 0)}</dd></div>
+            </dl>
+            <div class="rounded-md border border-light-outline-subtle bg-light-surface-subtle p-md flex flex-col gap-sm">
+              <p class="text-label-md">Publishing settings</p>
+              <p class="text-body-sm text-light-on-surface-variant">Configure output templates, headers, accessibility tags, and default publish presets for this document.</p>
+              <a href="publish-settings.html?doc=${esc(d.id)}" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">
+                ${icon('tune', 16)}Publishing settings
+              </a>
+            </div>
+          </div>
+        `;
+        return;
+      }
       if (S.selectedKind === 'group') {
         const g = docGroups().find((x) => x.id === S.selectedId);
         if (!g) { el.innerHTML = `<div class="p-lg text-body-sm text-light-on-surface-muted">Select a group batch publish to inspect its per-stakeholder outputs.</div>`; return; }
@@ -1229,8 +1244,9 @@
       const wide = KS.rightRailOpen();
       $('pubRail').className = KS.railCls(wide);
       const items = [
-        ['left', 'tune', 'New publish', P.leftOpen],
-        ['right', 'info', 'Details', P.rightOpen],
+        ['props', 'tune', 'Properties', P.rightOpen && S.rightTab === 'props'],
+        ['left', 'publish', 'New publish', P.leftOpen],
+        ['right', 'info', 'Details', P.rightOpen && S.rightTab !== 'props'],
       ];
       $('pubRail').innerHTML = items.map(([id, ic, l, on]) =>
         `<button type="button" data-pub-rail="${id}" title="${l}" aria-label="${l}" aria-pressed="${on}" class="${KS.railItemCls(on, wide)}">${icon(ic, 20)}${wide ? `<span class="text-[15px] truncate">${l}</span>` : ''}</button>`
@@ -1723,8 +1739,16 @@
       }
       const pr = e.target.closest('[data-pub-rail]');
       if (pr) {
-        if (pr.dataset.pubRail === 'left') P.leftOpen = !P.leftOpen;
-        if (pr.dataset.pubRail === 'right') P.rightOpen = !P.rightOpen;
+        const k = pr.dataset.pubRail;
+        if (k === 'left') P.leftOpen = !P.leftOpen;
+        if (k === 'props') {
+          if (P.rightOpen && S.rightTab === 'props') P.rightOpen = false;
+          else { S.rightTab = 'props'; P.rightOpen = true; }
+        }
+        if (k === 'right') {
+          if (P.rightOpen && S.rightTab !== 'props') P.rightOpen = false;
+          else { S.rightTab = 'details'; P.rightOpen = true; }
+        }
         savePanels(); render(); return;
       }
 

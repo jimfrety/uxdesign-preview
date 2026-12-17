@@ -47,28 +47,356 @@
     );
 
     const VER = {};
-    S.proposedChanges.forEach((p) => {
-      if (p.sec && p.baseVer && !VER[p.sec]) VER[p.sec] = p.baseVer;
-    });
-    /* Seed demo drift on one open content PC so Master Resync Required is visible */
+    S.proposedChanges.forEach((p) => { if (p.sec && p.baseVer && !VER[p.sec]) VER[p.sec] = p.baseVer; });
     if (S.proposedChanges[0] && S.proposedChanges[0].baseVer && S.proposedChanges[0].status === 'Open') {
       const sec = S.proposedChanges[0].sec;
       if (VER[sec] === S.proposedChanges[0].baseVer) VER[sec] = '0.99';
     }
+
+    const WB_FOLDERS = [
+      { id: 'fld-pc',   name: '\\Root\\00. CAB Demo\\Proposed Changes' },
+      { id: 'fld-rev',  name: '\\Root\\00. CAB Demo\\External Reviews' },
+      { id: 'fld-arat', name: '\\Planning Scheme: arat - Ararat\\Amendments' },
+      { id: 'fld-arch', name: '\\Root\\00. CAB Demo\\Archived Packages' },
+    ];
+
+    const CONNECT_WORKSPACES = [
+      { id: 'ws-board',   name: 'Board Review Workspace — Q1 2027' },
+      { id: 'ws-legal',   name: 'External Legal & Actuarial Review' },
+      { id: 'ws-plan',    name: 'Planning Authority Consultation' },
+      { id: 'ws-reg',     name: 'Regulatory Submission Staging' },
+    ];
+
+    const WB_STRUCTURES = {
+      '2749165': {
+        sections: [
+          { id: 'sec-1',   parentId: null,    name: '1. Fund Overview & Key Features', order: 1 },
+          { id: 'sec-1-1', parentId: 'sec-1', name: '1.1 Investment Strategy & Risk Profile', order: 2 },
+          { id: 'sec-2',   parentId: null,    name: '2. Fees & Other Costs', order: 3 },
+          { id: 'sec-3',   parentId: null,    name: '3. Regulatory & Privacy Disclosures', order: 4 },
+        ],
+        contentItems: [
+          { id: 'ci-9101', linkId: 'L-9101', copyId: 'C-44101', sectionId: 'sec-1',   name: 'Executive summary & fund profile', order: 1 },
+          { id: 'ci-9102', linkId: 'L-9102', copyId: 'C-44102', sectionId: 'sec-1-1', name: 'Asset allocation & benchmark ranges', order: 2 },
+          { id: 'ci-9103', linkId: 'L-9103', copyId: 'C-44103', sectionId: 'sec-2',   name: 'RG 97 management & performance fees table', order: 3 },
+          { id: 'ci-9104', linkId: 'L-9104', copyId: 'C-44104', sectionId: 'sec-2',   name: 'Transactional & operational cost notes', order: 4 },
+          { id: 'ci-9105', linkId: 'L-9105', copyId: 'C-44105', sectionId: 'sec-3',   name: 'Privacy & AML/CTF disclosure clause', order: 5 },
+        ],
+      },
+      '9801592': {
+        sections: [
+          { id: 'sec-a',   parentId: null,    name: '1. Explanatory Report', order: 1 },
+          { id: 'sec-b',   parentId: null,    name: '2. Schedule to Clause 52.02', order: 2 },
+          { id: 'sec-b-1', parentId: 'sec-b', name: '2.1 Easements & Restrictions Table', order: 3 },
+          { id: 'sec-z',   parentId: null,    name: '@Zones.Region — Mapping Overlays', order: 4, isZones: true },
+        ],
+        contentItems: [
+          { id: 'ci-8201', linkId: 'L-8201', copyId: 'C-33201', sectionId: 'sec-a',   name: 'Purpose & strategic justification', order: 1 },
+          { id: 'ci-8202', linkId: 'L-8202', copyId: 'C-33202', sectionId: 'sec-b',   name: 'Clause 52.02 introductory ordinance', order: 2 },
+          { id: 'ci-8203', linkId: 'L-8203', copyId: 'C-33203', sectionId: 'sec-b-1', name: 'Scheduled land parcels & easement removals', order: 3 },
+          { id: 'ci-8204', linkId: 'L-8204', copyId: 'C-33204', sectionId: 'sec-z',   name: 'Zone schedule map references', order: 4 },
+        ],
+      },
+    };
+    const wbStruct = () => WB_STRUCTURES[docId] || WB_STRUCTURES['2749165'];
 
     const st = {
       status: params.get('status') || 'all',
       q: params.get('q') || '',
       drift: params.get('drift') === '1' || params.get('resync') === '1',
       open: new Set(),
+      /* Consolidated Builder panel (Step 2 & 3) — opens automatically on ?new=1 */
+      builderOpen: params.get('new') === '1',
+      wbModes: {}, // key ('section:id' | 'content:id') -> 'include' | 'readonly' | 'exclude' (default 'include')
+      wbExcludeZones: false,
+      wbProposalName: '',
+      wbFolderId: 'fld-pc',
+      wbFolderSearch: '\\Root\\00. CAB Demo\\Proposed Changes',
+      wbFolderOpen: false,
+      wbScheduleDate: '',
+      wbDupImages: false,
+      wbWorkspaceId: CONNECT_WORKSPACES[0].id,
+      /* Consolidated Connect Import / Match & Sync panel (Step 4) */
+      importBatchId: null,
+      wbMatchResult: null,
+      wbMatchFilter: 'all',
+      wbRowStatus: {},
+      wbSyncSummary: null,
     };
-    /* Expand all document PCs by default */
     (S.docPcBatches || []).forEach((d) => st.open.add(d.id));
 
     KS.mountShell('Proposed changes', { bare: true });
     const main = document.getElementById('bareMain');
 
+    const modeOf = (key) => st.wbModes[key] || 'include';
     function persist() { KSEditorDocPc.persist(S, docId); }
+    function stamp() { return '17 Dec 2026, ' + NOW(); }
+
+    function setSectionMode(secId, mode) {
+      const str = wbStruct();
+      const desc = new Set([secId]);
+      let grew = true;
+      while (grew) {
+        grew = false;
+        str.sections.forEach((s) => {
+          if (s.parentId && desc.has(s.parentId) && !desc.has(s.id)) { desc.add(s.id); grew = true; }
+        });
+      }
+      desc.forEach((id) => { st.wbModes[`section:${id}`] = mode; });
+      str.contentItems.forEach((it) => { if (desc.has(it.sectionId)) st.wbModes[`content:${it.id}`] = mode; });
+      if (mode !== 'exclude') {
+        let cur = str.sections.find((s) => s.id === secId);
+        while (cur && cur.parentId) {
+          if (modeOf(`section:${cur.parentId}`) === 'exclude') st.wbModes[`section:${cur.parentId}`] = mode;
+          cur = str.sections.find((s) => s.id === cur.parentId);
+        }
+      }
+    }
+
+    function setContentMode(ciId, mode, secId) {
+      st.wbModes[`content:${ciId}`] = mode;
+      if (mode !== 'exclude' && secId) {
+        if (modeOf(`section:${secId}`) === 'exclude') st.wbModes[`section:${secId}`] = mode;
+        let cur = wbStruct().sections.find((s) => s.id === secId);
+        while (cur && cur.parentId) {
+          if (modeOf(`section:${cur.parentId}`) === 'exclude') st.wbModes[`section:${cur.parentId}`] = mode;
+          cur = wbStruct().sections.find((s) => s.id === cur.parentId);
+        }
+      }
+    }
+
+    function wbExportCsv() {
+      const str = wbStruct();
+      const rows = ['Type,Section Name,Section ID,Content Name,Link ID,Copy ID,Mode'];
+      str.sections.forEach((s) => {
+        if (st.wbExcludeZones && s.isZones) return;
+        rows.push(`section,"${s.name.replace(/"/g, '""')}",${s.id},,,,"${modeOf(`section:${s.id}`)}"`);
+        str.contentItems.filter((i) => i.sectionId === s.id).forEach((it) => {
+          rows.push(`content,"${s.name.replace(/"/g, '""')}",${s.id},"${it.name.replace(/"/g, '""')}",${it.linkId},${it.copyId},"${modeOf(`content:${it.id}`)}"`);
+        });
+      });
+      const blob = new Blob([rows.join('\n') + '\n'], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${DOC.name.replace(/[^\w-]+/g, '-')}-structure.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      KS.toast('Exported document structure CSV.');
+    }
+
+    /* Step 3: Launch Connect screen (workspace selection, participant invites, etc.), then create PCs & upload Word doc */
+    function wbUploadToConnect() {
+      const str = wbStruct();
+      const visibleItems = str.contentItems.filter((it) => {
+        const sec = str.sections.find((s) => s.id === it.sectionId);
+        return !(st.wbExcludeZones && sec && sec.isZones);
+      });
+      const editableItems = visibleItems.filter((it) => modeOf(`content:${it.id}`) === 'include');
+      const readonlyItems = visibleItems.filter((it) => modeOf(`content:${it.id}`) === 'readonly');
+      if (!editableItems.length) {
+        return KS.toast('Set at least one content item to Include (editable) to create Proposed Changes.');
+      }
+      const batchName = (st.wbProposalName || '').trim() || `${DOC.name} — Word Review Batch`;
+      const draftTarget = {
+        title: batchName,
+        name: batchName,
+        kind: 'document',
+        connect: { workspaceUuid: '', workspaceName: '', status: 'idle', participants: [] },
+      };
+      if (!window.KSEditorConnect) return;
+      KSEditorConnect.openDialog({
+        KS, esc, icon, chip, ME, NOW,
+        target: draftTarget,
+        scopeLabel: `Word package (${editableItems.length} editable ${editableItems.length === 1 ? 'PC' : 'PCs'}${readonlyItems.length ? `, ${readonlyItems.length} read-only` : ''})`,
+        onUpload: (c) => {
+          const batchId = 'docpc-wb-' + Date.now();
+          const fileName = `${batchName.replace(/[^\w-]+/g, '_')}.docx`;
+          const batch = {
+            id: batchId,
+            title: batchName,
+            name: batchName,
+            status: 'Open',
+            createdBy: ME,
+            createdAt: stamp(),
+            modifiedBy: ME,
+            modifiedAt: stamp(),
+            wordFileName: fileName,
+            folder: st.wbFolderSearch,
+            scheduledToApplyOn: st.wbScheduleDate || '',
+            duplicateImages: st.wbDupImages,
+            readonlyCount: readonlyItems.length,
+            readonlyLinkIds: readonlyItems.map((it) => it.linkId),
+            connect: {
+              status: 'uploaded',
+              workspaceUuid: c.workspaceUuid,
+              workspaceName: c.workspaceName,
+              participants: [...(c.participants || [])],
+              lastUploadAt: c.lastUploadAt || stamp(),
+              uploadedAt: stamp(),
+              uploadedBy: ME,
+            },
+          };
+          S.docPcBatches.unshift(batch);
+          st.open.add(batchId);
+
+          editableItems.forEach((it, idx) => {
+            S.proposedChanges.unshift({
+              id: `pc-wb-${Date.now()}-${idx}`,
+              batchId,
+              batchName,
+              title: `${batchName} · ${it.name}`,
+              sec: it.name,
+              linkId: it.linkId,
+              copyId: it.copyId,
+              status: 'Open',
+              connectSyncStatus: 'uploaded-as-doc',
+              baseVer: '1.0',
+              createdBy: ME,
+              modifiedBy: ME,
+              modifiedAt: stamp(),
+              effectiveFrom: st.wbScheduleDate ? st.wbScheduleDate.slice(0, 10) : '',
+              body: `Locked Word content control (${it.linkId}) uploaded to ${c.workspaceName}.`,
+              bodyHtml: `<p>Locked Word content control (${esc(it.linkId)}) uploaded to ${esc(c.workspaceName)}.</p>`,
+            });
+          });
+
+          persist();
+          st.builderOpen = false;
+          st.wbProposalName = '';
+          paint();
+          const inviteNote = c.participants && c.participants.length ? ` · ${c.participants.length} participant${c.participants.length === 1 ? '' : 's'} invited` : '';
+          KS.toast(`Created ${editableItems.length} Proposed ${editableItems.length === 1 ? 'Change' : 'Changes'}${readonlyItems.length ? ` (+ ${readonlyItems.length} read-only in Word)` : ''}, generated ${fileName}, and uploaded to ${c.workspaceName}${inviteNote}.`, { duration: 6000 });
+          return true;
+        },
+      });
+    }
+
+    /* Step 4: Connect Import opens Match & Sync from Word right inside this screen */
+    function startConnectImportMatch(batch) {
+      const str = wbStruct();
+      const kids = childrenOf(batch);
+      const roSet = new Set(batch.readonlyLinkIds || []);
+      const rows = str.contentItems.map((it, idx) => {
+        const sec = str.sections.find((s) => s.id === it.sectionId);
+        const pc = kids.find((p) => p.linkId === it.linkId || p.sec === it.name) || kids[idx];
+        const isReadonly = roSet.has(it.linkId);
+        const status = isReadonly ? 'readonly' : (!pc && idx === str.contentItems.length - 1 ? 'missing_from_word' : 'matched');
+        const changed = status === 'matched' && idx % 2 === 0;
+        return {
+          status,
+          linkId: it.linkId,
+          name: it.name,
+          sectionName: sec ? sec.name : '—',
+          copyId: it.copyId,
+          proposalId: pc ? pc.id : null,
+          proposedCopyId: pc ? `PC-${it.copyId}` : null,
+          wordControlCount: status === 'missing_from_word' ? 0 : 1,
+          changedInWord: changed,
+          wordPreview: isReadonly
+            ? 'Read-only in Word (no Proposed Change created)'
+            : status === 'matched'
+              ? (changed ? `Edited wording from Connect Word document for ${it.name.toLowerCase()}…` : 'No textual changes detected in Word control.')
+              : '—',
+        };
+      });
+      rows.push({
+        status: 'orphan_in_word',
+        linkId: 'L-9999',
+        name: 'Reviewer note added outside Keystone controls',
+        sectionName: '—',
+        copyId: '',
+        proposalId: null,
+        proposedCopyId: null,
+        wordControlCount: 1,
+        changedInWord: true,
+        wordPreview: 'Unmapped content control found in returned Word file.',
+      });
+
+      st.importBatchId = batch.id;
+      st.builderOpen = false;
+      st.wbMatchResult = {
+        fileName: batch.wordFileName || `${(batch.title || batch.name).replace(/[^\w-]+/g, '_')}.docx`,
+        workspaceName: (batch.connect && batch.connect.workspaceName) || CONNECT_WORKSPACES[0].name,
+        rows,
+        summary: {
+          matchedCount: rows.filter((r) => r.status === 'matched').length,
+          readonlyCount: rows.filter((r) => r.status === 'readonly').length,
+          missingFromWordCount: rows.filter((r) => r.status === 'missing_from_word').length,
+          orphanInWordCount: rows.filter((r) => r.status === 'orphan_in_word').length,
+          keystoneContentCount: str.contentItems.length,
+          wordUniqueContentCount: rows.filter((r) => r.wordControlCount > 0).length,
+          proposalMappingsCount: rows.filter((r) => r.proposalId).length,
+        },
+      };
+      st.wbMatchFilter = 'all';
+      st.wbRowStatus = {};
+      st.wbSyncSummary = null;
+      paint();
+      KS.toast(`Loaded Word document from ${st.wbMatchResult.workspaceName} — review matched items and sync Proposed Changes.`);
+    }
+
+    function wbSyncRow(linkId) {
+      if (!st.wbMatchResult) return;
+      const row = st.wbMatchResult.rows.find((r) => r.linkId === linkId);
+      if (!row || row.status !== 'matched') return;
+      const pc = row.proposalId ? (S.proposedChanges || []).find((p) => p.id === row.proposalId) : null;
+      if (row.proposalId && !pc) {
+        st.wbRowStatus[linkId] = 'proposal_missing';
+      } else if (pc && !row.changedInWord) {
+        pc.status = 'Withdrawn';
+        pc.connectSyncStatus = 'cancelled';
+        pc.modifiedBy = ME;
+        pc.modifiedAt = stamp();
+        st.wbRowStatus[linkId] = 'cancelled';
+      } else if (pc && row.changedInWord) {
+        pc.body = row.wordPreview;
+        pc.connectSyncStatus = 'sync-success';
+        pc.modifiedBy = ME;
+        pc.modifiedAt = stamp();
+        st.wbRowStatus[linkId] = 'proposal';
+      } else {
+        st.wbRowStatus[linkId] = 'success';
+      }
+      persist();
+      paint();
+    }
+
+    function wbSyncAllProposals() {
+      if (!st.wbMatchResult) return;
+      let updated = 0, cancelled = 0, missing = 0, processed = 0;
+      st.wbMatchResult.rows.forEach((row) => {
+        if (row.status !== 'matched' || !row.proposalId) return;
+        processed++;
+        const pc = (S.proposedChanges || []).find((p) => p.id === row.proposalId);
+        if (!pc) { st.wbRowStatus[row.linkId] = 'proposal_missing'; missing++; return; }
+        if (row.changedInWord) {
+          pc.body = row.wordPreview;
+          pc.connectSyncStatus = 'sync-success';
+          pc.modifiedBy = ME;
+          pc.modifiedAt = stamp();
+          st.wbRowStatus[row.linkId] = 'proposal';
+          updated++;
+        } else {
+          pc.status = 'Withdrawn';
+          pc.connectSyncStatus = 'cancelled';
+          pc.modifiedBy = ME;
+          pc.modifiedAt = stamp();
+          st.wbRowStatus[row.linkId] = 'cancelled';
+          cancelled++;
+        }
+      });
+      const batch = (S.docPcBatches || []).find((b) => b.id === st.importBatchId);
+      if (batch) {
+        if (window.KSEditorConnect) KSEditorConnect.importFromConnect(batch, { ME, NOW });
+        batch.status = 'Applied';
+        batch.modifiedBy = ME;
+        batch.modifiedAt = stamp();
+      }
+      st.wbSyncSummary = { updated, cancelled, missing, processed };
+      persist();
+      paint();
+      KS.toast(`Connect Import sync complete: ${updated} updated, ${cancelled} cancelled.`);
+    }
 
     function hasDrift(p) {
       if (p.status !== 'Open' && p.status !== 'Submitted') return false;
@@ -112,15 +440,13 @@
           effectiveFrom: p.effectiveFrom || '', effectiveTo: p.effectiveTo || '',
           baseVer: p.baseVer || '',
         }));
-      } catch (e) { /* ignore */ }
+      } catch (e) {}
       const q = new URLSearchParams({ pchange: p.id, title: p.title || '', parent: DOC.name, secTitle: p.sec || '' });
       window.open(`${base}?${q}`, '_blank', 'noopener,noreferrer');
     }
 
-    function stamp() { return '15 Dec 2026, ' + NOW(); }
-
     function canImport(target) {
-      return !!(window.KSEditorConnect && KSEditorConnect.wasUploaded(target && target.connect));
+      return !!(target && target.connect && (target.connect.status === 'uploaded' || (window.KSEditorConnect && KSEditorConnect.wasUploaded(target.connect))));
     }
 
     function connectActions(id, kind) {
@@ -128,77 +454,39 @@
         ? (S.docPcBatches || []).find((x) => x.id === id)
         : (S.proposedChanges || []).find((x) => x.id === id);
       const enabled = canImport(target);
-      return `<span class="inline-flex flex-col items-stretch gap-0.5 min-w-[8.5rem]">
-        <button type="button" data-cu="${esc(id)}" data-kind="${kind}" class="text-left text-label-sm text-light-primary hover:underline">Connect Upload</button>
-        <button type="button" data-ci="${esc(id)}" data-kind="${kind}" ${enabled ? '' : 'disabled title="Connect Upload first"'} class="text-left text-label-sm text-light-primary hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed">Connect Import</button>
+      return `<span class="inline-flex flex-col items-stretch gap-0.5 min-w-[9.5rem]">
+        <button type="button" data-cu="${esc(id)}" data-kind="${kind}" class="text-left text-label-sm text-light-primary hover:underline">Upload to Connect</button>
+        <button type="button" data-ci="${esc(id)}" data-kind="${kind}" ${enabled ? '' : 'disabled title="Not in Connect — upload first"'} class="text-left text-label-sm text-light-primary hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed">Download from Connect</button>
       </span>`;
     }
 
     function doConnectUpload(target, kind) {
       if (!target || !window.KSEditorConnect) return;
-      KSEditorConnect.upload(target, { ME, NOW });
-      if (kind === 'doc') {
-        const kids = childrenOf(target);
-        kids.forEach((p) => {
-          p.connectSyncStatus = 'uploaded-as-doc';
-          p.connectUploadHtml = p.bodyHtml || '';
-          p.modifiedBy = ME;
-          p.modifiedAt = stamp();
-        });
-        /* Ensure a Word package exists so Import can compare against it */
-        target.exportHtml = KSEditorDocPc.wordPackageForBatch(DOC, target, kids);
-      } else {
-        target.connectUploadHtml = target.bodyHtml || '';
-        target.connectSyncStatus = target.connectSyncStatus || '';
-      }
-      persist();
-      paint();
-      KS.toast(`Connect Upload complete for “${target.title || target.name}”.`);
-    }
-
-    function importSummaryToast(summary, label) {
-      const parts = [];
-      if (summary.synced) parts.push(`${summary.synced} synced`);
-      if (summary.cancelled) parts.push(`${summary.cancelled} cancelled`);
-      if (summary.failed) parts.push(`${summary.failed} failed`);
-      KS.toast(`Connect Import · ${label}: ${parts.join(', ') || 'no content items'}.`, { duration: 6000 });
-    }
-
-    function doConnectImport(target, kind) {
-      if (!target || !window.KSEditorConnect) return;
-      if (!canImport(target)) return KS.toast('Connect Upload first, then Connect Import.');
-      KSEditorConnect.importFromConnect(target, { ME, NOW });
-
-      if (kind === 'doc') {
-        /* Check Word from Connect vs each related content PC: changed → sync, unchanged → cancel */
-        const summary = KSEditorDocPc.connectImportSync(S, target, { DOC, ME, NOW });
-        persist();
-        paint();
-        const detail = childrenOf(target).map((p) => {
-          const stLabel = connectSyncLabel(p.connectSyncStatus || '') || p.status;
-          return `<li class="flex items-start justify-between gap-sm py-xs border-b border-light-outline-subtle last:border-0">
-            <span class="text-body-sm min-w-0 truncate">${esc(p.title)}</span>
-            <span class="shrink-0">${chip(stLabel, connectSyncKind(p.connectSyncStatus) || statusKind(p.status))}</span>
-          </li>`;
-        }).join('');
-        KS.dialog({
-          title: 'Connect Import results',
-          confirm: 'Done',
-          cancel: false,
-          size: 'max-w-lg',
-          body: `<p class="text-body-sm text-light-on-surface-variant mb-md">Import compared the Word package from Connect to each related content proposed change. Changed items were synced; unchanged items were cancelled.</p>
-            <ul class="mb-md">${detail || '<li class="text-body-sm text-light-on-surface-muted">No related content items.</li>'}</ul>
-            <p class="text-label-sm text-light-on-surface-muted">${summary.synced || 0} Connect Resync Successful · ${summary.cancelled || 0} Cancelled${summary.failed ? ` · ${summary.failed} Failed` : ''}</p>`,
-        });
-        importSummaryToast(summary, target.title || target.name);
-        return;
-      }
-
-      /* Standalone content PC: same rule against the uploaded snapshot / Connect return */
-      const summary = KSEditorDocPc.connectImportContent(target, { ME, NOW });
-      persist();
-      paint();
-      importSummaryToast(summary, target.title || target.name);
+      KSEditorConnect.openDialog({
+        KS, esc, icon, chip, ME, NOW,
+        target,
+        scopeLabel: kind === 'doc' ? 'document proposed change' : 'content proposed change',
+        onUpload: (c) => {
+          target.connect = { ...(target.connect || {}), ...c, status: 'uploaded', uploadedAt: stamp(), uploadedBy: ME };
+          if (kind === 'doc') {
+            const kids = childrenOf(target);
+            kids.forEach((p) => { p.connectSyncStatus = 'uploaded-as-doc'; p.modifiedBy = ME; p.modifiedAt = stamp(); });
+            target.exportHtml = KSEditorDocPc.wordPackageForBatch(DOC, target, kids);
+          }
+          persist(); paint();
+          KS.toast(`Uploaded “${target.title || target.name}” to ${c.workspaceName}.`);
+          return true;
+        },
+        onImport: () => {
+          if (kind === 'doc') startConnectImportMatch(target);
+          else {
+            KSEditorConnect.importFromConnect(target, { ME, NOW });
+            target.connectSyncStatus = 'sync-success';
+            persist(); paint();
+          }
+        },
+        onChange: () => { persist(); paint(); },
+      });
     }
 
     function contentStatusCell(p, nested) {
@@ -208,7 +496,6 @@
         if (sync) return `${chip('Content', 'purple')} ${chip(connectSyncLabel(sync), connectSyncKind(sync))}${resync}`;
         return `${chip('Content', 'purple')} ${chip(p.status, statusKind(p.status))}${resync}`;
       }
-      /* Standalone content PC */
       const sync = p.connectSyncStatus && (p.connectSyncStatus === 'sync-success' || p.connectSyncStatus === 'cancelled' || p.connectSyncStatus === 'failed')
         ? ` ${chip(connectSyncLabel(p.connectSyncStatus), connectSyncKind(p.connectSyncStatus))}`
         : '';
@@ -216,9 +503,7 @@
     }
 
     function contentRow(p, nested) {
-      const connectChip = nested
-        ? '—'
-        : (window.KSEditorConnect ? KSEditorConnect.statusChip(p.connect, chip) : '—');
+      const connectChip = nested ? '—' : (window.KSEditorConnect ? KSEditorConnect.statusChip(p.connect, chip) : '—');
       return `<tr class="border-t border-light-outline-subtle hover:bg-light-surface-subtle/50 ${nested ? 'bg-light-surface-wave/40' : ''}" data-row="${esc(p.id)}">
         <td class="px-md py-sm ${nested ? 'pl-10' : ''}">
           <div class="flex items-start gap-sm">
@@ -244,8 +529,22 @@
       const kids = childrenOf(docPc).filter(matchesFilters);
       const allKids = childrenOf(docPc);
       const open = st.open.has(docPc.id);
-      const connectChip = window.KSEditorConnect ? KSEditorConnect.statusChip(docPc.connect, chip) : '';
+      const wsName = docPc.connect && docPc.connect.workspaceName;
+      const connectLabel = !wsName
+        ? null
+        : (docPc.connect.status === 'imported' || docPc.connect.status === 'downloaded'
+          ? 'Imported from Connect'
+          : docPc.connect.status === 'uploaded'
+            ? 'Current version loaded to Connect'
+            : 'Workspace linked (not uploaded)');
+      const connectTone = docPc.connect && (docPc.connect.status === 'imported' || docPc.connect.status === 'downloaded')
+        ? 'success'
+        : docPc.connect && docPc.connect.status === 'uploaded' ? 'info' : 'purple';
+      const connectChip = wsName
+        ? `<div class="flex flex-col gap-0.5">${chip(connectLabel, connectTone)}<span class="text-label-sm text-light-on-surface-muted truncate max-w-[16rem]" title="${esc(wsName)}">${esc(wsName)}${docPc.connect.lastUploadAt ? ` · ${esc(docPc.connect.lastUploadAt)}` : ''}</span></div>`
+        : (window.KSEditorConnect ? KSEditorConnect.statusChip(docPc.connect, chip) : chip('Not in Connect', 'neutral'));
       const statusRollup = (() => {
+        if (docPc.status === 'Applied') return 'Applied';
         if (!allKids.length) return docPc.status || 'Open';
         const syncs = allKids.map((k) => k.connectSyncStatus).filter(Boolean);
         if (syncs.length && syncs.every((s) => s === 'sync-success')) return 'Connect Resync Successful';
@@ -260,24 +559,206 @@
       if (st.status !== 'all' && !kids.length && statusRollup !== st.status) return '';
       return `<tbody class="border-t-2 border-light-outline-subtle">
         <tr class="bg-[#F0E4FD]/35" data-docpc="${esc(docPc.id)}">
-          <td class="px-md py-sm" colspan="1">
+          <td class="px-md py-sm">
             <button type="button" data-toggle="${esc(docPc.id)}" class="flex items-start gap-sm text-left w-full min-w-0" aria-expanded="${open}">
               <span class="mt-0.5 text-[#5B1E96]">${icon(open ? 'expand_more' : 'chevron_right', 20)}</span>
               <span class="w-8 h-8 rounded-sm bg-[#F0E4FD] text-[#5B1E96] flex items-center justify-center shrink-0">${icon('folder_special', 18)}</span>
               <span class="min-w-0">
                 <span class="block font-semibold text-light-on-surface">${esc(docPc.title || docPc.name)}</span>
-                <span class="block text-label-sm text-light-on-surface-muted">Document-level proposed change · ${allKids.length} content ${allKids.length === 1 ? 'item' : 'items'}${docPc.wordFileName ? ` · Word package` : ''}</span>
+                <span class="block text-label-sm text-light-on-surface-muted">Document-level proposed change · ${allKids.length} editable ${allKids.length === 1 ? 'PC' : 'PCs'}${docPc.readonlyCount ? ` · ${docPc.readonlyCount} read-only in Word` : ''}</span>
               </span>
             </button>
           </td>
           <td class="px-md py-sm">${chip('Document', 'info')} ${chip(statusRollup, statusKind(statusRollup))}</td>
           <td class="px-md py-sm text-light-on-surface-muted">—</td>
-          <td class="px-md py-sm">${connectChip || '—'}</td>
+          <td class="px-md py-sm">${connectChip}</td>
           <td class="px-md py-sm text-light-on-surface-muted"><span class="block">${esc(docPc.modifiedBy || docPc.createdBy)}</span><span class="text-label-sm">${esc(docPc.modifiedAt || docPc.createdAt)}</span></td>
           <td class="px-md py-sm whitespace-nowrap">${connectActions(docPc.id, 'doc')}</td>
         </tr>
         ${open ? (kids.length ? kids.map((k) => contentRow(k, true)).join('') : `<tr class="bg-light-surface-wave/40"><td colspan="6" class="px-md py-sm pl-14 text-body-sm text-light-on-surface-muted">No content proposed changes match the current filters.</td></tr>`) : ''}
       </tbody>`;
+    }
+
+    function modeSegment(cur, dataAttr) {
+      const btn = (m, lbl) => `<button type="button" ${dataAttr} data-mode="${m}" aria-pressed="${cur === m}" class="px-2 py-0.5 text-[11px] font-medium border-r last:border-r-0 border-light-outline-subtle transition-colors ${
+        cur === m
+          ? (m === 'include' ? 'bg-light-primary-container text-light-primary' : m === 'readonly' ? 'bg-light-info-container text-light-on-info-container' : 'bg-light-surface-subtle text-light-on-surface-muted')
+          : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'
+      }">${lbl}</button>`;
+      return `<div role="group" aria-label="Inclusion mode" class="inline-flex rounded-sm border border-light-outline-subtle overflow-hidden shrink-0">${btn('include', 'Include')}${btn('readonly', 'Read-only')}${btn('exclude', 'Exclude')}</div>`;
+    }
+
+    function renderBuilderPanel() {
+      const str = wbStruct();
+      const visibleSections = str.sections.filter((s) => !(st.wbExcludeZones && s.isZones));
+      const visibleItems = str.contentItems.filter((it) => {
+        const s = str.sections.find((x) => x.id === it.sectionId);
+        return !(st.wbExcludeZones && s && s.isZones);
+      });
+      const nInc = visibleItems.filter((it) => modeOf(`content:${it.id}`) === 'include').length;
+      const nRo  = visibleItems.filter((it) => modeOf(`content:${it.id}`) === 'readonly').length;
+      const nEx  = visibleItems.filter((it) => modeOf(`content:${it.id}`) === 'exclude').length;
+      const fq = st.wbFolderSearch.trim().toLowerCase();
+      const folders = WB_FOLDERS.filter((f) => !fq || f.name.toLowerCase().includes(fq));
+
+      return `<section class="rounded-md border-2 border-light-primary/40 bg-light-surface p-lg flex flex-col gap-md mb-md">
+        <div class="flex flex-wrap items-start justify-between gap-md">
+          <div>
+            <h2 class="text-title-md">New Document Proposed Change &amp; Word Package</h2>
+            <p class="text-body-sm text-light-on-surface-variant">Choose which sections are <strong>Include</strong> (creates a Proposed Change), <strong>Read-only</strong> (included in Word for context, no Proposed Change), or <strong>Exclude</strong>, then upload directly to Objective Connect.</p>
+          </div>
+          <button type="button" id="closeBuilderBtn" class="px-sm py-xs rounded-sm border border-light-outline text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle inline-flex items-center gap-1">${icon('close', 15)}Close</button>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-md text-body-sm">
+          <label>Proposed Change name
+            <input id="wbPcName" type="text" value="${esc(st.wbProposalName)}" placeholder="e.g. Plan Change 1 — External Review" class="mt-xs w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
+          </label>
+          <div class="relative">
+            <label class="block">Target folder
+              <input id="wbFolderInp" type="search" value="${esc(st.wbFolderSearch)}" placeholder="Search folders…" autocomplete="off" class="mt-xs w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
+            </label>
+            ${st.wbFolderOpen && folders.length ? `<div role="listbox" class="absolute left-0 right-0 top-full mt-1 z-20 rounded-sm border border-light-outline bg-light-surface shadow-lg py-1 max-h-44 overflow-y-auto">
+              ${folders.map((f) => `<button type="button" data-wb-folder="${esc(f.id)}" class="w-full text-left px-sm py-xs text-body-sm hover:bg-light-surface-subtle ${st.wbFolderId === f.id ? 'bg-light-primary-container/60 text-light-primary font-medium' : ''}">${esc(f.name)}</button>`).join('')}
+            </div>` : ''}
+          </div>
+          <label>Schedule date (optional)
+            <input id="wbSchedDate" type="datetime-local" value="${esc(st.wbScheduleDate)}" class="mt-xs w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
+          </label>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-sm text-body-sm">
+          <div class="flex flex-wrap items-center gap-md">
+            <label class="inline-flex items-center gap-xs cursor-pointer"><input id="wbDupImg" type="checkbox" ${st.wbDupImages ? 'checked' : ''} class="rounded-xs">Duplicate images</label>
+            <label class="inline-flex items-center gap-xs cursor-pointer"><input id="wbExclZones" type="checkbox" ${st.wbExcludeZones ? 'checked' : ''} class="rounded-xs">Exclude @Zones.Region from Word output</label>
+          </div>
+          <div class="flex flex-wrap items-center gap-xs">
+            ${chip(`${nInc} editable (PCs)`, 'success')}
+            ${chip(`${nRo} read-only`, 'info')}
+            ${chip(`${nEx} excluded`, 'neutral')}
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-xs max-h-72 overflow-y-auto pr-xs">
+          ${visibleSections.map((sec) => {
+            const sMode = modeOf(`section:${sec.id}`);
+            const items = str.contentItems.filter((it) => it.sectionId === sec.id);
+            const indent = sec.parentId ? 'ml-6' : '';
+            return `<details open class="${indent} rounded-sm border border-light-outline-subtle bg-light-surface ${sMode === 'exclude' ? 'opacity-60' : ''}">
+              <summary class="px-md py-xs flex items-center justify-between gap-sm cursor-pointer select-none bg-light-surface-subtle/40">
+                <span class="font-medium text-body-sm text-light-on-surface">${esc(sec.name)}</span>
+                ${modeSegment(sMode, `data-wb-sec="${esc(sec.id)}"`)}
+              </summary>
+              ${items.length ? `<ul class="divide-y divide-light-outline-subtle">
+                ${items.map((it) => {
+                  const cMode = modeOf(`content:${it.id}`);
+                  return `<li class="px-md py-xs pl-8 flex items-center justify-between gap-sm text-body-sm ${cMode === 'exclude' ? 'opacity-55 line-through' : ''}">
+                    <span class="min-w-0 truncate">${esc(it.name)} <span class="font-mono text-label-sm text-light-on-surface-muted">(${esc(it.linkId)})</span>${cMode === 'readonly' ? ' <span class="text-label-sm text-light-primary">· Read-only in Word</span>' : ''}</span>
+                    ${modeSegment(cMode, `data-wb-ci="${esc(it.id)}" data-sec="${esc(sec.id)}"`)}
+                  </li>`;
+                }).join('')}
+              </ul>` : ''}
+            </details>`;
+          }).join('')}
+        </div>
+
+        <div class="pt-md border-t border-light-outline-subtle flex flex-wrap items-center justify-between gap-md">
+          <div class="flex flex-wrap items-center gap-sm text-body-sm">
+            <span class="text-label-md text-light-on-surface-variant">Connect status:</span>
+            ${chip('Not in Connect', 'neutral')}
+            <span class="text-light-on-surface-muted">Upload to Connect to create Proposed Changes and share the Word package.</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-xs">
+            <button type="button" id="wbUploadConnectBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('cloud_upload', 16)}Upload to Connect (${nInc} PCs)</button>
+            <button type="button" id="wbDownloadConnectBtn" disabled title="Not in Connect — upload the Word package first" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface disabled:opacity-40 disabled:cursor-not-allowed">${icon('cloud_download', 16)}Download from Connect</button>
+          </div>
+        </div>
+      </section>`;
+    }
+
+    function renderImportMatchPanel() {
+      const mr = st.wbMatchResult;
+      if (!mr) return '';
+      const rows = st.wbMatchFilter === 'all' ? mr.rows : mr.rows.filter((r) => r.status === st.wbMatchFilter);
+      const STATUS_LABELS = { matched: 'Matched', readonly: 'Read-only', missing_from_word: 'Missing from Word', orphan_in_word: 'Orphan in Word' };
+      const STATUS_TONE = { matched: 'success', readonly: 'info', missing_from_word: 'warning', orphan_in_word: 'error' };
+      const ROW_STATUS_BADGE = {
+        proposal: ['Proposal updated', 'success'],
+        cancelled: ['Proposal cancelled', 'warning'],
+        proposal_missing: ['Missing Proposed Change', 'error'],
+        success: ['Updated', 'success'],
+      };
+      return `<section class="rounded-md border-2 border-light-primary/40 bg-light-surface p-lg flex flex-col gap-md mb-md">
+        <div class="flex flex-wrap items-start justify-between gap-md">
+          <div>
+            <h2 class="text-title-md">Connect Import · Match &amp; Sync from Word</h2>
+            <p class="text-body-sm text-light-on-surface-variant">Comparing <strong>${esc(mr.fileName)}</strong> from <strong>${esc(mr.workspaceName)}</strong> against Keystone content controls and Proposed Changes.</p>
+          </div>
+          <div class="flex items-center gap-xs">
+            <button type="button" id="wbSyncAllBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('sync', 16)}Sync All Proposed Changes</button>
+            <button type="button" id="closeImportBtn" class="px-sm py-xs rounded-sm border border-light-outline text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle inline-flex items-center gap-1">${icon('close', 15)}Done</button>
+          </div>
+        </div>
+
+        ${st.wbSyncSummary ? `<div class="rounded-sm border border-light-outline-subtle bg-light-success-container/50 px-md py-sm text-body-sm">
+          Connect Import sync: <strong>${st.wbSyncSummary.updated} updated</strong>, <strong>${st.wbSyncSummary.cancelled} cancelled</strong>${st.wbSyncSummary.missing ? `, ${st.wbSyncSummary.missing} missing` : ''} (${st.wbSyncSummary.processed} processed).
+        </div>` : ''}
+
+        <div class="flex flex-wrap items-center justify-between gap-sm">
+          <div class="flex flex-wrap items-center gap-xs">
+            ${chip(`${mr.summary.matchedCount} matched`, 'success')}
+            ${mr.summary.readonlyCount ? chip(`${mr.summary.readonlyCount} read-only`, 'info') : ''}
+            ${chip(`${mr.summary.missingFromWordCount} missing from Word`, 'warning')}
+            ${chip(`${mr.summary.orphanInWordCount} orphan in Word`, 'error')}
+            ${chip(`${mr.summary.proposalMappingsCount} Proposed Change mappings`, 'neutral')}
+          </div>
+          <label class="inline-flex items-center gap-xs text-body-sm">Show
+            <select id="wbMatchFilter" class="rounded-sm border border-light-outline-input bg-light-surface px-sm py-1 text-body-sm">
+              <option value="all" ${st.wbMatchFilter === 'all' ? 'selected' : ''}>All rows</option>
+              <option value="matched" ${st.wbMatchFilter === 'matched' ? 'selected' : ''}>Matched only</option>
+              <option value="readonly" ${st.wbMatchFilter === 'readonly' ? 'selected' : ''}>Read-only only</option>
+              <option value="missing_from_word" ${st.wbMatchFilter === 'missing_from_word' ? 'selected' : ''}>Missing from Word only</option>
+              <option value="orphan_in_word" ${st.wbMatchFilter === 'orphan_in_word' ? 'selected' : ''}>Orphan in Word only</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="rounded-md border border-light-outline-subtle overflow-x-auto">
+          <table class="w-full text-left text-body-sm">
+            <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant">
+              <tr>
+                <th class="px-sm py-xs">Status</th>
+                <th class="px-sm py-xs">Link ID</th>
+                <th class="px-sm py-xs">Content name</th>
+                <th class="px-sm py-xs">Section</th>
+                <th class="px-sm py-xs">Proposal</th>
+                <th class="px-sm py-xs">Word preview</th>
+                <th class="px-sm py-xs">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-light-outline-subtle">
+              ${rows.map((r) => {
+                const rs = st.wbRowStatus[r.linkId];
+                const badge = rs && ROW_STATUS_BADGE[rs] ? chip(ROW_STATUS_BADGE[rs][0], ROW_STATUS_BADGE[rs][1]) : '';
+                return `<tr class="hover:bg-light-surface-subtle/40">
+                  <td class="px-sm py-xs whitespace-nowrap">${chip(STATUS_LABELS[r.status] || r.status, STATUS_TONE[r.status] || 'neutral')}</td>
+                  <td class="px-sm py-xs font-mono text-mono-sm whitespace-nowrap">${esc(r.linkId)}</td>
+                  <td class="px-sm py-xs font-medium">${esc(r.name)}</td>
+                  <td class="px-sm py-xs text-light-on-surface-variant">${esc(r.sectionName)}</td>
+                  <td class="px-sm py-xs font-mono text-mono-sm whitespace-nowrap">${r.proposalId ? esc(r.proposalId) : '—'}</td>
+                  <td class="px-sm py-xs text-light-on-surface-variant max-w-xs truncate" title="${esc(r.wordPreview)}">${esc(r.wordPreview)}</td>
+                  <td class="px-sm py-xs whitespace-nowrap">
+                    <div class="flex items-center gap-xs">
+                      ${r.status === 'matched' && r.copyId ? `<button type="button" data-wb-sync-row="${esc(r.linkId)}" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${r.proposalId ? 'Update / Cancel Proposal' : 'Update Keystone'}</button>` : '—'}
+                      ${badge}
+                    </div>
+                  </td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      </section>`;
     }
 
     function paint() {
@@ -292,9 +773,10 @@
             <div class="flex flex-wrap items-start justify-between gap-md mb-md">
               <div class="min-w-0">
                 <h1 class="font-headline text-title-lg">Proposed changes</h1>
-                <p class="text-body-sm text-light-on-surface-variant mt-0.5">Document-level proposed changes nest content-level changes · Objective Connect for external review</p>
+                <p class="text-body-sm text-light-on-surface-variant mt-0.5">Build Word packages, upload to Objective Connect, and run Connect Import match &amp; sync in one screen</p>
               </div>
               <div class="flex flex-wrap items-center gap-xs">
+                <button type="button" id="newPcBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}New proposed change</button>
                 <a href="${esc(DOC.editor)}" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface hover:bg-light-surface-subtle">${icon('edit_document', 16)}Open editor</a>
               </div>
             </div>
@@ -317,8 +799,11 @@
               <input id="pcSearch" type="search" value="${esc(st.q)}" placeholder="Search…" class="ml-auto min-w-[12rem] max-w-xs flex-1 rounded-sm border border-light-outline px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
             </div>
           </div>
-          <div class="flex-1 min-h-0 overflow-auto px-xl py-md">
-            <div class="rounded-md border border-light-outline-subtle overflow-hidden">
+
+          <div class="flex-1 min-h-0 overflow-auto px-xl py-md bg-light-surface-wave">
+            ${st.builderOpen ? renderBuilderPanel() : ''}
+            ${st.importBatchId ? renderImportMatchPanel() : ''}
+            <div class="rounded-md border border-light-outline-subtle bg-light-surface overflow-hidden">
               <table class="w-full text-left text-body-sm">
                 <thead class="bg-light-surface-subtle text-label-sm text-light-on-surface-variant sticky top-0 z-10">
                   <tr>
@@ -335,20 +820,56 @@
                   <tr class="bg-light-surface-subtle"><td colspan="6" class="px-md py-xs text-label-md text-light-on-surface-variant">Content proposed changes (not in a document-level package)</td></tr>
                   ${lone.map((p) => contentRow(p, false)).join('')}
                 </tbody>` : ''}
-                ${!docs.length && !lone.length ? `<tbody><tr><td colspan="6" class="px-md py-xl text-center text-body-sm text-light-on-surface-muted">No proposed changes yet. Use <b>Propose for Word</b> in the editor to create a document-level package.</td></tr></tbody>` : ''}
+                ${!docs.length && !lone.length ? `<tbody><tr><td colspan="6" class="px-md py-xl text-center text-body-sm text-light-on-surface-muted">No proposed changes yet. Click <b>New proposed change</b> above to build a Word package and upload to Connect.</td></tr></tbody>` : ''}
               </table>
             </div>
-            <p class="text-body-sm text-light-on-surface-muted mt-md">${c.docs} document-level · ${c.all} content-level · Connect Upload / Import · nested content shows upload and import sync status.</p>
+            <p class="text-body-sm text-light-on-surface-muted mt-md">${c.docs} document-level · ${c.all} content-level · Upload to Connect &amp; Connect Import (Match &amp; Sync).</p>
           </div>
         </div>`;
 
       main.querySelector('#docPick').addEventListener('change', (e) => {
         location.href = `proposed-changes.html?doc=${encodeURIComponent(e.target.value)}`;
       });
+      main.querySelector('#newPcBtn').addEventListener('click', () => {
+        st.builderOpen = !st.builderOpen;
+        if (st.builderOpen) st.importBatchId = null;
+        paint();
+      });
+      main.querySelector('#closeBuilderBtn')?.addEventListener('click', () => { st.builderOpen = false; paint(); });
+      main.querySelector('#closeImportBtn')?.addEventListener('click', () => { st.importBatchId = null; st.wbMatchResult = null; paint(); });
+
+      /* Builder panel events */
+      main.querySelector('#wbCsvBtn')?.addEventListener('click', wbExportCsv);
+      main.querySelector('#wbUploadConnectBtn')?.addEventListener('click', wbUploadToConnect);
+      main.querySelector('#wbExclZones')?.addEventListener('change', (e) => { st.wbExcludeZones = e.target.checked; paint(); });
+      main.querySelector('#wbPcName')?.addEventListener('input', (e) => { st.wbProposalName = e.target.value; });
+      main.querySelector('#wbSchedDate')?.addEventListener('change', (e) => { st.wbScheduleDate = e.target.value; });
+      main.querySelector('#wbDupImg')?.addEventListener('change', (e) => { st.wbDupImages = e.target.checked; });
+      main.querySelector('#wbWsSelect')?.addEventListener('change', (e) => { st.wbWorkspaceId = e.target.value; });
+      main.querySelector('#wbFolderInp')?.addEventListener('focus', () => { st.wbFolderOpen = true; paint(); });
+      main.querySelector('#wbFolderInp')?.addEventListener('input', (e) => { st.wbFolderSearch = e.target.value; st.wbFolderOpen = true; paint(); });
+      main.querySelectorAll('[data-wb-folder]').forEach((b) => b.addEventListener('click', () => {
+        const f = WB_FOLDERS.find((x) => x.id === b.dataset.wbFolder);
+        if (f) { st.wbFolderId = f.id; st.wbFolderSearch = f.name; }
+        st.wbFolderOpen = false; paint();
+      }));
+      main.querySelectorAll('[data-wb-sec]').forEach((b) => b.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        setSectionMode(b.dataset.wbSec, b.dataset.mode); paint();
+      }));
+      main.querySelectorAll('[data-wb-ci]').forEach((b) => b.addEventListener('click', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        setContentMode(b.dataset.wbCi, b.dataset.mode, b.dataset.sec); paint();
+      }));
+
+      /* Import Match & Sync events */
+      main.querySelector('#wbSyncAllBtn')?.addEventListener('click', wbSyncAllProposals);
+      main.querySelector('#wbMatchFilter')?.addEventListener('change', (e) => { st.wbMatchFilter = e.target.value; paint(); });
+      main.querySelectorAll('[data-wb-sync-row]').forEach((b) => b.addEventListener('click', () => wbSyncRow(b.dataset.wbSyncRow)));
+
+      /* Table filters & actions */
       main.querySelector('#pcSearch').addEventListener('input', (e) => {
-        st.q = e.target.value;
-        clearTimeout(paint._t);
-        paint._t = setTimeout(paint, 180);
+        st.q = e.target.value; clearTimeout(paint._t); paint._t = setTimeout(paint, 180);
       });
       main.querySelectorAll('[data-flt-status]').forEach((b) => b.addEventListener('click', () => {
         st.status = b.dataset.fltStatus; st.drift = false; paint();
@@ -378,10 +899,17 @@
       main.querySelectorAll('[data-ci]').forEach((b) => b.addEventListener('click', () => {
         if (b.disabled) return;
         const kind = b.dataset.kind;
-        const target = kind === 'doc'
-          ? S.docPcBatches.find((x) => x.id === b.dataset.ci)
-          : S.proposedChanges.find((x) => x.id === b.dataset.ci);
-        doConnectImport(target, kind);
+        if (kind === 'doc') {
+          const target = S.docPcBatches.find((x) => x.id === b.dataset.ci);
+          if (target) startConnectImportMatch(target);
+          return;
+        }
+        const target = S.proposedChanges.find((x) => x.id === b.dataset.ci);
+        if (target && window.KSEditorConnect) {
+          KSEditorConnect.importFromConnect(target, { ME, NOW });
+          KSEditorDocPc.connectImportContent(target, { ME, NOW });
+          persist(); paint(); KS.toast(`Connect Import complete for “${target.title}”.`);
+        }
       }));
       main.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => {
         openEditor(S.proposedChanges.find((p) => p.id === b.dataset.open));
