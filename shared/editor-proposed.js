@@ -136,10 +136,6 @@
     const scopeHint = effectiveScope === 'item' && curSec
       ? `On <span class="font-medium text-light-on-surface-variant">${esc(curSec.dataset.title)}</span>`
       : `Whole document${batches.length ? ` · ${batches.length} Word ${batches.length === 1 ? 'batch' : 'batches'}` : ''}`;
-    const batchChips = batches.length > 1 ? `<div class="flex items-center gap-xs mb-sm flex-wrap">
-        <button type="button" data-act="docpc-batch-flt" data-v="all" aria-pressed="${batchFlt === 'all'}" class="px-sm py-0.5 rounded-sm text-label-sm ${batchFlt === 'all' ? 'bg-[#F0E4FD] text-[#5B1E96] font-semibold' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">All batches</button>
-        ${batches.slice(0, 6).map((b) => `<button type="button" data-act="docpc-batch-flt" data-v="${esc(b.id)}" aria-pressed="${batchFlt === b.id}" class="px-sm py-0.5 rounded-sm text-label-sm ${batchFlt === b.id ? 'bg-[#F0E4FD] text-[#5B1E96] font-semibold' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}" title="${esc(b.name)}">${esc(b.name)}</button>`).join('')}
-      </div>` : '';
     const statusOpts = [['Open', `Open (${counts.Open || 0})`], ['all', `All (${counts.all})`]]
       .concat(STATUSES.filter((s) => s !== 'Open' && counts[s]).map((s) => [s, `${s} (${counts[s]})`]));
     const hasCurrentPc = scoped.length > 0 || !!(S.pcEditing && S.pcEditing.id);
@@ -164,7 +160,6 @@
           <select data-act="pc-status-sel" aria-label="Filter by status" class="rounded-sm border border-light-outline-subtle bg-light-surface px-xs py-0.5 text-label-sm focus:border-light-primary focus:ring-0">${statusOpts.map(([v, l]) => `<option value="${esc(v)}" ${statusFlt === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
         </label>
       </div>
-      ${batchChips}
       ${shown.length ? `<ul class="flex flex-col gap-sm">${shown.map((p) => {
         const drift = hasDrift(p, secEl);
         const curVer = masterVerOf(secEl, p.sec);
@@ -194,9 +189,9 @@
           <div class="flex items-center justify-between gap-xs pt-xs mt-xs border-t border-light-outline-subtle text-label-sm text-light-on-surface-muted">
             <span class="truncate" title="Created by ${esc(p.createdBy)} (${esc(p.createdAt)}) · Modified by ${esc(p.modifiedBy)} (${esc(p.modifiedAt)})">${esc(p.modifiedBy)} · ${esc(p.modifiedAt)}</span>
             <span class="inline-flex items-center gap-sm shrink-0">
-              <button type="button" data-act="pc-edit" data-id="${p.id}" class="inline-flex items-center gap-0.5 text-light-primary hover:underline">${icon('vertical_split', 14)}Side by side</button>
+              ${effectiveScope === 'doc' ? '' : `<button type="button" data-act="pc-edit" data-id="${p.id}" class="inline-flex items-center gap-0.5 text-light-primary hover:underline">${icon('vertical_split', 14)}Side by side</button>
               <button type="button" data-act="pc-full" data-id="${p.id}" class="inline-flex items-center gap-0.5 text-light-primary hover:underline">${icon('open_in_new', 14)}Full editor</button>
-              ${hasCurrentPc ? `<button type="button" data-act="pc-connect" data-id="${p.id}" class="inline-flex items-center gap-0.5 text-light-primary hover:underline" title="Integrate with Objective Connect">${icon('hub', 14)}Connect</button>` : ''}
+              ${hasCurrentPc ? `<button type="button" data-act="pc-connect" data-id="${p.id}" class="inline-flex items-center gap-0.5 text-light-primary hover:underline" title="Integrate with Objective Connect">${icon('hub', 14)}Connect</button>` : ''}`}
               <button type="button" data-act="pc-del" data-id="${p.id}" aria-label="Delete proposed change" class="text-light-on-surface-muted hover:text-light-error">${icon('delete_outline', 16)}</button>
             </span>
           </div>
