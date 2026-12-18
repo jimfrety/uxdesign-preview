@@ -14,7 +14,7 @@
     .ks-fn-btn:hover, .ks-fn-btn[aria-expanded="true"] { background:#EEF1F6; color:#1D2127; }
     .ks-fn-btn:focus-visible { outline:2px solid #3560C1; outline-offset:1px; }
     .ks-fn-btn span.t { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-    .ks-fn-pop { position:absolute; left:-4px; top:calc(100% + 4px); z-index:40; width:360px; max-width:90vw; background:#fff; border:1px solid #D0D5DD; border-radius:8px; box-shadow:0 8px 24px rgba(16,24,40,.16); font-family:system-ui,sans-serif; color:#1D2127; }
+    .ks-fn-pop { position:absolute; left:-4px; top:calc(100% + 4px); z-index:40; width:360px; max-width:90vw; background:#fff; border:1px solid #D0D5DD; border-radius:4px; box-shadow:0 8px 24px rgba(16,24,40,.16); font-family:var(--font-family, "Noto Sans", sans-serif); color:#32373F; }
     .ks-fn-pop h2 { margin:0; padding:10px 14px 6px; font-size:12px; line-height:16px; font-weight:600; color:#4B5563; text-transform:uppercase; letter-spacing:.04em; }
     .ks-fn-pop .path { padding:0 14px 8px; font:12px/16px ui-monospace,Menlo,monospace; color:#6B7280; border-bottom:1px solid #E5E7EB; overflow-wrap:anywhere; }
     .ks-fn-list { max-height:min(55vh,380px); overflow:auto; padding:6px; }

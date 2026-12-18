@@ -1,0 +1,571 @@
+/* Objective Design Language (ODL v8) — Vanilla CSS Design System Layer
+   Source of truth: @sharedservices/odl-components (odlVars.light.css, odlVars.dark.css,
+   and MUI themeOverrides for AppHeader, NavigationMenu, Button, IconButton, Chip,
+   Dialog, Alert, Notification, Card, Table, Menu, FilledInput, Select). */
+
+:root {
+  color-scheme: light;
+  --background-paper: #ffffff;
+  --background-papershade: #f5f5f5;
+  --background-default: #edf1f5;
+  --background-error: #f7e4e6;
+  --background-warning: #fdeed3;
+  --background-info: #e0f3fe;
+  --background-success: #dff6df;
+  --background-hover: #e0f3fe;
+  --text-primary: #32373f;
+  --text-secondary: #525965;
+  --text-tertiary: #707070;
+  --text-disabled: #acacac;
+  --divider: #d1d1d1;
+  --grey-50: #fafafa;
+  --grey-100: #f8f8f8;
+  --grey-200: #f7f7f7;
+  --grey-300: #f5f5f5;
+  --grey-400: #e8e8e8;
+  --grey-500: #d1d1d1;
+  --grey-600: #acacac;
+  --grey-700: #707070;
+  --grey-800: #525965;
+  --grey-900: #32373f;
+  --primary-main: #3560C1;
+  --primary-light: #0037b1;
+  --primary-dark: #00277f;
+  --primary-contrastText: #ffffff;
+  --secondary-main: #dae8ff;
+  --secondary-light: #ccdbfe;
+  --secondary-dark: #b2cafe;
+  --secondary-contrastText: #525965;
+  --error-main: #d0000a;
+  --error-light: #e3001e;
+  --error-dark: #b30003;
+  --error-contrastText: #ffffff;
+  --warning-main: #f3ad2e;
+  --warning-light: #fbe6c0;
+  --warning-dark: #ed931d;
+  --warning-contrastText: #32373f;
+  --info-main: #004ffe;
+  --info-light: #e0f3fe;
+  --info-dark: #004da1;
+  --info-contrastText: #ffffff;
+  --success-main: #2a7d2a;
+  --success-light: #4a914a;
+  --success-dark: #0f4d0f;
+  --success-contrastText: #ffffff;
+  --brand-contentsolutions: #0B77D8;
+  --brand-office: #D83B00;
+  --brand-keystone: #C63906;
+  --brand-perform: #BD2841;
+  --brand-planbuild: #5DA10C;
+  --brand-regtech: #00928F;
+  --brand-teams: #5558AF;
+
+  --font-family: "Noto Sans", -apple-system, sans-serif;
+
+  /* 12 Official ODL Chip palettes */
+  --chip-paper-main: #FFFFFF;
+  --chip-paper-light: #d1d1d1;
+  --chip-paper-contrastText: #525965;
+  --chip-default-main: #EDF1F5;
+  --chip-default-contrastText: #525965;
+  --chip-blue-main: #E5F5FE;
+  --chip-blue-contrastText: #0F307A;
+  --chip-mint-main: #D0FAF7;
+  --chip-mint-contrastText: #1F787A;
+  --chip-green-main: #E4F7E4;
+  --chip-green-contrastText: #31622C;
+  --chip-olive-main: #DAE3BF;
+  --chip-olive-contrastText: #54622C;
+  --chip-yellow-main: #FFFBCE;
+  --chip-yellow-contrastText: #A15202;
+  --chip-orange-main: #FCEEDA;
+  --chip-orange-contrastText: #C93713;
+  --chip-red-main: #F8E8EA;
+  --chip-red-contrastText: #C2185B;
+  --chip-pink-main: #F7E2F9;
+  --chip-pink-contrastText: #9C27B0;
+  --chip-purple-main: #DAD8FD;
+  --chip-purple-contrastText: #1A1C93;
+  --chip-brown-main: #E1D5C7;
+  --chip-brown-contrastText: #4F3E34;
+}
+
+html.dark {
+  color-scheme: dark;
+  --background-paper: #28292b;
+  --background-papershade: #3C3D3F;
+  --background-default: #1d1d1d;
+  --background-error: #4a1b1b;
+  --background-warning: #4a481b;
+  --background-info: #1b2e4a;
+  --background-success: #1b4a25;
+  --background-hover: #48494b;
+  --text-primary: #ffffff;
+  --text-secondary: #E1E7F2;
+  --text-tertiary: #96A5BD;
+  --text-disabled: #6c7789;
+  --divider: #8a9ab3;
+  --grey-50: #cccdce;
+  --grey-100: #88898c;
+  --grey-200: #6f7073;
+  --grey-300: #3C3D3F;
+  --grey-400: #38393b;
+  --grey-500: #8a9ab3;
+  --grey-600: #6c7789;
+  --grey-700: #96a5bd;
+  --grey-800: #e1e7f2;
+  --grey-900: #ffffff;
+  --primary-main: #a7c2fd;
+  --primary-light: #d3e1fe;
+  --primary-dark: #7c9ffc;
+  --primary-contrastText: #32373f;
+  --secondary-main: #464F62;
+  --secondary-light: #CCDBFE;
+  --secondary-dark: #7C9FFC;
+  --secondary-contrastText: #32373F;
+  --error-main: #fc9ba5;
+  --error-light: #ffb9c0;
+  --error-dark: #ff5664;
+  --error-contrastText: #32373f;
+  --warning-main: #f3be5f;
+  --warning-light: #f7d28f;
+  --warning-dark: #ea9932;
+  --warning-contrastText: #32373f;
+  --info-main: #5facf3;
+  --info-light: #afd6f9;
+  --info-dark: #4392ed;
+  --info-contrastText: #32373f;
+  --success-main: #40d6bd;
+  --success-light: #a0ebde;
+  --success-dark: #1cbc98;
+  --success-contrastText: #32373f;
+
+  --chip-paper-main: #28292B;
+  --chip-paper-light: #8A9AB3;
+  --chip-paper-contrastText: #E1E7F2;
+  --chip-default-main: #1D1D1D;
+  --chip-default-contrastText: #E1E7F2;
+  --chip-blue-main: #082A78;
+  --chip-blue-contrastText: #E5F5FE;
+  --chip-mint-main: #1F787A;
+  --chip-mint-contrastText: #D0FAF7;
+  --chip-green-main: #31622C;
+  --chip-green-contrastText: #E4F7E4;
+  --chip-olive-main: #54622C;
+  --chip-olive-contrastText: #DAE3BF;
+  --chip-yellow-main: #A15202;
+  --chip-yellow-contrastText: #FFFBCE;
+  --chip-orange-main: #C93713;
+  --chip-orange-contrastText: #FCEEDA;
+  --chip-red-main: #C2185B;
+  --chip-red-contrastText: #F8E8EA;
+  --chip-pink-main: #9C27B0;
+  --chip-pink-contrastText: #F7E2F9;
+  --chip-purple-main: #381A93;
+  --chip-purple-contrastText: #D6CBF6;
+  --chip-brown-main: #4F3E34;
+  --chip-brown-contrastText: #E1D5C7;
+}
+
+body {
+  font-family: var(--font-family);
+  background-color: var(--background-default);
+  color: var(--text-primary);
+}
+
+/* ---------- ODL AppHeader (Surfaces/AppHeader) ---------- */
+.odl-app-header {
+  background-color: var(--background-paper);
+  border-top: 5px solid var(--brand-office);
+  border-bottom: 1px solid var(--background-default);
+  box-shadow: 0 1px 0 var(--divider);
+}
+
+/* ---------- ODL NavigationMenu (Navigation/NavigationMenu) ---------- */
+.odl-nav-rail {
+  background-color: var(--background-paper);
+  border-right: 1px solid var(--divider);
+  transition: width 400ms ease;
+}
+.odl-nav-rail[data-open="0"] { width: 56px; }
+.odl-nav-rail[data-open="1"] { width: 250px; }
+.odl-nav-item {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  color: var(--text-primary);
+  border-left: 4px solid transparent;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.odl-nav-item:hover {
+  background-color: var(--background-hover);
+}
+.odl-nav-item[aria-current="page"],
+.odl-nav-item.odl-selected {
+  background-color: var(--background-info);
+  border-left-color: var(--primary-main);
+  color: var(--primary-main);
+  font-weight: 600;
+}
+.odl-nav-item[aria-current="page"] .material-symbols-outlined,
+.odl-nav-item.odl-selected .material-symbols-outlined {
+  color: var(--primary-main);
+}
+
+/* ---------- ODL Buttons (Inputs/Button) ---------- */
+.odl-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 6px 12px;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  font-family: var(--font-family);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease, border-color 100ms ease;
+}
+.odl-btn-lg {
+  height: 44px;
+  padding: 9px 14px;
+  font-size: 16px;
+}
+.odl-btn:disabled {
+  color: var(--text-disabled) !important;
+  background-color: var(--grey-300) !important;
+  border-color: transparent !important;
+  cursor: not-allowed;
+}
+.odl-btn-primary {
+  background-color: var(--primary-main);
+  color: var(--primary-contrastText);
+}
+.odl-btn-primary:hover:not(:disabled) { background-color: var(--primary-light); }
+.odl-btn-primary:active:not(:disabled) { background-color: var(--primary-dark); }
+.odl-btn-primary:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px inset var(--background-paper);
+  border-color: var(--primary-main);
+}
+
+.odl-btn-secondary {
+  background-color: var(--secondary-main);
+  color: var(--secondary-contrastText);
+}
+.odl-btn-secondary:hover:not(:disabled) { background-color: var(--secondary-light); }
+.odl-btn-secondary:active:not(:disabled) { background-color: var(--secondary-dark); }
+
+.odl-btn-outlined {
+  background-color: var(--background-paper);
+  color: var(--grey-800);
+  border-color: var(--grey-500);
+}
+.odl-btn-outlined:hover:not(:disabled) {
+  background-color: var(--grey-400);
+  border-color: var(--grey-400);
+  color: var(--primary-main);
+}
+.odl-btn-outlined:active:not(:disabled) {
+  background-color: var(--background-info);
+  border-color: var(--grey-500);
+  color: var(--text-primary);
+}
+.odl-btn-outlined:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 1px inset var(--background-paper);
+  border-color: var(--primary-main);
+}
+
+.odl-btn-text {
+  background-color: transparent;
+  color: var(--grey-800);
+}
+.odl-btn-text:hover:not(:disabled) {
+  background-color: var(--grey-400);
+  color: var(--primary-main);
+}
+.odl-btn-text:active:not(:disabled) {
+  background-color: var(--background-info);
+}
+
+.odl-btn-error {
+  background-color: var(--error-main);
+  color: var(--error-contrastText);
+}
+.odl-btn-error:hover:not(:disabled) { background-color: var(--error-dark); }
+
+/* ---------- ODL IconButton (Inputs/IconButton) ---------- */
+.odl-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+.odl-icon-btn:hover:not(:disabled) {
+  background-color: var(--grey-400);
+  color: var(--primary-main);
+}
+.odl-icon-btn:active:not(:disabled) {
+  background-color: var(--background-info);
+  color: var(--text-primary);
+}
+.odl-icon-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px inset var(--primary-main);
+}
+.odl-icon-btn:disabled { color: var(--text-disabled); cursor: not-allowed; }
+
+/* ---------- ODL Chip (DataDisplay/Chip — 4px radius, 12 palettes) ---------- */
+.odl-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 2px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.odl-chip-paper   { background: var(--chip-paper-main);   color: var(--chip-paper-contrastText);   border-color: var(--chip-paper-light); }
+.odl-chip-default { background: var(--chip-default-main); color: var(--chip-default-contrastText); }
+.odl-chip-blue    { background: var(--chip-blue-main);    color: var(--chip-blue-contrastText); }
+.odl-chip-mint    { background: var(--chip-mint-main);    color: var(--chip-mint-contrastText); }
+.odl-chip-green   { background: var(--chip-green-main);   color: var(--chip-green-contrastText); }
+.odl-chip-olive   { background: var(--chip-olive-main);   color: var(--chip-olive-contrastText); }
+.odl-chip-yellow  { background: var(--chip-yellow-main);  color: var(--chip-yellow-contrastText); }
+.odl-chip-orange  { background: var(--chip-orange-main);  color: var(--chip-orange-contrastText); }
+.odl-chip-red     { background: var(--chip-red-main);     color: var(--chip-red-contrastText); }
+.odl-chip-pink    { background: var(--chip-pink-main);    color: var(--chip-pink-contrastText); }
+.odl-chip-purple  { background: var(--chip-purple-main);  color: var(--chip-purple-contrastText); }
+.odl-chip-brown   { background: var(--chip-brown-main);   color: var(--chip-brown-contrastText); }
+
+/* ---------- ODL Filled Inputs (Foundation/themeOverrides: MuiFilledInput & MuiSelect) ----------
+   Applies ODL FilledInput styling across all app forms, toolbars, panels, and dialogs
+   while leaving document-canvas contenteditable regions untouched. */
+.odl-input,
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"]):not(.ks-raw),
+select:not(.ks-raw),
+textarea:not(.ks-raw) {
+  background-color: var(--grey-300);
+  border-top: 0;
+  border-left: 0;
+  border-right: 0;
+  border-bottom: 1px solid var(--grey-600);
+  border-radius: 0 !important;
+  color: var(--text-primary);
+  font-family: var(--font-family);
+  font-size: 14px;
+  transition: background-color 100ms ease, box-shadow 100ms ease;
+}
+.odl-input::placeholder,
+input::placeholder,
+textarea::placeholder {
+  color: var(--grey-700);
+  font-style: italic;
+  opacity: 1;
+}
+.odl-input:hover:not(:disabled),
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"]):not(.ks-raw):hover:not(:disabled),
+select:not(.ks-raw):hover:not(:disabled),
+textarea:not(.ks-raw):hover:not(:disabled) {
+  background-color: var(--grey-400);
+}
+.odl-input:focus,
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"]):not(.ks-raw):focus,
+select:not(.ks-raw):focus,
+textarea:not(.ks-raw):focus {
+  background-color: var(--grey-400);
+  box-shadow: 0 0 0 2px inset var(--primary-main) !important;
+  border-bottom-color: transparent !important;
+  outline: none !important;
+}
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background-color: var(--grey-300);
+  color: var(--grey-600);
+  border-bottom-color: transparent;
+  cursor: not-allowed;
+}
+
+/* ---------- ODL Checkbox & Radio (Inputs/Checkbox & Inputs/Radio) ---------- */
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--primary-main);
+  color: var(--primary-main);
+  border-color: var(--text-secondary);
+  cursor: pointer;
+}
+input[type="checkbox"]:hover:not(:disabled),
+input[type="radio"]:hover:not(:disabled) {
+  border-color: var(--primary-light);
+}
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible {
+  outline: 2px solid var(--primary-dark);
+  outline-offset: 1px;
+}
+input[type="checkbox"]:disabled,
+input[type="radio"]:disabled {
+  accent-color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+/* ---------- ODL Button standardization for legacy Tailwind buttons ---------- */
+button.bg-light-primary {
+  border-radius: 2px !important;
+  font-weight: 500;
+  border: 1px solid transparent;
+}
+button.bg-light-primary:hover:not(:disabled) {
+  background-color: var(--primary-light) !important;
+}
+button.bg-light-primary:active:not(:disabled) {
+  background-color: var(--primary-dark) !important;
+}
+button.bg-light-primary:focus-visible {
+  outline: none !important;
+  box-shadow: 0 0 0 1px inset var(--background-paper);
+  border-color: var(--primary-main);
+}
+button.border.border-light-outline:not(.bg-light-primary):not(.bg-light-primary-container) {
+  border-radius: 2px !important;
+  font-weight: 500;
+  color: var(--grey-800);
+}
+button.border.border-light-outline:not(.bg-light-primary):not(.bg-light-primary-container):hover:not(:disabled) {
+  background-color: var(--grey-400) !important;
+  border-color: var(--grey-400) !important;
+  color: var(--primary-main) !important;
+}
+button.border.border-light-outline:not(.bg-light-primary):not(.bg-light-primary-container):active:not(:disabled) {
+  background-color: var(--background-info) !important;
+  border-color: var(--grey-500) !important;
+  color: var(--text-primary) !important;
+}
+
+/* ---------- ODL List & Listbox (Surfaces/List) ---------- */
+[role="listbox"] [role="option"] {
+  border-left: 4px solid transparent;
+  transition: background-color 100ms ease, border-color 100ms ease;
+}
+[role="listbox"] [role="option"]:hover:not([aria-selected="true"]) {
+  background-color: var(--grey-400);
+}
+[role="listbox"] [role="option"][aria-selected="true"] {
+  background-color: var(--background-info) !important;
+  border-left-color: var(--primary-main) !important;
+  color: var(--text-primary);
+}
+
+/* ---------- ODL HeaderBar & Card (Surfaces/HeaderBar & Surfaces/Card) ---------- */
+.odl-header-bar {
+  background-color: var(--background-paper);
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--background-default);
+}
+.odl-card {
+  background-color: var(--background-paper);
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--divider);
+}
+
+/* ---------- ODL Tabs ---------- */
+[role="tablist"] [role="tab"] {
+  border-radius: 2px;
+  font-weight: 500;
+}
+[role="tablist"] [role="tab"][aria-selected="true"] {
+  font-weight: 600;
+}
+
+/* ---------- ODL Dialog (Feedback/Dialog) ---------- */
+dialog.odl-dialog {
+  background-color: var(--background-paper);
+  color: var(--text-primary);
+  border-radius: 2px;
+  border: 1px solid var(--divider);
+  box-shadow: 0 11px 15px -7px rgba(0, 0, 0, 0.2), 0 24px 38px 3px rgba(0, 0, 0, 0.14);
+}
+dialog.odl-dialog .odl-dialog-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 64px;
+  padding: 0 24px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.5;
+  border-bottom: 1px solid var(--background-default);
+}
+dialog.odl-dialog .odl-dialog-content {
+  padding: 24px;
+}
+dialog.odl-dialog .odl-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 24px;
+  background-color: var(--background-default);
+  border-top: 1px solid var(--divider);
+}
+
+/* ---------- ODL Alert & Notification (Feedback/Alert & Notification) ---------- */
+.odl-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 2px;
+  font-size: 14px;
+  color: var(--text-primary);
+}
+.odl-alert-info    { background-color: var(--background-info);    border-left: 3px solid var(--primary-main); }
+.odl-alert-success { background-color: var(--background-success); border-left: 3px solid var(--success-main); }
+.odl-alert-warning { background-color: var(--background-warning); border-left: 3px solid var(--warning-dark); }
+.odl-alert-error   { background-color: var(--background-error);   border-left: 3px solid var(--error-main); }
+
+/* ---------- ODL Table (DataDisplay/Table) ---------- */
+table thead th {
+  border-bottom: 1px solid var(--divider);
+  font-weight: 600;
+}
+table tbody td {
+  border-bottom-color: var(--background-default);
+}
+table tbody tr:hover {
+  background-color: var(--background-hover);
+}
+
+/* ---------- ODL Menu (Navigation/Menu) ---------- */
+[role="menu"] {
+  border-radius: 2px !important;
+  border-color: var(--divider) !important;
+  background-color: var(--background-paper);
+}
+[role="menu"] [role="menuitem"]:hover:not(:disabled) {
+  background-color: var(--background-info) !important;
+  color: var(--primary-main);
+}
+[role="menu"] [role="menuitem"][aria-checked="true"],
+[role="menu"] [role="menuitem"][aria-selected="true"] {
+  background-color: var(--background-info);
+  border-left: 4px solid var(--primary-main);
+}

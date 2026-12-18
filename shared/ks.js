@@ -5,6 +5,14 @@
   const esc = (s) =>
     String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const KS = (window.KS = { esc });
+  /* Auto-load ODL v8 Design Language stylesheet on every page */
+  if (!document.getElementById('odlCss')) {
+    const link = document.createElement('link');
+    link.id = 'odlCss';
+    link.rel = 'stylesheet';
+    link.href = ((document.currentScript && document.currentScript.src) || 'shared/ks.js').replace(/ks\.js(\?.*)?$/, 'odl.css');
+    document.head.appendChild(link);
+  }
   /* IME: ignore Enter while composing (Modern Web Guidance) */
   KS.isComposing = (e) => !!(e && (e.isComposing || e.keyCode === 229));
 
@@ -22,25 +30,21 @@
   KS.icon = (name, size = 18, extra = '') =>
     `<span class="material-symbols-outlined ${extra}" style="font-size:${size}px" aria-hidden="true">${name}</span>`;
 
-  /* One chip palette for the whole product */
-  const CHIP = {
-    success: 'bg-light-success-container text-light-on-success-container',
-    warning: 'bg-light-warning-container text-light-on-warning-container',
-    info: 'bg-light-info-container text-light-on-info-container',
-    error: 'bg-light-error-container text-light-on-error-container',
-    purple: 'bg-[#F0E4FD] text-[#5B1E96]',
-    paused: 'bg-[#E3EAF0] text-[#3F5361]',
-    neutral: 'bg-light-surface-subtle border border-light-outline-subtle text-light-on-surface-variant',
-    outline: 'border border-light-outline text-light-on-surface-variant',
+  /* Official ODL v8 Chip (4px radius, 12 palettes + semantic aliases) */
+  const ODL_CHIP_ALIAS = {
+    success: 'green', warning: 'yellow', info: 'blue', error: 'red',
+    purple: 'purple', paused: 'default', neutral: 'default', outline: 'paper',
+    paper: 'paper', default: 'default', blue: 'blue', mint: 'mint', green: 'green',
+    olive: 'olive', yellow: 'yellow', orange: 'orange', red: 'red', pink: 'pink', brown: 'brown',
   };
-  KS.chip = (label, kind = 'neutral') =>
-    `<span class="inline-flex items-center px-sm py-xs rounded-sm text-label-sm whitespace-nowrap ${CHIP[kind]}">${esc(label)}</span>`;
-  const VERIF = { Verified: 'success', Unverified: 'warning', Paused: 'paused', Deactivated: 'neutral', 'Not set': 'outline' };
-  const PKG = { Published: 'purple', Ready: 'success', 'In progress': 'info', Draft: 'neutral' };
-  const RISK = { 'At risk': 'warning', Overdue: 'error', Blocked: 'error' };
-  KS.verifChip = (v) => KS.chip(v, VERIF[v] || 'neutral');
-  KS.pkgChip = (v) => KS.chip(v, PKG[v] || 'neutral');
-  KS.riskChip = (v) => KS.chip(v, RISK[v] || 'warning');
+  KS.chip = (label, kind = 'default') =>
+    `<span class="odl-chip odl-chip-${ODL_CHIP_ALIAS[kind] || 'default'}">${esc(label)}</span>`;
+  const VERIF = { Verified: 'green', Unverified: 'yellow', Paused: 'default', Deactivated: 'default', 'Not set': 'paper' };
+  const PKG = { Published: 'purple', Ready: 'green', 'In progress': 'blue', Draft: 'default' };
+  const RISK = { 'At risk': 'orange', Overdue: 'red', Blocked: 'red' };
+  KS.verifChip = (v) => KS.chip(v, VERIF[v] || 'default');
+  KS.pkgChip = (v) => KS.chip(v, PKG[v] || 'default');
+  KS.riskChip = (v) => KS.chip(v, RISK[v] || 'yellow');
   KS.VERIF_COLORS = { Verified: '#2A7D2A', Unverified: '#F3AD2E', Paused: '#546E7A', Deactivated: '#9E9E9E', 'Not set': '#D1D1D1' };
 
   /* ---------- Shared terminology: use these labels everywhere ---------- */
@@ -60,37 +64,50 @@
     downloaded: 'Downloaded from Connect',
   };
 
-  /* ---------- Shared empty / loading / error states ---------- */
+  /* ---------- Shared empty / loading / error states (ODL Card & Alert) ---------- */
   KS.emptyState = ({ icon = 'inbox', title, message = '', action = null, compact = false } = {}) =>
-    `<div role="status" class="rounded-md border border-dashed border-light-outline-subtle ${compact ? 'p-md' : 'p-lg'} text-center flex flex-col items-center gap-xs">
+    `<div role="status" class="border border-dashed border-light-outline bg-light-surface ${compact ? 'p-md' : 'p-lg'} text-center flex flex-col items-center gap-xs">
       ${KS.icon(icon, compact ? 22 : 28, 'text-light-on-surface-muted')}
-      <p class="text-body-md font-medium text-light-on-surface">${esc(title || 'Nothing here yet')}</p>
+      <p class="text-body-md font-semibold text-light-on-surface">${esc(title || 'Nothing here yet')}</p>
       ${message ? `<p class="text-body-sm text-light-on-surface-variant max-w-md">${message}</p>` : ''}
-      ${action ? `<button type="button" ${action.attrs || ''} class="mt-xs inline-flex items-center gap-xs px-md py-xs rounded-sm ${action.primary === false ? 'border border-light-outline text-light-on-surface hover:bg-light-surface-subtle' : 'bg-light-primary text-light-on-primary hover:bg-light-primary-hover'} text-label-md">${action.icon ? KS.icon(action.icon, 16) : ''}${esc(action.label)}</button>` : ''}
+      ${action ? `<button type="button" ${action.attrs || ''} class="mt-xs odl-btn ${action.primary === false ? 'odl-btn-outlined' : 'odl-btn-primary'}">${action.icon ? KS.icon(action.icon, 16) : ''}${esc(action.label)}</button>` : ''}
     </div>`;
   KS.loadingState = (label = 'Loading…') =>
     `<div role="status" aria-live="polite" class="p-lg flex items-center justify-center gap-sm text-body-sm text-light-on-surface-variant">
       <span class="inline-block w-4 h-4 rounded-full border-2 border-light-outline border-t-light-primary animate-spin" aria-hidden="true"></span>${esc(label)}
     </div>`;
   KS.errorState = ({ title = 'Something went wrong', message = '', retry = null } = {}) =>
-    `<div role="alert" class="rounded-md border border-light-error/40 bg-light-error-container/40 p-md flex items-start gap-sm">
-      ${KS.icon('error', 20, 'text-light-error shrink-0 mt-0.5')}
+    `<div role="alert" class="odl-alert odl-alert-error">
+      ${KS.icon('warning', 20, 'text-light-error shrink-0 mt-0.5')}
       <div class="min-w-0 flex-1">
-        <p class="text-body-md font-medium text-light-on-error-container">${esc(title)}</p>
-        ${message ? `<p class="text-body-sm text-light-on-error-container/80">${message}</p>` : ''}
+        <p class="text-body-md font-semibold text-light-on-surface">${esc(title)}</p>
+        ${message ? `<p class="text-body-sm text-light-on-surface-variant">${message}</p>` : ''}
       </div>
-      ${retry ? `<button type="button" ${retry.attrs || ''} class="shrink-0 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${esc(retry.label || 'Try again')}</button>` : ''}
+      ${retry ? `<button type="button" ${retry.attrs || ''} class="shrink-0 odl-btn odl-btn-outlined">${esc(retry.label || 'Try again')}</button>` : ''}
     </div>`;
 
-  /* ---------- One primary action per state: shared button styles ---------- */
+  /* ---------- ODL Alert helper (info | success | warning | error) ---------- */
+  KS.alert = (message, { tone = 'info', title = '', iconName = '' } = {}) => {
+    const ic = iconName || ({ info: 'info', success: 'check_circle', warning: 'warning_amber', error: 'warning' })[tone] || 'info';
+    const icCls = ({ info: 'text-light-primary', success: 'text-light-success', warning: 'text-light-warning', error: 'text-light-error' })[tone] || 'text-light-primary';
+    return `<div role="${tone === 'error' ? 'alert' : 'status'}" class="odl-alert odl-alert-${tone}">
+      ${KS.icon(ic, 20, `${icCls} shrink-0 mt-0.5`)}
+      <div class="min-w-0 flex-1">
+        ${title ? `<p class="font-semibold text-light-on-surface">${esc(title)}</p>` : ''}
+        <p class="text-body-sm text-light-on-surface">${message}</p>
+      </div>
+    </div>`;
+  };
+
+  /* ---------- One primary action per state: ODL Button helper ---------- */
   KS.btn = (label, { attrs = '', icon = '', kind = 'secondary', size = 'md' } = {}) => {
-    const pad = size === 'sm' ? 'px-sm py-1 text-label-sm' : 'px-md py-xs text-label-md';
-    const cls = kind === 'primary'
-      ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-hover'
-      : kind === 'link'
-        ? 'text-light-primary hover:underline px-0 py-0'
-        : 'border border-light-outline text-light-on-surface hover:bg-light-surface-subtle';
-    return `<button type="button" ${attrs} class="inline-flex items-center gap-xs rounded-sm ${kind === 'link' ? '' : pad} ${cls}">${icon ? KS.icon(icon, size === 'sm' ? 15 : 16) : ''}${esc(label)}</button>`;
+    const variant = kind === 'primary' ? 'odl-btn odl-btn-primary'
+      : kind === 'danger' ? 'odl-btn odl-btn-error'
+        : kind === 'subtle' ? 'odl-btn odl-btn-secondary'
+          : kind === 'link' ? 'odl-btn odl-btn-text'
+            : 'odl-btn odl-btn-outlined';
+    const sz = size === 'lg' ? ' odl-btn-lg' : '';
+    return `<button type="button" ${attrs} class="${variant}${sz}">${icon ? KS.icon(icon, size === 'sm' ? 16 : 18) : ''}${esc(label)}</button>`;
   };
 
   /* ---------- Canonical Folder Tree & Standardised Search + Browse Primitives ---------- */
@@ -225,7 +242,7 @@
   KS.folderField = (id, value, opts = {}) => {
     const val = value || '\\Root\\Product disclosure\\';
     const label = opts.label || '';
-    const btnCls = opts.buttonClass || 'w-full min-h-[38px] flex items-center gap-xs rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-left text-body-sm hover:border-light-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary';
+    const btnCls = opts.buttonClass || 'w-full min-h-[38px] flex items-center gap-xs rounded-none border-0 border-b border-light-outline-input bg-light-surface-subtle hover:bg-light-surface-hover px-sm py-xs text-left text-body-sm focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_#3560C1]';
     const field = `<div class="mt-xs" data-folder-field="${esc(id)}">
       <input type="hidden" id="${esc(id)}" value="${esc(val)}">
       <button type="button" data-ff-browse="${esc(id)}" aria-expanded="false" class="${btnCls}">
@@ -702,7 +719,7 @@
     return `<svg viewBox="0 0 36 36" class="${size} shrink-0" role="img" aria-label="${esc(label)}"><circle cx="18" cy="18" r="14" fill="none" stroke="#E0E0E0" stroke-width="4"></circle>${arcs}</svg>`;
   };
 
-  /* ---------- Toast ---------- */
+  /* ---------- Toast (ODL Notification / Alert) ---------- */
   KS.toast = (msg, opts = {}) => {
     let host = document.getElementById('toast-host');
     if (!host) {
@@ -711,24 +728,34 @@
       host.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-sm pointer-events-none';
       document.body.appendChild(host);
     }
+    const tone = opts.tone || 'info';
+    const ic = ({ info: 'info', success: 'check_circle', warning: 'warning_amber', error: 'warning' })[tone] || 'info';
+    const icCls = ({ info: 'text-light-primary', success: 'text-light-success', warning: 'text-light-warning', error: 'text-light-error' })[tone] || 'text-light-primary';
     const t = document.createElement('div');
-    t.setAttribute('role', 'status');
-    t.className = 'pointer-events-auto flex items-center gap-lg rounded-md bg-light-on-surface text-light-surface px-lg py-sm text-body-sm shadow-lg';
-    t.innerHTML = `<span>${esc(msg)}</span>`;
+    t.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+    t.className = `pointer-events-auto odl-alert odl-alert-${tone} shadow-lg min-w-[280px] max-w-lg items-center`;
+    t.innerHTML = `${KS.icon(ic, 18, `${icCls} shrink-0`)}<span class="flex-1 text-body-sm">${esc(msg)}</span>`;
     if (opts.action) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'font-semibold text-[#B2C5FF] hover:underline';
+      b.className = 'odl-btn odl-btn-text text-light-primary font-semibold';
       b.textContent = opts.action.label;
       b.addEventListener('click', () => { t.remove(); opts.action.onClick(); });
       t.appendChild(b);
     }
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'odl-icon-btn shrink-0';
+    x.setAttribute('aria-label', 'Dismiss notification');
+    x.innerHTML = KS.icon('close', 16);
+    x.addEventListener('click', () => t.remove());
+    t.appendChild(x);
     host.appendChild(t);
     while (host.children.length > 3) host.firstElementChild.remove();
     setTimeout(() => t.remove(), opts.duration || 4500);
   };
 
-  /* ---------- Dialog (native <dialog>, Modern Web Guidance) ---------- */
+  /* ---------- Dialog (ODL Dialog + native <dialog>, Modern Web Guidance) ---------- */
   if (!document.getElementById('ksDialogStyle')) {
     const st = document.createElement('style');
     st.id = 'ksDialogStyle';
@@ -738,20 +765,12 @@
         max-height: min(90vh, 100%);
         margin: auto;
         padding: 0;
-        border: 1px solid #D1D1D1;
-        border-radius: 8px;
-        background: #fff;
-        color: #32373F;
-        box-shadow: 0 20px 40px rgba(0,0,0,.18);
       }
       dialog.ks-dialog:modal { overscroll-behavior: contain; }
       dialog.ks-dialog::backdrop {
         background: rgba(0,0,0,.4);
         overflow: hidden;
         overscroll-behavior: contain;
-      }
-      html[data-theme="dark"] dialog.ks-dialog {
-        background: #1C202B; color: #F0F3F8; border-color: #3A4359;
       }
       html[data-theme="dark"] dialog.ks-dialog::backdrop { background: rgba(0,0,0,.65); }
     `;
@@ -761,19 +780,19 @@
     const id = 'dlg' + Math.random().toString(36).slice(2, 7);
     const width = ({ 'max-w-sm': '24rem', 'max-w-md': '28rem', 'max-w-lg': '32rem', 'max-w-xl': '36rem', 'max-w-2xl': '42rem', 'max-w-3xl': '48rem', 'max-w-4xl': '56rem', 'max-w-5xl': '64rem', 'max-w-6xl': '72rem', 'max-w-7xl': '80rem' })[size] || '28rem';
     const dlg = document.createElement('dialog');
-    dlg.className = 'ks-dialog flex flex-col';
+    dlg.className = 'ks-dialog odl-dialog flex flex-col';
     dlg.style.setProperty('--ks-dlg-w', width);
     dlg.setAttribute('aria-labelledby', id);
     dlg.setAttribute('closedby', 'any'); /* progressive enhancement: light-dismiss when supported */
     dlg.innerHTML = `
-      <div class="px-lg py-md border-b border-light-outline-subtle flex items-center justify-between shrink-0">
-        <h2 id="${id}" class="text-title-md text-light-on-surface">${esc(title)}</h2>
-        <button type="button" data-close aria-label="Close dialog" class="w-7 h-7 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('close')}</button>
+      <div class="odl-dialog-title shrink-0">
+        <h2 id="${id}" class="text-title-lg text-light-on-surface">${esc(title)}</h2>
+        <button type="button" data-close aria-label="Close dialog" class="odl-icon-btn">${KS.icon('close', 20)}</button>
       </div>
-      <div class="px-lg py-md text-body-md text-light-on-surface flex-1 min-h-0 overflow-y-auto">${body}</div>
-      <div class="px-lg py-md border-t border-light-outline-subtle flex justify-end gap-sm shrink-0">
-        <button type="button" data-close ${danger ? 'autofocus' : ''} class="px-lg py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface hover:bg-light-surface-subtle">${esc(confirm === null ? 'Close' : cancel)}</button>
-        ${confirm === null ? '' : `<button type="button" data-confirm ${danger ? '' : 'autofocus'} class="px-lg py-xs rounded-sm text-label-md text-light-on-primary ${danger ? 'bg-light-error hover:opacity-90' : 'bg-light-primary hover:bg-light-primary-hover'}">${esc(confirm)}</button>`}
+      <div class="odl-dialog-content text-body-md text-light-on-surface flex-1 min-h-0 overflow-y-auto">${body}</div>
+      <div class="odl-dialog-actions shrink-0">
+        <button type="button" data-close ${danger ? 'autofocus' : ''} class="odl-btn odl-btn-outlined">${esc(confirm === null ? 'Close' : cancel)}</button>
+        ${confirm === null ? '' : `<button type="button" data-confirm ${danger ? '' : 'autofocus'} class="odl-btn ${danger ? 'odl-btn-error' : 'odl-btn-primary'}">${esc(confirm)}</button>`}
       </div>`;
     const close = () => { if (dlg.open) dlg.close(); };
     dlg.addEventListener('close', () => { dlg.remove(); if (onClose) onClose(); });
@@ -799,8 +818,8 @@
     return dlg;
   };
   KS.selectField = (id, label, options, value) => `
-    <label for="${id}" class="block text-label-md text-light-on-surface-variant mb-xs">${esc(label)}</label>
-    <select id="${id}" class="w-full rounded-sm border border-light-outline bg-light-surface px-md py-sm text-body-md text-light-on-surface focus:border-light-primary focus:ring-0">
+    <label for="${id}" class="block text-label-md text-light-on-surface mb-xs">${esc(label)}</label>
+    <select id="${id}" class="odl-input w-full px-md py-sm text-body-md text-light-on-surface">
       ${options.map((o) => `<option value="${esc(o)}" ${o === value ? 'selected' : ''}>${esc(o)}</option>`).join('')}
     </select>`;
 
@@ -1052,7 +1071,7 @@
   KS.rightRailOpen = () => { try { return localStorage.getItem('ks.rail.open') === '1'; } catch (e) { return false; } };
   KS.toggleRightRail = () => { const next = !KS.rightRailOpen(); try { localStorage.setItem('ks.rail.open', next ? '1' : '0'); } catch (e) {} return next; };
   KS.railCls = (wide, extra = '') => `${wide ? 'w-60' : 'w-14'} bg-light-surface border-l border-light-outline-subtle flex flex-col items-stretch py-0 gap-0 shrink-0 ${extra}`;
-  KS.railItemCls = (on, wide, extra = '') => `relative w-full h-12 shrink-0 rounded-none flex items-center ${wide ? 'px-4 justify-start gap-2.5' : 'justify-center'} ${on ? 'bg-light-primary-container text-light-primary font-medium' : 'text-light-on-surface hover:bg-light-surface-subtle font-normal'} transition-colors duration-state-change ${extra}`;
+  KS.railItemCls = (on, wide, extra = '') => `relative w-full h-12 shrink-0 rounded-none flex items-center border-l-4 ${wide ? 'px-4 justify-start gap-2.5' : 'justify-center'} ${on ? 'border-light-primary bg-light-primary-container text-light-primary font-semibold' : 'border-transparent text-light-on-surface hover:bg-light-primary-container/50 font-normal'} transition-colors duration-state-change ${extra}`;
   KS.railToggleBtn = (open) => `<button type="button" data-rail-toggle title="${open ? 'Collapse menu' : 'Expand menu'}" aria-label="${open ? 'Collapse menu' : 'Expand menu'}" aria-expanded="${open}" class="${KS.railItemCls(false, open, 'mt-auto shrink-0')}">${KS.icon(open ? 'chevron_left' : 'chevron_right', 22)}${open ? '<span class="text-[14px] truncate">Collapse</span>' : ''}</button>`;
   (() => {
     const st = document.createElement('style');
@@ -1094,16 +1113,16 @@
 
   /* ---------- Shared package header bar ---------- */
   KS.toolbarShell = (left, right) => `
-    <div class="px-xl py-md bg-light-surface border-b border-light-outline-subtle flex flex-wrap items-center justify-between gap-md">
+    <div class="odl-header-bar px-xl py-md flex flex-wrap items-center justify-between gap-md">
       <div class="flex flex-wrap items-center gap-md min-w-0">${left}</div>
       <div class="flex items-center gap-sm">${right}</div>
     </div>`;
   KS.iconBtn = (id, icon, label, disabled = false, hint = '') =>
     `<button type="button" id="${id}" aria-label="${esc(label)}" title="${esc(hint || label)}" ${disabled ? 'disabled' : ''}
-      class="p-xs rounded-sm border border-light-outline-subtle ${disabled ? 'text-light-on-surface-disabled cursor-not-allowed' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${KS.icon(icon)}</button>`;
+      class="odl-icon-btn border border-light-outline">${KS.icon(icon, 20)}</button>`;
   KS.primaryBtn = (id, label, icon) =>
-    `<button type="button" id="${id}" class="inline-flex items-center justify-center gap-xs px-lg py-xs rounded-sm bg-light-primary text-light-on-primary hover:bg-light-primary-hover transition-colors duration-state-change">
-      ${icon ? KS.icon(icon, 16) : ''}<span class="text-label-md">${esc(label)}</span></button>`;
+    `<button type="button" id="${id}" class="odl-btn odl-btn-primary">
+      ${icon ? KS.icon(icon, 18) : ''}<span>${esc(label)}</span></button>`;
 
   /* ---------- Keystone sign-in ----------
      Served by the prototype server on this computer (server/start.sh), every page needs a signed-in
@@ -1348,8 +1367,8 @@
     const navOpen = (() => { try { return localStorage.getItem('ks.nav.open') === '1'; } catch (e) { return false; } })();
     const navItemCls = (on, wide) => KS.railItemCls(on, wide);
     const leftNavCls = (wide) => wide
-      ? 'fixed top-14 left-0 z-30 w-60 h-[calc(100vh-56px)] bg-light-surface border-r border-light-outline-subtle shadow-lg flex flex-col items-stretch pt-0 overflow-hidden'
-      : 'sticky top-0 self-start w-14 h-[calc(100vh-56px)] bg-light-surface border-r border-light-outline-subtle flex flex-col items-stretch pt-0 overflow-hidden';
+      ? 'odl-nav-rail fixed top-14 left-0 z-30 w-[250px] h-[calc(100vh-56px)] shadow-lg flex flex-col items-stretch pt-0 overflow-hidden'
+      : 'odl-nav-rail sticky top-0 self-start w-14 h-[calc(100vh-56px)] flex flex-col items-stretch pt-0 overflow-hidden';
     const navHtml = nav.map(([ic, t]) => {
       if (hrefs[t]) {
         const on = t === activeNav;
@@ -1366,14 +1385,14 @@
     };
     document.getElementById('app').innerHTML = `
       <div class="${opts.bare ? 'h-screen overflow-hidden' : 'min-h-screen'} flex flex-col bg-light-surface">
-        <header class="h-14 px-lg bg-light-surface border-b border-light-outline-subtle flex items-center justify-between shrink-0 z-20">
+        <header class="odl-app-header h-14 px-lg flex items-center justify-between shrink-0 z-20">
           <div class="flex items-center gap-sm">
-            <a href="dashboard.html" class="inline-flex items-center shrink-0" aria-label="Objective Keystone home"><img src="assets/keystone-light.svg" alt="Objective Keystone" width="221" height="48" class="h-11 w-auto block" /></a>
-            <button type="button" data-feedback aria-haspopup="dialog" aria-label="Share feedback" title="Share feedback" class="ml-xs p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-primary">${KS.icon('lightbulb', 20)}</button>
+            <a href="dashboard.html" class="inline-flex items-center shrink-0" aria-label="Objective Keystone home"><img src="assets/keystone-light.svg" alt="Objective Keystone" width="221" height="48" class="h-10 w-auto block" /></a>
+            <button type="button" data-feedback aria-haspopup="dialog" aria-label="Share feedback" title="Share feedback" class="odl-icon-btn ml-xs">${KS.icon('lightbulb', 20)}</button>
           </div>
           <div class="flex items-center gap-md">
-            <button type="button" data-global-new class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${KS.icon('add', 16)}New</button>
-            <button type="button" data-bell aria-haspopup="dialog" aria-expanded="false" aria-label="Notifications" class="relative p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('notifications', 20)}
+            <button type="button" data-global-new class="odl-btn odl-btn-primary">${KS.icon('add', 18)}New</button>
+            <button type="button" data-bell aria-haspopup="dialog" aria-expanded="false" aria-label="Notifications" class="odl-icon-btn relative">${KS.icon('notifications', 20)}
               <span data-bell-badge class="absolute -top-0.5 -right-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-xs rounded-full bg-light-error text-light-on-error text-label-sm">3</span></button>
             <div id="sessionArea" class="relative"></div>
           </div>

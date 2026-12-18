@@ -597,7 +597,7 @@
               <label class="block">Image name (optional)
                 <input id="imgUrlName" type="text" placeholder="e.g. Regional Map 2026" class="${INP} mt-xs">
               </label>
-              ${KS.folderField('imgUrlFolder', '\\Root\\Media\\Charts\\', { label: 'Store in folder', buttonClass: 'w-full min-h-[40px] flex items-center gap-xs rounded-sm border border-light-outline bg-light-surface px-sm py-sm text-left text-body-md hover:border-light-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary' })}
+              ${KS.folderField('imgUrlFolder', '\\Root\\Media\\Charts\\', { label: 'Store in folder', buttonClass: 'w-full min-h-[40px] flex items-center gap-xs rounded-none border-0 border-b border-light-outline-input bg-light-surface-subtle hover:bg-light-surface-hover px-sm py-sm text-left text-body-md focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_#3560C1]' })}
             </div>
             <div id="imgUrlPreview" class="hidden rounded-sm border border-light-outline-subtle bg-light-surface-subtle p-sm flex items-center gap-md">
               <img id="imgUrlThumb" src="" alt="" class="w-20 h-14 object-contain rounded-sm border border-light-outline-subtle bg-white shrink-0">
