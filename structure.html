@@ -532,27 +532,18 @@
     }
 
     function openLinkSharedDialog() {
+      let pickedCid = SHARED_LIBRARY[0].cid;
+      const SHARED_FOLDERS = ['\\Root\\Clause banks\\', '\\Root\\00. CAB Demo\\Clause banks\\', '\\Root\\Governance\\'];
       const box = KS.dialog({
         title: 'Link shared content from library',
         confirm: 'Link selected',
+        size: 'max-w-3xl',
         body: `
-          <p class="text-body-sm text-light-on-surface-variant mb-sm">Choose a reusable shared content item to insert into this document's structure.</p>
-          <fieldset class="flex flex-col gap-xs">
-            <legend class="sr-only">Shared content items</legend>
-            ${SHARED_LIBRARY.map((item, i) => `
-              <label class="flex items-start gap-sm rounded-md border border-light-outline-subtle p-sm cursor-pointer hover:bg-light-surface-subtle">
-                <input type="radio" name="sharedPick" value="${esc(item.cid)}" ${i === 0 ? 'checked' : ''} class="mt-1" />
-                <span class="min-w-0 flex-1">
-                  <span class="block text-body-sm font-medium text-light-on-surface">${esc(item.title)}</span>
-                  <span class="block text-label-sm text-light-on-surface-muted font-mono">${esc(item.cid)} · v${esc(item.ver)} · Used in ${item.used} documents</span>
-                </span>
-              </label>
-            `).join('')}
-          </fieldset>
+          <p class="text-body-sm text-light-on-surface-variant mb-sm">Search or browse folders to choose a reusable shared content item to insert into this document's structure.</p>
+          <div id="stSharedPicker"></div>
         `,
         onConfirm: () => {
-          const cid = box.querySelector('input[name="sharedPick"]:checked')?.value;
-          const pick = SHARED_LIBRARY.find((x) => x.cid === cid);
+          const pick = SHARED_LIBRARY.find((x) => x.cid === pickedCid);
           if (!pick) return;
           const id = 'sh-' + Date.now();
           const nodes = docData().nodes;
@@ -565,6 +556,15 @@
           renderAll();
           KS.toast(`Linked shared item “${pick.title}”.`);
         },
+      });
+      KS.mountItemPicker(box.querySelector('#stSharedPicker'), {
+        items: SHARED_LIBRARY.map((item, idx) => ({ id: item.cid, name: item.title, folder: SHARED_FOLDERS[idx % SHARED_FOLDERS.length], icon: 'hub', sub: `${item.cid} · v${item.ver}`, meta: `Used in ${item.used} docs` })),
+        selectedId: pickedCid,
+        onlyPopulatedFolders: true,
+        height: '240px',
+        label: 'Shared content items',
+        placeholder: 'Search shared content by name, ID, or folder…',
+        onSelect: (it) => { pickedCid = it.id; },
       });
     }
 

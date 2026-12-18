@@ -396,11 +396,10 @@
       function sheetDialog() {
         if (!ctx.canEdit()) return;
         let pick = SHEETS[0].id;
-        const list = (q) => SHEETS.filter((s) => !q || s.name.toLowerCase().includes(q.toLowerCase())).map((s) => `<li><label class="flex items-center gap-md px-sm py-xs rounded-sm cursor-pointer hover:bg-light-surface-subtle has-[:checked]:bg-light-primary-container"><input type="radio" name="shPick" value="${s.id}" ${s.id === pick ? 'checked' : ''} class="text-light-primary focus:ring-0">${icon('grid_on', 20, 'text-[#1E7B34]')}<span class="min-w-0"><span class="block text-body-md">${esc(s.name)}</span><span class="block text-body-sm text-light-on-surface-muted">${s.ws.length} ${s.ws.length === 1 ? 'worksheet' : 'worksheets'} · changed ${s.mod} · used in ${s.used} documents</span></span></label></li>`).join('') || '<li class="px-sm py-sm text-body-sm text-light-on-surface-muted">No spreadsheets match.</li>';
+        const SHEET_FOLDERS = ['\\Root\\Product disclosure\\', '\\Root\\00. CAB Demo\\', '\\Root\\Governance\\'];
         const box = KS.dialog({
-          title: 'Insert spreadsheet', confirm: 'Insert', size: 'max-w-lg',
-          body: `<input id="shQ" type="search" placeholder="Search reusable spreadsheets" aria-label="Search spreadsheets" class="w-full rounded-sm border border-light-outline text-body-md focus:border-light-primary focus:ring-0 mb-sm">
-            <ul id="shList" class="max-h-52 overflow-y-auto rounded-sm border border-light-outline-subtle py-xs mb-md">${list('')}</ul>
+          title: 'Insert spreadsheet', confirm: 'Insert', size: 'max-w-3xl',
+          body: `<div id="shPicker" class="mb-md"></div>
             <fieldset><legend class="block text-label-md text-light-on-surface-variant mb-xs">Insert as</legend>
               <label class="flex items-start gap-sm py-0.5"><input type="radio" name="shAs" value="linked" checked class="mt-1 text-light-primary focus:ring-0"><span><span class="block text-body-md">Linked spreadsheet</span><span class="block text-body-sm text-light-on-surface-muted">Stays linked to the source. Changes to the spreadsheet reach every document that uses it.</span></span></label>
               <label class="flex items-start gap-sm py-0.5"><input type="radio" name="shAs" value="detached" class="mt-1 text-light-primary focus:ring-0"><span><span class="block text-body-md">Detached copy, as a table</span><span class="block text-body-sm text-light-on-surface-muted">A table you can edit here. It no longer follows the source.</span></span></label></fieldset>`,
@@ -411,8 +410,15 @@
             ctx.refresh({ panel: false }); touchEl(node); select(node); ctx.renderPanel();
           },
         });
-        box.addEventListener('change', (e) => { if (e.target.name === 'shPick') pick = e.target.value; });
-        box.querySelector('#shQ').addEventListener('input', (e) => { box.querySelector('#shList').innerHTML = list(e.target.value); });
+        KS.mountItemPicker(box.querySelector('#shPicker'), {
+          items: SHEETS.map((s, idx) => ({ id: s.id, name: s.name, folder: SHEET_FOLDERS[idx % SHEET_FOLDERS.length], icon: 'grid_on', sub: `${s.ws.length} ${s.ws.length === 1 ? 'worksheet' : 'worksheets'} · changed ${s.mod}`, meta: `Used in ${s.used} docs` })),
+          selectedId: pick,
+          onlyPopulatedFolders: true,
+          height: '220px',
+          label: 'Reusable spreadsheets',
+          placeholder: 'Search spreadsheets by name or folder…',
+          onSelect: (it) => { pick = it.id; },
+        });
       }
       const detachedTable = (def, wi) => { const ws = def.ws[wi]; return `<table style="width:100%" data-numbering="auto" data-caption="${esc(def.name)}"><tbody>${ws.rows.map((r, i) => `<tr>${r.map((c) => `<${i ? 'td' : 'th'}>${esc(cellText(c))}</${i ? 'td' : 'th'}>`).join('')}</tr>`).join('')}</tbody></table>`; };
       function detachSheet(fig) {

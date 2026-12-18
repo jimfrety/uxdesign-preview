@@ -43,6 +43,649 @@
   KS.riskChip = (v) => KS.chip(v, RISK[v] || 'warning');
   KS.VERIF_COLORS = { Verified: '#2A7D2A', Unverified: '#F3AD2E', Paused: '#546E7A', Deactivated: '#9E9E9E', 'Not set': '#D1D1D1' };
 
+  /* ---------- Shared terminology: use these labels everywhere ---------- */
+  KS.TERMS = {
+    proposedChange: 'Proposed change',
+    docProposedChange: 'Document proposed change',
+    wordPackage: 'Word package',
+    connectUpload: 'Upload to Connect',
+    connectDownload: 'Download from Connect',
+    manageConnect: 'Manage Connect',
+    applyAll: 'Apply all',
+    apply: 'Apply',
+    /* Lifecycle shared by every proposed-change surface */
+    lifecycle: ['Open', 'In Connect review', 'Ready to apply', 'Partially applied', 'Applied'],
+    notInConnect: 'Not in Connect',
+    inConnect: 'Current version loaded to Connect',
+    downloaded: 'Downloaded from Connect',
+  };
+
+  /* ---------- Shared empty / loading / error states ---------- */
+  KS.emptyState = ({ icon = 'inbox', title, message = '', action = null, compact = false } = {}) =>
+    `<div role="status" class="rounded-md border border-dashed border-light-outline-subtle ${compact ? 'p-md' : 'p-lg'} text-center flex flex-col items-center gap-xs">
+      ${KS.icon(icon, compact ? 22 : 28, 'text-light-on-surface-muted')}
+      <p class="text-body-md font-medium text-light-on-surface">${esc(title || 'Nothing here yet')}</p>
+      ${message ? `<p class="text-body-sm text-light-on-surface-variant max-w-md">${message}</p>` : ''}
+      ${action ? `<button type="button" ${action.attrs || ''} class="mt-xs inline-flex items-center gap-xs px-md py-xs rounded-sm ${action.primary === false ? 'border border-light-outline text-light-on-surface hover:bg-light-surface-subtle' : 'bg-light-primary text-light-on-primary hover:bg-light-primary-hover'} text-label-md">${action.icon ? KS.icon(action.icon, 16) : ''}${esc(action.label)}</button>` : ''}
+    </div>`;
+  KS.loadingState = (label = 'Loading…') =>
+    `<div role="status" aria-live="polite" class="p-lg flex items-center justify-center gap-sm text-body-sm text-light-on-surface-variant">
+      <span class="inline-block w-4 h-4 rounded-full border-2 border-light-outline border-t-light-primary animate-spin" aria-hidden="true"></span>${esc(label)}
+    </div>`;
+  KS.errorState = ({ title = 'Something went wrong', message = '', retry = null } = {}) =>
+    `<div role="alert" class="rounded-md border border-light-error/40 bg-light-error-container/40 p-md flex items-start gap-sm">
+      ${KS.icon('error', 20, 'text-light-error shrink-0 mt-0.5')}
+      <div class="min-w-0 flex-1">
+        <p class="text-body-md font-medium text-light-on-error-container">${esc(title)}</p>
+        ${message ? `<p class="text-body-sm text-light-on-error-container/80">${message}</p>` : ''}
+      </div>
+      ${retry ? `<button type="button" ${retry.attrs || ''} class="shrink-0 px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${esc(retry.label || 'Try again')}</button>` : ''}
+    </div>`;
+
+  /* ---------- One primary action per state: shared button styles ---------- */
+  KS.btn = (label, { attrs = '', icon = '', kind = 'secondary', size = 'md' } = {}) => {
+    const pad = size === 'sm' ? 'px-sm py-1 text-label-sm' : 'px-md py-xs text-label-md';
+    const cls = kind === 'primary'
+      ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-hover'
+      : kind === 'link'
+        ? 'text-light-primary hover:underline px-0 py-0'
+        : 'border border-light-outline text-light-on-surface hover:bg-light-surface-subtle';
+    return `<button type="button" ${attrs} class="inline-flex items-center gap-xs rounded-sm ${kind === 'link' ? '' : pad} ${cls}">${icon ? KS.icon(icon, size === 'sm' ? 15 : 16) : ''}${esc(label)}</button>`;
+  };
+
+  /* ---------- Canonical Folder Tree & Standardised Search + Browse Primitives ---------- */
+  const FOLDER_DEFS = [
+    ['Uploads', []],
+    ['Root', [
+      ['00. CAB Demo', [['Clause banks', []], ['Documents', []]]],
+      ['Clause banks', []],
+      ['Product disclosure', [['Master shells', []], ['Sections', []]]],
+      ['Media', [['Brand', []], ['Charts', []], ['Maps', []]]],
+      ['Governance', []],
+    ]],
+    ['Planning Scheme: arat - Ararat', [['Amendments', []]]],
+    ['Consultations', [['2026', []]]],
+  ];
+  const buildFolderTree = (defs, parent) => defs.map(([name, kids]) => {
+    const path = `${parent}${name}\\`;
+    return { name, path, kids: buildFolderTree(kids, path) };
+  });
+  KS.FOLDERS = buildFolderTree(FOLDER_DEFS, '\\');
+  KS.flatFolders = (nodes = KS.FOLDERS) => nodes.flatMap((n) => [n, ...KS.flatFolders(n.kids)]);
+  KS.addFolder = (parentPath, rawName) => {
+    const name = String(rawName || '').trim().replace(/[\\/]+/g, '');
+    if (!name) return null;
+    const parent = KS.flatFolders().find((n) => n.path === parentPath);
+    if (!parent) return null;
+    const existing = parent.kids.find((k) => k.name.toLowerCase() === name.toLowerCase());
+    if (existing) return existing;
+    const node = { name, path: `${parent.path}${name}\\`, kids: [] };
+    parent.kids.push(node);
+    return node;
+  };
+
+  /* Standardised Folder Tree Picker dialog (mirrors Browse & find mental model) */
+  KS.openFolderPicker = (opts = {}) => {
+    let picked = opts.value || '\\Root\\Product disclosure\\';
+    if (!KS.flatFolders().some((n) => n.path === picked)) picked = KS.FOLDERS[1].path;
+    let q = '';
+    const open = new Set(['\\Root\\', '\\Root\\Product disclosure\\', '\\Root\\Media\\']);
+    /* Ensure ancestors of currently selected folder are expanded */
+    KS.flatFolders().forEach((n) => { if (picked.startsWith(n.path) && n.path !== picked) open.add(n.path); });
+
+    const matches = (n, ql) => !ql || n.name.toLowerCase().includes(ql) || n.kids.some((k) => matches(k, ql));
+    const renderNode = (n, depth, ql) => {
+      if (!matches(n, ql)) return '';
+      const hasKids = n.kids.length > 0;
+      const isOpen = ql ? true : open.has(n.path);
+      const isSel = picked === n.path;
+      return `<li>
+        <div class="flex items-center rounded-sm ${isSel ? 'bg-light-primary-container text-light-on-primary-container font-semibold' : 'hover:bg-light-surface-subtle text-light-on-surface'}" style="padding-left:${4 + depth * 16}px">
+          ${hasKids
+            ? `<button type="button" data-fp-exp="${esc(n.path)}" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Collapse' : 'Expand'} ${esc(n.name)}" class="w-6 h-7 shrink-0 flex items-center justify-center rounded-sm text-light-on-surface-variant hover:bg-light-surface-muted">${KS.icon(isOpen ? 'expand_more' : 'chevron_right', 16)}</button>`
+            : '<span class="w-6 shrink-0"></span>'}
+          <button type="button" role="treeitem" aria-selected="${isSel}" data-fp-pick="${esc(n.path)}" class="flex-1 min-w-0 flex items-center gap-xs py-1 pr-sm text-left text-body-sm">
+            ${KS.icon(isSel || isOpen ? 'folder_open' : 'folder', 17, isSel ? 'text-light-primary shrink-0' : 'text-light-on-surface-variant shrink-0')}
+            <span class="truncate">${esc(n.name)}</span>
+          </button>
+        </div>
+        ${hasKids && isOpen ? `<ul role="group">${n.kids.map((k) => renderNode(k, depth + 1, ql)).join('')}</ul>` : ''}
+      </li>`;
+    };
+
+    const box = KS.dialog({
+      title: opts.title || 'Choose folder',
+      confirm: 'Select folder',
+      cancel: 'Cancel',
+      size: 'max-w-lg',
+      body: `<div class="flex flex-col gap-sm">
+        <div class="flex items-center gap-xs">
+          <div class="relative flex-1">
+            ${KS.icon('search', 16, 'pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted')}
+            <input id="fpSearch" type="search" placeholder="Filter folders…" aria-label="Filter folders" class="w-full rounded-sm border border-light-outline-input bg-light-surface pl-8 pr-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+          </div>
+          ${opts.allowCreate !== false ? `<button type="button" id="fpNewBtn" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-sm text-light-on-surface hover:bg-light-surface-subtle">${KS.icon('create_new_folder', 16)}New folder</button>` : ''}
+        </div>
+        <div id="fpNewRow" class="hidden flex items-center gap-xs p-xs rounded-sm bg-light-surface-subtle border border-light-outline-subtle">
+          <input id="fpNewInp" type="text" placeholder="New subfolder name…" class="flex-1 rounded-sm border border-light-outline-input bg-light-surface px-sm py-1 text-body-sm focus:border-light-primary focus:ring-0">
+          <button type="button" id="fpNewSave" class="px-sm py-1 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">Add</button>
+          <button type="button" id="fpNewCancel" class="px-xs py-1 rounded-sm text-label-sm text-light-on-surface-variant hover:bg-light-surface">Cancel</button>
+        </div>
+        <ul id="fpTree" role="tree" aria-label="Folders" class="max-h-64 overflow-y-auto rounded-sm border border-light-outline-subtle p-xs bg-light-surface"></ul>
+        <div class="flex items-center gap-xs text-label-sm text-light-on-surface-muted">
+          <span>Selected:</span>
+          <span id="fpPath" class="font-mono text-light-on-surface truncate"></span>
+        </div>
+      </div>`,
+      onConfirm: () => { if (opts.onPick) opts.onPick(picked); },
+    });
+
+    const paint = () => {
+      const ql = q.trim().toLowerCase();
+      const html = KS.FOLDERS.map((n) => renderNode(n, 0, ql)).join('');
+      box.querySelector('#fpTree').innerHTML = html || '<li class="p-sm text-body-sm text-light-on-surface-muted text-center">No matching folders.</li>';
+      box.querySelector('#fpPath').textContent = picked;
+    };
+    paint();
+
+    box.addEventListener('click', (e) => {
+      const exp = e.target.closest('[data-fp-exp]');
+      if (exp) { const p = exp.dataset.fpExp; open.has(p) ? open.delete(p) : open.add(p); return paint(); }
+      const pk = e.target.closest('[data-fp-pick]');
+      if (pk) { picked = pk.dataset.fpPick; return paint(); }
+      if (e.target.closest('#fpNewBtn')) {
+        const row = box.querySelector('#fpNewRow');
+        row.classList.remove('hidden');
+        box.querySelector('#fpNewInp').focus();
+      }
+      if (e.target.closest('#fpNewCancel')) {
+        box.querySelector('#fpNewRow').classList.add('hidden');
+        box.querySelector('#fpNewInp').value = '';
+      }
+      if (e.target.closest('#fpNewSave')) {
+        const inp = box.querySelector('#fpNewInp');
+        const created = KS.addFolder(picked, inp.value);
+        if (!created) { KS.toast('Enter a folder name.'); inp.focus(); return; }
+        open.add(picked);
+        picked = created.path;
+        inp.value = '';
+        box.querySelector('#fpNewRow').classList.add('hidden');
+        paint();
+        KS.toast(`Created folder ${created.name}`);
+      }
+    });
+    box.querySelector('#fpSearch').addEventListener('input', (e) => { q = e.target.value; paint(); });
+    const newInp = box.querySelector('#fpNewInp');
+    if (newInp) newInp.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !KS.isComposing(e)) { e.preventDefault(); box.querySelector('#fpNewSave').click(); }
+    });
+  };
+
+  /* Standardised Folder Destination Field (inline expandable folder tree — never stacks a modal on a modal) */
+  KS.folderField = (id, value, opts = {}) => {
+    const val = value || '\\Root\\Product disclosure\\';
+    const label = opts.label || '';
+    const btnCls = opts.buttonClass || 'w-full min-h-[38px] flex items-center gap-xs rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-left text-body-sm hover:border-light-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary';
+    const field = `<div class="mt-xs" data-folder-field="${esc(id)}">
+      <input type="hidden" id="${esc(id)}" value="${esc(val)}">
+      <button type="button" data-ff-browse="${esc(id)}" aria-expanded="false" class="${btnCls}">
+        ${KS.icon('folder_open', 16, 'text-light-on-surface-variant shrink-0')}
+        <span data-ff-display="${esc(id)}" class="font-mono text-[12px] text-light-on-surface truncate flex-1">${esc(val)}</span>
+        <span data-ff-lbl="${esc(id)}" class="shrink-0 inline-flex items-center gap-0.5 text-label-sm text-light-primary font-medium"><span>Browse</span>${KS.icon('expand_more', 16)}</span>
+      </button>
+      <div data-ff-drawer="${esc(id)}" class="hidden mt-xs rounded-md border border-light-outline bg-light-surface shadow-sm p-xs flex flex-col gap-xs">
+        <div class="flex items-center gap-xs">
+          <div class="relative flex-1">
+            ${KS.icon('search', 15, 'pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-light-on-surface-muted')}
+            <input type="search" data-ff-search="${esc(id)}" placeholder="Filter folders…" aria-label="Filter folders" class="w-full rounded-sm border border-light-outline-input bg-light-surface pl-7 pr-xs py-1 text-label-sm focus:border-light-primary focus:ring-0">
+          </div>
+          <button type="button" data-ff-new="${esc(id)}" title="New subfolder inside selected folder" class="shrink-0 inline-flex items-center gap-0.5 px-xs py-1 rounded-sm border border-light-outline-subtle text-label-sm text-light-on-surface hover:bg-light-surface-subtle">${KS.icon('create_new_folder', 15)}<span>New</span></button>
+        </div>
+        <div data-ff-newrow="${esc(id)}" class="hidden flex items-center gap-xs">
+          <input type="text" data-ff-newinp="${esc(id)}" placeholder="Subfolder name…" class="flex-1 rounded-sm border border-light-outline-input bg-light-surface px-xs py-1 text-label-sm focus:border-light-primary focus:ring-0">
+          <button type="button" data-ff-newsave="${esc(id)}" class="px-sm py-1 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">Add</button>
+          <button type="button" data-ff-newcancel="${esc(id)}" class="px-xs py-1 rounded-sm text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle">Cancel</button>
+        </div>
+        <ul data-ff-tree="${esc(id)}" role="tree" aria-label="Folders" class="max-h-44 overflow-y-auto"></ul>
+      </div>
+    </div>`;
+    return label ? `<div class="block text-body-sm"><span class="block">${esc(label)}</span>${field}</div>` : field;
+  };
+  KS.wireFolderFields = (root) => {
+    if (!root || root.dataset.ffWired) return;
+    root.dataset.ffWired = '1';
+    const state = new Map();
+    const getSt = (id, curVal) => {
+      if (!state.has(id)) {
+        const open = new Set(['\\Root\\', '\\Root\\Product disclosure\\', '\\Root\\Media\\']);
+        KS.flatFolders().forEach((n) => { if ((curVal || '').startsWith(n.path) && n.path !== curVal) open.add(n.path); });
+        state.set(id, { q: '', open });
+      }
+      return state.get(id);
+    };
+    const matches = (n, ql) => !ql || n.name.toLowerCase().includes(ql) || n.kids.some((k) => matches(k, ql));
+    const paintTree = (id) => {
+      const inp = root.querySelector(`#${id}`);
+      const treeEl = root.querySelector(`[data-ff-tree="${id}"]`);
+      if (!inp || !treeEl) return;
+      const picked = inp.value;
+      const st = getSt(id, picked);
+      const ql = st.q.trim().toLowerCase();
+      const renderNode = (n, depth) => {
+        if (!matches(n, ql)) return '';
+        const hasKids = n.kids.length > 0;
+        const isOpen = ql ? true : st.open.has(n.path);
+        const isSel = picked === n.path;
+        return `<li>
+          <div class="flex items-center rounded-sm ${isSel ? 'bg-light-primary-container text-light-on-primary-container font-semibold' : 'hover:bg-light-surface-subtle text-light-on-surface'}" style="padding-left:${2 + depth * 14}px">
+            ${hasKids
+              ? `<button type="button" data-ff-exp="${esc(id)}" data-path="${esc(n.path)}" aria-expanded="${isOpen}" class="w-5 h-6 shrink-0 flex items-center justify-center rounded-sm text-light-on-surface-variant">${KS.icon(isOpen ? 'expand_more' : 'chevron_right', 15)}</button>`
+              : '<span class="w-5 shrink-0"></span>'}
+            <button type="button" role="treeitem" aria-selected="${isSel}" data-ff-pick="${esc(id)}" data-path="${esc(n.path)}" class="flex-1 min-w-0 flex items-center gap-1 py-1 pr-xs text-left text-label-sm">
+              ${KS.icon(isSel || isOpen ? 'folder_open' : 'folder', 15, isSel ? 'text-light-primary shrink-0' : 'text-light-on-surface-variant shrink-0')}
+              <span class="truncate">${esc(n.name)}</span>
+            </button>
+          </div>
+          ${hasKids && isOpen ? `<ul role="group">${n.kids.map((k) => renderNode(k, depth + 1)).join('')}</ul>` : ''}
+        </li>`;
+      };
+      treeEl.innerHTML = KS.FOLDERS.map((n) => renderNode(n, 0)).join('') || '<li class="p-xs text-label-sm text-light-on-surface-muted text-center">No matching folders.</li>';
+    };
+    const setOpen = (id, show) => {
+      const drawer = root.querySelector(`[data-ff-drawer="${id}"]`);
+      const btn = root.querySelector(`[data-ff-browse="${id}"]`);
+      const lbl = root.querySelector(`[data-ff-lbl="${id}"]`);
+      if (!drawer || !btn) return;
+      drawer.classList.toggle('hidden', !show);
+      btn.setAttribute('aria-expanded', String(show));
+      if (lbl) lbl.innerHTML = show ? `<span>Done</span>${KS.icon('expand_less', 16)}` : `<span>Browse</span>${KS.icon('expand_more', 16)}`;
+      if (show) { paintTree(id); root.querySelector(`[data-ff-search="${id}"]`)?.focus(); }
+    };
+    root.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ff-browse]');
+      if (btn) {
+        const id = btn.dataset.ffBrowse;
+        const drawer = root.querySelector(`[data-ff-drawer="${id}"]`);
+        return setOpen(id, drawer.classList.contains('hidden'));
+      }
+      const exp = e.target.closest('[data-ff-exp]');
+      if (exp) {
+        const id = exp.dataset.ffExp, p = exp.dataset.path;
+        const st = getSt(id, root.querySelector(`#${id}`)?.value);
+        st.open.has(p) ? st.open.delete(p) : st.open.add(p);
+        return paintTree(id);
+      }
+      const pk = e.target.closest('[data-ff-pick]');
+      if (pk) {
+        const id = pk.dataset.ffPick, path = pk.dataset.path;
+        const inp = root.querySelector(`#${id}`);
+        const disp = root.querySelector(`[data-ff-display="${id}"]`);
+        if (inp) { inp.value = path; inp.dispatchEvent(new Event('change', { bubbles: true })); }
+        if (disp) disp.textContent = path;
+        paintTree(id);
+        return setOpen(id, false);
+      }
+      const nw = e.target.closest('[data-ff-new]');
+      if (nw) {
+        const id = nw.dataset.ffNew;
+        root.querySelector(`[data-ff-newrow="${id}"]`)?.classList.remove('hidden');
+        return root.querySelector(`[data-ff-newinp="${id}"]`)?.focus();
+      }
+      const nc = e.target.closest('[data-ff-newcancel]');
+      if (nc) {
+        const id = nc.dataset.ffNewcancel;
+        root.querySelector(`[data-ff-newrow="${id}"]`)?.classList.add('hidden');
+        const i = root.querySelector(`[data-ff-newinp="${id}"]`); if (i) i.value = '';
+        return;
+      }
+      const ns = e.target.closest('[data-ff-newsave]');
+      if (ns) {
+        const id = ns.dataset.ffNewsave;
+        const inp = root.querySelector(`#${id}`);
+        const ni = root.querySelector(`[data-ff-newinp="${id}"]`);
+        const created = KS.addFolder(inp.value, ni.value);
+        if (!created) { KS.toast('Enter a folder name.'); ni.focus(); return; }
+        const st = getSt(id, inp.value);
+        st.open.add(inp.value);
+        inp.value = created.path;
+        const disp = root.querySelector(`[data-ff-display="${id}"]`);
+        if (disp) disp.textContent = created.path;
+        ni.value = '';
+        root.querySelector(`[data-ff-newrow="${id}"]`)?.classList.add('hidden');
+        paintTree(id);
+        KS.toast(`Created folder ${created.name}`);
+      }
+    });
+    root.addEventListener('input', (e) => {
+      const s = e.target.closest('[data-ff-search]');
+      if (!s) return;
+      const id = s.dataset.ffSearch;
+      const st = getSt(id, root.querySelector(`#${id}`)?.value);
+      st.q = s.value;
+      paintTree(id);
+    });
+    root.addEventListener('keydown', (e) => {
+      const ni = e.target.closest('[data-ff-newinp]');
+      if (ni && e.key === 'Enter' && !KS.isComposing(e)) {
+        e.preventDefault();
+        root.querySelector(`[data-ff-newsave="${ni.dataset.ffNewinp}"]`)?.click();
+      }
+    });
+  };
+
+  /* Standardised Search + Collapsible Folder Tree Item Picker (Browse & find mental model) */
+  KS.mountItemPicker = (host, opts = {}) => {
+    const items = opts.items || [];
+    const st = {
+      q: '',
+      folder: opts.defaultFolder || 'all', /* 'all' | 'fav' | '<folderPath>' */
+      includeSub: true,
+      showTree: opts.showTree !== false,
+      selId: opts.selectedId || (items[0] && items[0].id) || null,
+      open: new Set(['\\Root\\', '\\Root\\Product disclosure\\', '\\Root\\Media\\']),
+    };
+    const hasFavs = items.some((i) => i.fav);
+    const countUnder = (path) => items.filter((i) => (i.folder || '').startsWith(path)).length;
+    const inScope = (i) => {
+      if (st.folder === 'all') return true;
+      if (st.folder === 'fav') return !!i.fav;
+      const f = i.folder || '';
+      return st.includeSub ? f.startsWith(st.folder) : f === st.folder;
+    };
+    const filtered = () => {
+      const q = st.q.trim().toLowerCase();
+      return items.filter((i) => inScope(i) && (!q || `${i.name} ${i.folder || ''} ${i.meta || ''} ${i.sub || ''}`.toLowerCase().includes(q)));
+    };
+    const renderTreeNode = (n, depth) => {
+      const c = countUnder(n.path);
+      if (opts.onlyPopulatedFolders && c === 0) return '';
+      const hasKids = n.kids.some((k) => !opts.onlyPopulatedFolders || countUnder(k.path) > 0);
+      const isOpen = st.open.has(n.path);
+      const isSel = st.folder === n.path;
+      return `<li>
+        <div class="flex items-center rounded-sm ${isSel ? 'bg-light-primary-container text-light-on-primary-container font-semibold' : 'hover:bg-light-surface-subtle text-light-on-surface'}" style="padding-left:${2 + depth * 12}px">
+          ${hasKids
+            ? `<button type="button" data-ip-exp="${esc(n.path)}" aria-expanded="${isOpen}" class="w-5 h-6 shrink-0 flex items-center justify-center rounded-sm text-light-on-surface-variant">${KS.icon(isOpen ? 'expand_more' : 'chevron_right', 15)}</button>`
+            : '<span class="w-5 shrink-0"></span>'}
+          <button type="button" data-ip-folder="${esc(n.path)}" aria-current="${isSel ? 'true' : 'false'}" class="flex-1 min-w-0 flex items-center gap-1 py-1 pr-xs text-left text-label-sm">
+            ${KS.icon(isSel || isOpen ? 'folder_open' : 'folder', 15, isSel ? 'text-light-primary shrink-0' : 'text-light-on-surface-variant shrink-0')}
+            <span class="truncate flex-1">${esc(n.name)}</span>
+            ${c ? `<span class="text-[11px] text-light-on-surface-muted tabular-nums">${c}</span>` : ''}
+          </button>
+        </div>
+        ${hasKids && isOpen ? `<ul>${n.kids.map((k) => renderTreeNode(k, depth + 1)).join('')}</ul>` : ''}
+      </li>`;
+    };
+    const renderCrumb = () => {
+      if (st.folder === 'all') return '<span class="text-label-sm text-light-on-surface-variant">All folders</span>';
+      if (st.folder === 'fav') return '<span class="text-label-sm text-light-on-surface-variant">Favourites</span>';
+      const parts = st.folder.split('\\').filter(Boolean);
+      let acc = '\\';
+      return `<nav aria-label="Folder path" class="flex flex-wrap items-center gap-x-0.5 font-mono text-[11px] text-light-on-surface-muted"><span>\\</span>${parts.map((p, idx) => {
+        acc += p + '\\';
+        const last = idx === parts.length - 1;
+        return `${last ? `<span class="text-light-on-surface font-semibold">${esc(p)}</span>` : `<button type="button" data-ip-folder="${esc(acc)}" class="hover:underline hover:text-light-primary">${esc(p)}</button>`}<span>\\</span>`;
+      }).join('')}</nav>`;
+    };
+
+    const paint = (keepSearchFocus) => {
+      const rows = filtered();
+      const folderNode = KS.flatFolders().find((n) => n.path === st.folder);
+      const hasSubfolders = !!(folderNode && folderNode.kids.length);
+      host.innerHTML = `<div class="flex flex-col gap-xs">
+        <div class="flex items-center gap-xs">
+          <button type="button" data-ip-toggle-tree aria-pressed="${st.showTree}" title="${st.showTree ? 'Hide folders' : 'Browse folders'}" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs rounded-sm border text-label-sm ${st.showTree ? 'border-light-primary bg-light-primary-container text-light-primary font-semibold' : 'border-light-outline text-light-on-surface-variant hover:bg-light-surface-subtle'}">${KS.icon('folder_open', 16)}<span>Folders</span></button>
+          <div class="relative flex-1">
+            ${KS.icon('search', 16, 'pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted')}
+            <input data-ip-search type="search" value="${esc(st.q)}" placeholder="${esc(opts.placeholder || 'Search by name, ID, or folder…')}" aria-label="Search items" class="w-full rounded-sm border border-light-outline-input bg-light-surface pl-8 pr-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+          </div>
+        </div>
+        <div class="flex gap-sm rounded-md border border-light-outline-subtle bg-light-surface overflow-hidden" style="height:${opts.height || '250px'}">
+          ${st.showTree ? `<aside aria-label="Folders" class="w-48 shrink-0 border-r border-light-outline-subtle bg-light-surface-subtle/40 overflow-y-auto p-xs">
+            <ul class="flex flex-col gap-0.5">
+              <li><button type="button" data-ip-folder="all" class="w-full flex items-center gap-1.5 px-xs py-1 rounded-sm text-left text-label-sm ${st.folder === 'all' ? 'bg-light-primary-container text-light-on-primary-container font-semibold' : 'hover:bg-light-surface-subtle text-light-on-surface'}">${KS.icon('workspaces', 15, st.folder === 'all' ? 'text-light-primary' : 'text-light-on-surface-variant')}<span class="flex-1 truncate">All folders</span><span class="text-[11px] text-light-on-surface-muted tabular-nums">${items.length}</span></button></li>
+              ${hasFavs ? `<li><button type="button" data-ip-folder="fav" class="w-full flex items-center gap-1.5 px-xs py-1 rounded-sm text-left text-label-sm ${st.folder === 'fav' ? 'bg-light-primary-container text-light-on-primary-container font-semibold' : 'hover:bg-light-surface-subtle text-light-on-surface'}">${KS.icon('star', 15, 'text-[#F5A524]')}<span class="flex-1 truncate">Favourites</span><span class="text-[11px] text-light-on-surface-muted tabular-nums">${items.filter((i) => i.fav).length}</span></button></li>` : ''}
+              ${KS.FOLDERS.map((n) => renderTreeNode(n, 0)).join('')}
+            </ul>
+          </aside>` : ''}
+          <div class="flex-1 min-w-0 flex flex-col">
+            <div class="px-sm py-1.5 border-b border-light-outline-subtle bg-light-surface-subtle/30 flex items-center gap-sm flex-wrap">
+              <div class="min-w-0 flex-1">${renderCrumb()}</div>
+              ${hasSubfolders ? `<label class="inline-flex items-center gap-1 text-[11px] text-light-on-surface-variant cursor-pointer shrink-0"><input type="checkbox" data-ip-sub ${st.includeSub ? 'checked' : ''} class="rounded-sm border-light-outline-input text-light-primary focus:ring-0">Subfolders</label>` : ''}
+              <span class="text-[11px] text-light-on-surface-muted tabular-nums shrink-0">${rows.length} ${rows.length === 1 ? 'item' : 'items'}</span>
+            </div>
+            <div role="listbox" aria-label="${esc(opts.label || 'Items')}" class="flex-1 overflow-y-auto divide-y divide-light-outline-subtle">
+              ${rows.length ? rows.map((it) => {
+                const on = it.id === st.selId;
+                return `<button type="button" role="option" aria-selected="${on}" data-ip-item="${esc(it.id)}" class="w-full text-left px-sm py-xs flex items-center gap-sm transition-colors ${on ? 'bg-light-primary-container/70 text-light-primary' : 'hover:bg-light-surface-subtle text-light-on-surface'}">
+                  ${it.thumb
+                    ? `<img src="${esc(it.thumb)}" alt="" class="w-12 h-9 object-contain rounded-sm border border-light-outline-subtle bg-white shrink-0">`
+                    : KS.icon(it.icon || 'description', 18, on ? 'text-light-primary shrink-0' : 'text-light-on-surface-variant shrink-0')}
+                  <span class="flex-1 min-w-0">
+                    <span class="block text-body-sm font-medium truncate">${esc(it.name)}</span>
+                    <span class="block text-[11px] text-light-on-surface-muted truncate font-mono">${esc(it.folder || '\\Root\\')}${it.sub ? ` <span class="font-sans">· ${esc(it.sub)}</span>` : ''}</span>
+                  </span>
+                  ${it.meta ? `<span class="shrink-0 text-label-sm text-light-on-surface-variant">${esc(it.meta)}</span>` : ''}
+                </button>`;
+              }).join('') : `<div class="p-lg text-center text-body-sm text-light-on-surface-muted">${esc(opts.emptyText || 'No items match this search or folder.')}${st.folder !== 'all' ? ' <button type="button" data-ip-folder="all" class="text-light-primary hover:underline">Show all folders</button>' : ''}</div>`}
+            </div>
+          </div>
+        </div>
+      </div>`;
+      if (keepSearchFocus) {
+        const inp = host.querySelector('[data-ip-search]');
+        if (inp) { inp.focus(); const len = inp.value.length; inp.setSelectionRange?.(len, len); }
+      }
+    };
+
+    host.addEventListener('click', (e) => {
+      if (e.target.closest('[data-ip-toggle-tree]')) { st.showTree = !st.showTree; return paint(); }
+      const exp = e.target.closest('[data-ip-exp]');
+      if (exp) { const p = exp.dataset.ipExp; st.open.has(p) ? st.open.delete(p) : st.open.add(p); return paint(); }
+      const fld = e.target.closest('[data-ip-folder]');
+      if (fld) { st.folder = fld.dataset.ipFolder; return paint(); }
+      const it = e.target.closest('[data-ip-item]');
+      if (it) {
+        st.selId = it.dataset.ipItem;
+        paint();
+        const found = items.find((x) => x.id === st.selId);
+        if (found && opts.onSelect) opts.onSelect(found);
+      }
+    });
+    host.addEventListener('input', (e) => {
+      if (e.target.matches('[data-ip-search]')) { st.q = e.target.value; paint(true); }
+    });
+    host.addEventListener('change', (e) => {
+      if (e.target.matches('[data-ip-sub]')) { st.includeSub = e.target.checked; paint(); }
+    });
+    paint();
+    return {
+      getSelected: () => items.find((x) => x.id === st.selId) || null,
+      refresh: () => paint(),
+    };
+  };
+
+  /* ---------- Global + New dialog (Document · Content · Reusable Content) ---------- */
+  KS.openNewDialog = (opts = {}) => {
+    const defaultFolder = opts.folder || '\\Root\\Product disclosure\\';
+    const SOURCES = {
+      document: [
+        { id: '2749165', name: 'MyOrg Monthly Fact Sheet', folder: '\\Root\\Product disclosure\\', editor: 'editor.html', icon: 'description', meta: '14 shared items', fav: true },
+        { id: 'dtp-c49', name: 'Amendment C49arat — Planning Scheme', folder: '\\Planning Scheme: arat - Ararat\\Amendments\\', editor: 'editor-dtp.html', icon: 'description', meta: '8 shared items' },
+        { id: 'keyplan-1', name: 'Keyplan Public Consultation Draft', folder: '\\Consultations\\2026\\', editor: 'editor-keyplan.html', icon: 'description', meta: '5 shared items' },
+        { id: 'pds-2026', name: 'Growth Fund Product Disclosure Statement', folder: '\\Root\\Product disclosure\\Master shells\\', editor: 'editor.html', icon: 'description', meta: '19 shared items', fav: true },
+        { id: 'tmd-2026', name: 'Target Market Determination — Balanced', folder: '\\Root\\Governance\\', editor: 'editor.html', icon: 'description', meta: '6 shared items' },
+      ],
+      content: [
+        { id: 'c-overview', name: 'Fund Overview', folder: '\\Root\\Product disclosure\\Sections\\', editor: 'editor.html', icon: 'article', meta: 'v0.18 · Content' },
+        { id: 'c-fees', name: 'Fees & Other Costs Summary', folder: '\\Root\\Product disclosure\\Sections\\', editor: 'editor.html', icon: 'article', meta: 'v1.4 · Content', fav: true },
+        { id: 'c-dam', name: 'Clause 52.02 — Dam Capacity Threshold', folder: '\\Planning Scheme: arat - Ararat\\Amendments\\', editor: 'editor-dtp.html', icon: 'article', meta: 'v0.1 · Content' },
+        { id: 'c-elig', name: 'Eligibility & Application Process', folder: '\\Root\\Product disclosure\\Sections\\', editor: 'editor.html', icon: 'article', meta: 'v0.4 · Content' },
+      ],
+      reusable: [
+        { id: 'r-risk', name: 'Standard Investment Risk Disclaimer', folder: '\\Root\\Clause banks\\', editor: 'editor.html', icon: 'hub', meta: 'Used in 12 docs', fav: true },
+        { id: 'r-rg97', name: 'RG 97 Fee Disclosure Footnote', folder: '\\Root\\Clause banks\\', editor: 'editor.html', icon: 'hub', meta: 'Used in 9 docs' },
+        { id: 'r-contact', name: 'MyOrg Contact & Complaints Block', folder: '\\Root\\00. CAB Demo\\Clause banks\\', editor: 'editor.html', icon: 'hub', meta: 'Used in 24 docs' },
+        { id: 'r-privacy', name: 'Privacy & Data Collection Notice', folder: '\\Root\\Governance\\', editor: 'editor.html', icon: 'hub', meta: 'Used in 17 docs' },
+      ],
+    };
+    const KINDS = [
+      ['document', 'description', 'Document'],
+      ['content', 'article', 'Content'],
+      ['reusable', 'library_books', 'Reusable Content'],
+    ];
+    const MODES_FOR = {
+      document: [['blank', 'note_add', 'Blank document'], ['duplicate', 'content_copy', 'Duplicate document'], ['word', 'upload_file', 'Import Word (.docx)']],
+      content: [['blank', 'note_add', 'Blank content'], ['duplicate', 'content_copy', 'Duplicate content']],
+      reusable: [['blank', 'note_add', 'Blank reusable content'], ['duplicate', 'content_copy', 'Duplicate reusable content']],
+    };
+    let kind = opts.kind || 'document';
+    let mode = opts.mode || 'blank';
+    let srcId = SOURCES[kind][0].id;
+    let dupShared = 'link';
+
+    const fld = 'mt-xs w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0';
+    const renderKindBody = () => {
+      const modes = MODES_FOR[kind];
+      const picked = (SOURCES[kind] || []).find((it) => it.id === srcId) || SOURCES[kind][0];
+      const sub = (() => {
+        if (mode === 'duplicate') {
+          return `<div class="flex flex-col gap-sm text-body-sm">
+            <div id="ndSrcPicker"></div>
+            ${kind === 'document' && picked ? `<fieldset id="ndSharedOpts" class="rounded-md border border-light-outline-subtle p-sm flex flex-col gap-xs">
+              <legend class="px-1 text-label-sm text-light-on-surface-variant">Shared content (<span id="ndSharedMeta">${esc(picked.meta)}</span>)</legend>
+              <label class="inline-flex items-start gap-xs cursor-pointer"><input type="radio" name="ndDupShared" value="link" ${dupShared === 'link' ? 'checked' : ''} class="mt-0.5"><span><strong class="text-light-on-surface">Keep shared content linked</strong><span class="block text-label-sm text-light-on-surface-muted">Edits to shared clauses stay synchronized across both documents.</span></span></label>
+              <label class="inline-flex items-start gap-xs cursor-pointer"><input type="radio" name="ndDupShared" value="copy" ${dupShared === 'copy' ? 'checked' : ''} class="mt-0.5"><span><strong class="text-light-on-surface">Copy all content as independent items</strong><span class="block text-label-sm text-light-on-surface-muted">Detaches from shared clauses so changes only affect the new document.</span></span></label>
+            </fieldset>` : ''}
+          </div>`;
+        }
+        if (mode === 'word' && kind === 'document') {
+          return `<div class="rounded-md border border-dashed border-light-outline p-md flex flex-col gap-sm text-body-sm">
+            <label class="block">Word document (.docx)
+              <input id="ndWordFile" type="file" accept=".doc,.docx" class="mt-xs block w-full text-body-sm">
+            </label>
+            <label class="block">Split into Keystone sections at
+              <select id="ndSplit" class="${fld}"><option value="h1h2">Heading 1 &amp; Heading 2 (recommended)</option><option value="h1">Heading 1 only</option><option value="none">Single content item</option></select>
+            </label>
+          </div>`;
+        }
+        if (kind === 'reusable') {
+          return `<p class="rounded-md bg-light-surface-subtle p-sm text-body-sm text-light-on-surface-variant">Creates a blank <strong class="text-light-on-surface">Reusable Content</strong> item (clause, disclaimer, or table) that can be linked across multiple documents.</p>`;
+        }
+        if (kind === 'content') {
+          return `<p class="rounded-md bg-light-surface-subtle p-sm text-body-sm text-light-on-surface-variant">Creates a blank standalone <strong class="text-light-on-surface">Content</strong> item in the selected folder.</p>`;
+        }
+        return `<p class="rounded-md bg-light-surface-subtle p-sm text-body-sm text-light-on-surface-variant">Creates a blank Keystone document with a starter section so you can build structure as you write.</p>`;
+      })();
+      return `<div class="flex flex-col gap-sm">
+        <div role="tablist" aria-label="Start method" class="grid ${modes.length === 3 ? 'grid-cols-3' : 'grid-cols-2'} gap-xs">
+          ${modes.map(([id, ic, lbl]) => `<button type="button" role="tab" data-nd-mode="${id}" aria-selected="${mode === id}" class="px-sm py-xs rounded-sm border text-label-sm inline-flex items-center justify-center gap-xs transition-colors ${mode === id ? 'border-light-primary bg-light-primary-container text-light-primary font-semibold' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${KS.icon(ic, 16)}<span>${lbl}</span></button>`).join('')}
+        </div>
+        ${sub}
+      </div>`;
+    };
+
+    const body = `<div class="flex flex-col gap-md">
+      <div role="tablist" aria-label="Item type" class="grid grid-cols-3 gap-xs">
+        ${KINDS.map(([id, ic, lbl]) => `<button type="button" role="tab" data-nd-kind="${id}" aria-selected="${kind === id}" class="px-sm py-sm rounded-sm border text-label-md flex flex-col items-center gap-1 transition-colors ${kind === id ? 'border-light-primary bg-light-primary-container text-light-primary font-semibold' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${KS.icon(ic, 20)}<span>${lbl}</span></button>`).join('')}
+      </div>
+      <div id="ndKindBody">${renderKindBody()}</div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-sm text-body-sm pt-sm border-t border-light-outline-subtle">
+        <label>Name
+          <input id="ndName" type="text" placeholder="e.g. Q2 2027 Monthly Fact Sheet" class="${fld}">
+        </label>
+        ${KS.folderField('ndFolder', defaultFolder, { label: 'Target folder' })}
+      </div>
+    </div>`;
+
+    const box = KS.dialog({
+      title: 'New',
+      confirm: 'Create & open',
+      cancel: 'Cancel',
+      size: 'max-w-3xl',
+      body,
+      onConfirm: (b) => {
+        const name = (b.querySelector('#ndName').value || '').trim();
+        if (!name) { b.querySelector('#ndName').focus(); KS.toast('Enter a name first.'); return false; }
+        const folder = b.querySelector('#ndFolder').value;
+        const src = (SOURCES[kind] || []).find((d) => d.id === srcId) || (SOURCES[kind] || [])[0];
+        let dest = (src && src.editor) || 'editor.html';
+        let detail = '';
+        if (mode === 'duplicate' && src) {
+          detail = `duplicated from “${src.name}”${kind === 'document' ? (dupShared === 'link' ? ' (shared content linked)' : ' (independent copy)') : ''}`;
+        } else if (kind === 'document' && mode === 'word') {
+          detail = 'Document imported from Word (.docx)';
+        } else {
+          detail = kind === 'document' ? 'Blank document' : kind === 'reusable' ? 'Blank Reusable Content' : 'Blank Content';
+        }
+        KS.toast(`Created “${name}” (${detail}) in ${folder}.`, { duration: 4000 });
+        setTimeout(() => { location.href = `${dest}?new=${encodeURIComponent(name)}&kind=${encodeURIComponent(kind)}`; }, 350);
+      },
+    });
+    KS.wireFolderFields(box);
+
+    const mountPickerIfNeeded = () => {
+      const host = box.querySelector('#ndSrcPicker');
+      if (!host) return;
+      KS.mountItemPicker(host, {
+        items: SOURCES[kind] || [],
+        selectedId: srcId,
+        onlyPopulatedFolders: true,
+        height: '210px',
+        placeholder: `Search ${kind === 'document' ? 'documents' : kind === 'reusable' ? 'reusable content' : 'content'} by name or folder…`,
+        onSelect: (it) => {
+          srcId = it.id;
+          const metaEl = box.querySelector('#ndSharedMeta');
+          if (metaEl) metaEl.textContent = it.meta || '';
+          const inp = box.querySelector('#ndName');
+          if (inp && (!inp.value.trim() || inp.dataset.auto === '1')) {
+            inp.value = `${it.name} (Copy)`;
+            inp.dataset.auto = '1';
+          }
+        },
+      });
+    };
+
+    const refresh = () => {
+      box.querySelectorAll('[data-nd-kind]').forEach((btn) => {
+        const on = btn.dataset.ndKind === kind;
+        btn.setAttribute('aria-selected', String(on));
+        btn.className = `px-sm py-sm rounded-sm border text-label-md flex flex-col items-center gap-1 transition-colors ${on ? 'border-light-primary bg-light-primary-container text-light-primary font-semibold' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}`;
+      });
+      const kb = box.querySelector('#ndKindBody');
+      if (kb) kb.innerHTML = renderKindBody();
+      mountPickerIfNeeded();
+      if (mode === 'duplicate') {
+        const src = (SOURCES[kind] || []).find((d) => d.id === srcId) || (SOURCES[kind] || [])[0];
+        const inp = box.querySelector('#ndName');
+        if (src && inp && (!inp.value.trim() || inp.dataset.auto === '1')) {
+          inp.value = `${src.name} (Copy)`;
+          inp.dataset.auto = '1';
+        }
+      }
+    };
+    mountPickerIfNeeded();
+
+    box.addEventListener('click', (e) => {
+      const k = e.target.closest('[data-nd-kind]');
+      if (k) {
+        kind = k.dataset.ndKind;
+        if (!MODES_FOR[kind].some(([id]) => id === mode)) mode = 'blank';
+        srcId = SOURCES[kind][0].id;
+        return refresh();
+      }
+      const m = e.target.closest('[data-nd-mode]');
+      if (m) { mode = m.dataset.ndMode; return refresh(); }
+    });
+    box.addEventListener('input', (e) => {
+      if (e.target.id === 'ndName') { e.target.dataset.auto = '0'; }
+    });
+    box.addEventListener('change', (e) => {
+      if (e.target.name === 'ndDupShared') { dupShared = e.target.value; }
+    });
+  };
+  KS.openNewDocumentDialog = KS.openNewDialog;
+
   KS.donut = (parts, label, size = 'w-14 h-14') => {
     const C = 2 * Math.PI * 14;
     const total = parts.reduce((a, p) => a + p.n, 0) || 1;
@@ -408,12 +1051,12 @@
   /* Right icon rail expand/collapse & unified rail styling (shared across all screens) */
   KS.rightRailOpen = () => { try { return localStorage.getItem('ks.rail.open') === '1'; } catch (e) { return false; } };
   KS.toggleRightRail = () => { const next = !KS.rightRailOpen(); try { localStorage.setItem('ks.rail.open', next ? '1' : '0'); } catch (e) {} return next; };
-  KS.railCls = (wide, extra = '') => `${wide ? 'w-60' : 'w-14'} bg-light-surface border-l border-light-outline-subtle flex flex-col items-stretch py-sm gap-1 shrink-0 ${extra}`;
-  KS.railItemCls = (on, wide, extra = '') => `relative w-full h-10 shrink-0 rounded-none flex items-center ${wide ? 'px-[18px] justify-start gap-md' : 'justify-center'} ${on ? 'bg-light-primary-container text-light-primary font-medium' : 'text-light-on-surface hover:bg-light-surface-subtle font-normal'} transition-colors duration-state-change ${extra}`;
-  KS.railToggleBtn = (open) => `<button type="button" data-rail-toggle title="${open ? 'Collapse menu' : 'Expand menu'}" aria-label="${open ? 'Collapse menu' : 'Expand menu'}" aria-expanded="${open}" class="${KS.railItemCls(false, open, 'mt-auto shrink-0')}">${KS.icon(open ? 'chevron_left' : 'chevron_right', 20)}${open ? '<span class="text-[15px] truncate">Collapse</span>' : ''}</button>`;
+  KS.railCls = (wide, extra = '') => `${wide ? 'w-60' : 'w-14'} bg-light-surface border-l border-light-outline-subtle flex flex-col items-stretch py-0 gap-0 shrink-0 ${extra}`;
+  KS.railItemCls = (on, wide, extra = '') => `relative w-full h-12 shrink-0 rounded-none flex items-center ${wide ? 'px-4 justify-start gap-2.5' : 'justify-center'} ${on ? 'bg-light-primary-container text-light-primary font-medium' : 'text-light-on-surface hover:bg-light-surface-subtle font-normal'} transition-colors duration-state-change ${extra}`;
+  KS.railToggleBtn = (open) => `<button type="button" data-rail-toggle title="${open ? 'Collapse menu' : 'Expand menu'}" aria-label="${open ? 'Collapse menu' : 'Expand menu'}" aria-expanded="${open}" class="${KS.railItemCls(false, open, 'mt-auto shrink-0')}">${KS.icon(open ? 'chevron_left' : 'chevron_right', 22)}${open ? '<span class="text-[14px] truncate">Collapse</span>' : ''}</button>`;
   (() => {
     const st = document.createElement('style');
-    st.textContent = '#ksLeftNav .material-symbols-outlined, #ksRightRail .material-symbols-outlined, #evRail .material-symbols-outlined, #rail .material-symbols-outlined, #rvTabs .material-symbols-outlined, [data-rail-toggle] .material-symbols-outlined, [data-ptab] .material-symbols-outlined { font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 20; }';
+    st.textContent = '#ksLeftNav .material-symbols-outlined, #ksRightRail .material-symbols-outlined, #evRail .material-symbols-outlined, #rail .material-symbols-outlined, #rvTabs .material-symbols-outlined, [data-rail-toggle] .material-symbols-outlined, [data-ptab] .material-symbols-outlined { font-size: 22px !important; font-variation-settings: "FILL" 0, "wght" 300, "GRAD" 0, "opsz" 22; }';
     document.head.appendChild(st);
   })();
 
@@ -705,15 +1348,15 @@
     const navOpen = (() => { try { return localStorage.getItem('ks.nav.open') === '1'; } catch (e) { return false; } })();
     const navItemCls = (on, wide) => KS.railItemCls(on, wide);
     const leftNavCls = (wide) => wide
-      ? 'fixed top-14 left-0 z-30 w-60 h-[calc(100vh-56px)] bg-light-surface border-r border-light-outline-subtle shadow-lg flex flex-col items-stretch pt-sm overflow-hidden'
-      : 'sticky top-0 self-start w-14 h-[calc(100vh-56px)] bg-light-surface border-r border-light-outline-subtle flex flex-col items-stretch pt-sm overflow-hidden';
+      ? 'fixed top-14 left-0 z-30 w-60 h-[calc(100vh-56px)] bg-light-surface border-r border-light-outline-subtle shadow-lg flex flex-col items-stretch pt-0 overflow-hidden'
+      : 'sticky top-0 self-start w-14 h-[calc(100vh-56px)] bg-light-surface border-r border-light-outline-subtle flex flex-col items-stretch pt-0 overflow-hidden';
     const navHtml = nav.map(([ic, t]) => {
       if (hrefs[t]) {
         const on = t === activeNav;
         return `<a href="${hrefs[t]}" title="${t}" aria-label="${t}" data-nav-item data-on="${on ? '1' : ''}" ${on ? 'aria-current="page"' : ''} class="${navItemCls(on, navOpen)}">
-          ${KS.icon(ic, 20)}<span data-nav-label class="${navOpen ? '' : 'hidden'} text-[15px] truncate">${t}</span></a>`;
+          ${KS.icon(ic, 22)}<span data-nav-label class="${navOpen ? '' : 'hidden'} text-[15px] truncate">${t}</span></a>`;
       }
-      return `<button type="button" data-stub="${esc(t)}" data-nav-item title="${esc(t)}" aria-label="${esc(t)}" class="${navItemCls(false, navOpen)}">${KS.icon(ic, 20)}<span data-nav-label class="${navOpen ? '' : 'hidden'} text-[15px] truncate">${esc(t)}</span></button>`;
+      return `<button type="button" data-stub="${esc(t)}" data-nav-item title="${esc(t)}" aria-label="${esc(t)}" class="${navItemCls(false, navOpen)}">${KS.icon(ic, 22)}<span data-nav-label class="${navOpen ? '' : 'hidden'} text-[15px] truncate">${esc(t)}</span></button>`;
     }).join('');
     const tab = (label, href, stub) => {
       const sel = active === label;
@@ -728,7 +1371,8 @@
             <a href="dashboard.html" class="inline-flex items-center shrink-0" aria-label="Objective Keystone home"><img src="assets/keystone-light.svg" alt="Objective Keystone" width="221" height="48" class="h-11 w-auto block" /></a>
             <button type="button" data-feedback aria-haspopup="dialog" aria-label="Share feedback" title="Share feedback" class="ml-xs p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle hover:text-light-primary">${KS.icon('lightbulb', 20)}</button>
           </div>
-          <div class="flex items-center gap-xl">
+          <div class="flex items-center gap-md">
+            <button type="button" data-global-new class="inline-flex items-center gap-xs px-sm py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${KS.icon('add', 16)}New</button>
             <button type="button" data-bell aria-haspopup="dialog" aria-expanded="false" aria-label="Notifications" class="relative p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${KS.icon('notifications', 20)}
               <span data-bell-badge class="absolute -top-0.5 -right-1 inline-flex items-center justify-center min-w-[18px] h-[18px] px-xs rounded-full bg-light-error text-light-on-error text-label-sm">3</span></button>
             <div id="sessionArea" class="relative"></div>
@@ -737,8 +1381,8 @@
         <div class="flex-1 flex min-w-0 ${opts.bare ? 'min-h-0' : ''}">
           <div id="ksLeftNavSlot" class="w-14 shrink-0">
             <aside id="ksLeftNav" aria-label="Primary navigation" class="${leftNavCls(navOpen)}">
-              <nav class="flex-1 min-h-0 overflow-y-auto flex flex-col items-stretch gap-0.5 w-full pb-sm">${navHtml}</nav>
-              <button type="button" data-nav-toggle title="${navOpen ? 'Collapse menu' : 'Expand menu'}" aria-label="${navOpen ? 'Collapse menu' : 'Expand menu'}" aria-expanded="${navOpen}" class="${KS.railItemCls(false, navOpen, 'shrink-0 border-t border-light-outline-subtle')}">${KS.icon(navOpen ? 'chevron_left' : 'chevron_right', 20)}${navOpen ? '<span class="text-[15px] truncate">Collapse</span>' : ''}</button>
+              <nav class="flex-1 min-h-0 overflow-y-auto flex flex-col items-stretch gap-0 w-full pb-0">${navHtml}</nav>
+              <button type="button" data-nav-toggle title="${navOpen ? 'Collapse menu' : 'Expand menu'}" aria-label="${navOpen ? 'Collapse menu' : 'Expand menu'}" aria-expanded="${navOpen}" class="${KS.railItemCls(false, navOpen, 'shrink-0 border-t border-light-outline-subtle')}">${KS.icon(navOpen ? 'chevron_left' : 'chevron_right', 22)}${navOpen ? '<span class="text-[15px] truncate">Collapse</span>' : ''}</button>
             </aside>
           </div>
           ${opts.bare ? '<main id="bareMain" class="flex-1 min-w-0 flex flex-col bg-light-surface"></main>' : `          <main class="flex-1 min-w-0 flex flex-col bg-light-surface">
@@ -754,10 +1398,10 @@
           </main>
           <aside id="inspector" aria-label="Package actions" class="w-72 bg-light-surface border-l border-light-outline-subtle flex flex-col shrink-0"></aside>
           <aside id="ksRightRail" aria-label="Inspector tools" class="${KS.railCls(KS.rightRailOpen(), 'sticky top-0 self-start h-[calc(100vh-56px)]')}">
-            <button type="button" data-ipanel="actions" title="Package actions" aria-label="Package actions" aria-pressed="true" class="${KS.railItemCls(true, KS.rightRailOpen())}">${KS.icon('bolt', 20)}<span data-rail-label class="hidden text-[15px] truncate">Package actions</span></button>
-            <button type="button" data-ipanel="ai" title="AI assistant" aria-label="AI assistant" aria-pressed="false" class="${KS.railItemCls(false, KS.rightRailOpen())}">${KS.icon('auto_awesome', 20)}<span data-rail-label class="hidden text-[15px] truncate">AI assistant</span></button>
-            <button type="button" data-ipanel="props" title="Properties" aria-label="Properties" aria-pressed="false" class="${KS.railItemCls(false, KS.rightRailOpen())}">${KS.icon('info', 20)}<span data-rail-label class="hidden text-[15px] truncate">Properties</span></button>
-            <button type="button" data-stub="Help" title="Help &amp; support" class="${KS.railItemCls(false, KS.rightRailOpen(), 'mt-auto')}">${KS.icon('help_outline', 20)}<span data-rail-label class="hidden text-[15px] truncate">Help &amp; support</span></button>
+            <button type="button" data-ipanel="actions" title="Package actions" aria-label="Package actions" aria-pressed="true" class="${KS.railItemCls(true, KS.rightRailOpen())}">${KS.icon('bolt', 22)}<span data-rail-label class="hidden text-[15px] truncate">Package actions</span></button>
+            <button type="button" data-ipanel="ai" title="AI assistant" aria-label="AI assistant" aria-pressed="false" class="${KS.railItemCls(false, KS.rightRailOpen())}">${KS.icon('auto_awesome', 22)}<span data-rail-label class="hidden text-[15px] truncate">AI assistant</span></button>
+            <button type="button" data-ipanel="props" title="Properties" aria-label="Properties" aria-pressed="false" class="${KS.railItemCls(false, KS.rightRailOpen())}">${KS.icon('info', 22)}<span data-rail-label class="hidden text-[15px] truncate">Properties</span></button>
+            <button type="button" data-stub="Help" title="Help &amp; support" class="${KS.railItemCls(false, KS.rightRailOpen(), 'mt-auto')}">${KS.icon('help_outline', 22)}<span data-rail-label class="hidden text-[15px] truncate">Help &amp; support</span></button>
             ${KS.railToggleBtn(KS.rightRailOpen()).replace('mt-auto ', '')}
           </aside>`}
         </div>
@@ -781,7 +1425,7 @@
         tog.setAttribute('aria-label', tog.title);
         tog.setAttribute('aria-expanded', String(wide));
         tog.className = KS.railItemCls(false, wide, 'shrink-0 border-t border-light-outline-subtle');
-        tog.innerHTML = `${KS.icon(wide ? 'chevron_left' : 'chevron_right', 20)}${wide ? '<span class="text-[15px] truncate">Collapse</span>' : ''}`;
+        tog.innerHTML = `${KS.icon(wide ? 'chevron_left' : 'chevron_right', 22)}${wide ? '<span class="text-[15px] truncate">Collapse</span>' : ''}`;
       }
     };
     /* Force the primary left nav open/closed. Pass { remember: false } to avoid changing the user's saved preference. */
@@ -793,6 +1437,7 @@
     };
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && KS.session.menu) { KS.session.menu = false; KS.session.paint(); } });
     document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-global-new]')) return KS.openNewDialog();
       if (e.target.closest('[data-nav-toggle]')) {
         const next = !(() => { try { return localStorage.getItem('ks.nav.open') === '1'; } catch (err) { return false; } })();
         try { localStorage.setItem('ks.nav.open', next ? '1' : '0'); } catch (err) {}

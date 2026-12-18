@@ -111,6 +111,25 @@
     return (el && el.dataset && el.dataset.ver) || '';
   }
 
+  /* One lifecycle for every document proposed change surface (editor panel + management screen):
+     Open → In Connect review → Ready to apply (N) → Partially applied (X/N) → Applied */
+  function batchLifecycle(batch, kids) {
+    const c = (batch && batch.connect) || {};
+    const uploaded = !!(c.lastUploadAt || c.status === 'uploaded' || c.status === 'downloaded' || c.status === 'imported');
+    const downloaded = c.status === 'imported' || c.status === 'downloaded';
+    const live = (kids || []).filter((k) => !(k.status === 'Withdrawn' || k.connectSyncStatus === 'cancelled'));
+    const applied = live.filter((k) => k.status === 'Applied');
+    const pending = live.filter((k) => k.status !== 'Applied');
+    let label, tone, step;
+    if (live.length && !pending.length) { label = 'Applied'; tone = 'success'; step = 4; }
+    else if (downloaded && applied.length && pending.length) { label = `Partially applied (${applied.length}/${live.length})`; tone = 'warning'; step = 3; }
+    else if (downloaded && pending.length) { label = `Ready to apply (${pending.length})`; tone = 'warning'; step = 3; }
+    else if (batch && batch.status === 'Applied') { label = 'Applied'; tone = 'success'; step = 4; }
+    else if (uploaded) { label = 'In Connect review'; tone = 'info'; step = 2; }
+    else { label = 'Open'; tone = 'warning'; step = 1; }
+    return { label, tone, step, uploaded, downloaded, pending, applied, live };
+  }
+
   function hasDrift(p, secElFn) {
     if (p.status !== 'Open' && p.status !== 'Submitted') return false;
     const cur = masterVerOf(secElFn, p.sec);
@@ -135,13 +154,26 @@
     /* Soft chrome: scope follows selection; batch chips only when >1 Word package; status is a quiet select */
     const scopeHint = effectiveScope === 'item' && curSec
       ? `On <span class="font-medium text-light-on-surface-variant">${esc(curSec.dataset.title)}</span>`
-      : `Whole document${batches.length ? ` · ${batches.length} Word ${batches.length === 1 ? 'batch' : 'batches'}` : ''}`;
+      : `Whole document${batches.length ? ` · ${batches.length} Word ${batches.length === 1 ? 'package' : 'packages'}` : ''}`;
     const statusOpts = [['Open', `Open (${counts.Open || 0})`], ['all', `All (${counts.all})`]]
       .concat(STATUSES.filter((s) => s !== 'Open' && counts[s]).map((s) => [s, `${s} (${counts[s]})`]));
     const hasCurrentPc = scoped.length > 0 || !!(S.pcEditing && S.pcEditing.id);
     const connectBatch = hasCurrentPc
       ? (batches.find((b) => scoped.some((p) => p.batchId === b.id || p.parentId === b.id)) || null)
       : null;
+
+    const batchSummary = effectiveScope === 'doc' && batches.length ? `<div class="flex flex-col gap-xs mb-sm">${batches.map((b) => {
+      const kids = (S.proposedChanges || []).filter((p) => p.batchId === b.id || p.parentId === b.id);
+      const lc = batchLifecycle(b, kids);
+      const ws = b.connect && b.connect.workspaceName;
+      return `<div class="rounded-md border border-light-outline-subtle bg-light-surface-subtle/50 px-sm py-xs flex items-center justify-between gap-sm">
+        <div class="min-w-0">
+          <p class="text-body-sm font-semibold truncate" title="${esc(b.title || b.name)}">${esc(b.title || b.name)}</p>
+          <p class="text-label-sm text-light-on-surface-muted truncate">${kids.length} ${kids.length === 1 ? 'proposed change' : 'proposed changes'}${ws ? ` · ${esc(ws)}` : ' · Not in Connect'}</p>
+        </div>
+        <div class="flex items-center gap-xs shrink-0">${chip(lc.label, lc.tone)}<button type="button" data-act="docpc-manage" class="text-label-sm text-light-primary hover:underline">Manage</button></div>
+      </div>`;
+    }).join('')}</div>` : '';
 
     return `<div class="flex items-center justify-end gap-xs mb-sm">
         <button type="button" data-act="docpc-manage" title="Open management dashboard" class="inline-flex items-center gap-0.5 px-sm py-xs rounded-sm border border-light-outline-subtle text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('dashboard', 14)}Manage</button>
@@ -160,6 +192,7 @@
           <select data-act="pc-status-sel" aria-label="Filter by status" class="rounded-sm border border-light-outline-subtle bg-light-surface px-xs py-0.5 text-label-sm focus:border-light-primary focus:ring-0">${statusOpts.map(([v, l]) => `<option value="${esc(v)}" ${statusFlt === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>
         </label>
       </div>
+      ${batchSummary}
       ${shown.length ? `<ul class="flex flex-col gap-sm">${shown.map((p) => {
         const drift = hasDrift(p, secEl);
         const curVer = masterVerOf(secEl, p.sec);
@@ -196,7 +229,7 @@
             </span>
           </div>
         </li>`;
-      }).join('')}</ul>` : `<div class="rounded-md border border-dashed border-light-outline-subtle p-lg text-center flex flex-col items-center gap-xs">${icon('rate_review', 28, 'text-light-on-surface-muted')}<p class="text-body-sm text-light-on-surface-variant">${effectiveScope === 'doc' ? 'No proposed changes in this document yet.' : 'No proposed changes for this content item yet.'}</p><button type="button" data-act="pc-new" class="mt-xs inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-primary text-light-primary text-label-md hover:bg-light-primary-container">${icon('add', 16)}New on this item</button></div>`}`;
+      }).join('')}</ul>` : KS.emptyState({ icon: 'rate_review', compact: true, title: effectiveScope === 'doc' ? 'No proposed changes in this document yet' : 'No proposed changes for this content item yet', action: { label: effectiveScope === 'doc' ? 'New proposed change' : 'New on this item', icon: 'add', attrs: 'data-act="pc-new"', primary: false } })}`;
   }
 
   function pcRibbonPane(S, esc, icon) {
@@ -668,6 +701,6 @@
 
   window.KSEditorProposed = {
     install, seedFor, seedDocBatches, panelHtml, pcRibbonPane, pcDatesPane, syncProposedSet,
-    statusKind, STATUSES, CONNECT_SYNC, connectSyncLabel, connectSyncKind,
+    statusKind, STATUSES, CONNECT_SYNC, connectSyncLabel, connectSyncKind, batchLifecycle,
   };
 })();

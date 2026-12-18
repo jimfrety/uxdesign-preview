@@ -51,17 +51,25 @@
     KS.mountShell('Settings', { bare: true });
 
     const TABS = [
-      { id: 'users',              label: 'Users',              icon: 'person',            scope: 'admin' },
-      { id: 'groups',             label: 'Groups',             icon: 'group',             scope: 'admin' },
-      { id: 'roles',              label: 'Roles',              icon: 'admin_panel_settings', scope: 'support' },
-      { id: 'support-accounts',   label: 'Support Accounts',   icon: 'support_agent',     scope: 'support' },
-      { id: 'templates',          label: 'Templates',          icon: 'description',       scope: 'admin' },
-      { id: 'batch',              label: 'Batch',              icon: 'batch_prediction',  scope: 'admin' },
-      { id: 'custom-values',      label: 'Custom Values',      icon: 'list_alt',          scope: 'admin' },
-      { id: 'message-management', label: 'Message Management', icon: 'mail',              scope: 'admin' },
-      { id: 'sso',                label: 'SSO',                icon: 'vpn_key',           scope: 'support' },
-      { id: 'policies',           label: 'Policies',           icon: 'policy',            scope: 'support' },
-      { id: 'ecm-config',         label: 'ECM Config',         icon: 'hub',               scope: 'admin' },
+      { id: 'users',              label: 'Users',              icon: 'person',            scope: 'admin',   group: 'people' },
+      { id: 'groups',             label: 'Groups',             icon: 'group',             scope: 'admin',   group: 'people' },
+      { id: 'roles',              label: 'Roles',              icon: 'admin_panel_settings', scope: 'support', group: 'people' },
+      { id: 'support-accounts',   label: 'Support Accounts',   icon: 'support_agent',     scope: 'support', group: 'people' },
+      { id: 'templates',          label: 'Templates',          icon: 'description',       scope: 'admin',   group: 'content' },
+      { id: 'custom-values',      label: 'Custom Values',      icon: 'list_alt',          scope: 'admin',   group: 'content' },
+      { id: 'message-management', label: 'Message Management', icon: 'mail',              scope: 'admin',   group: 'comms' },
+      { id: 'sso',                label: 'SSO',                icon: 'vpn_key',           scope: 'support', group: 'security' },
+      { id: 'policies',           label: 'Policies',           icon: 'policy',            scope: 'support', group: 'security' },
+      { id: 'ecm-config',         label: 'ECM Config',         icon: 'hub',               scope: 'admin',   group: 'integrations' },
+      { id: 'batch',              label: 'Batch',              icon: 'batch_prediction',  scope: 'admin',   group: 'integrations' },
+    ];
+    /* Two-level navigation: 5 groups, each holding the original tabs (no settings removed) */
+    const TAB_GROUPS = [
+      { id: 'people',       label: 'People & access', icon: 'groups' },
+      { id: 'content',      label: 'Content',         icon: 'description' },
+      { id: 'comms',        label: 'Communications',  icon: 'mail' },
+      { id: 'security',     label: 'Security',        icon: 'shield' },
+      { id: 'integrations', label: 'Integrations & jobs', icon: 'hub' },
     ];
 
     const DEFAULT_DATA = {
@@ -1096,12 +1104,25 @@
               </div>
             </div>
             <nav role="tablist" aria-label="Administration sections" class="flex items-end gap-lg mt-sm overflow-x-auto">
-              ${TABS.map((t) => {
-                const on = S.tab === t.id;
-                return `<button type="button" role="tab" aria-selected="${on}" data-adm-tab="${t.id}" class="pb-sm border-b-2 whitespace-nowrap inline-flex items-center gap-xs text-label-lg ${on ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">${icon(t.icon, 17)}${esc(t.label)}</button>`;
+              ${TAB_GROUPS.map((g) => {
+                const curGroup = (TABS.find((x) => x.id === S.tab) || {}).group;
+                const on = curGroup === g.id;
+                const first = TABS.find((x) => x.group === g.id);
+                return `<button type="button" role="tab" aria-selected="${on}" data-adm-tab="${first.id}" class="pb-sm border-b-2 whitespace-nowrap inline-flex items-center gap-xs text-label-lg ${on ? 'border-light-primary text-light-primary' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">${icon(g.icon, 17)}${esc(g.label)}</button>`;
               }).join('')}
             </nav>
           </div>
+          ${(() => {
+            const curGroup = (TABS.find((x) => x.id === S.tab) || {}).group;
+            const subs = TABS.filter((x) => x.group === curGroup);
+            if (subs.length < 2) return '';
+            return `<div role="tablist" aria-label="Section" class="px-xl py-xs bg-light-surface border-b border-light-outline-subtle shrink-0 flex items-center gap-xs">
+              ${subs.map((t) => {
+                const on = S.tab === t.id;
+                return `<button type="button" role="tab" aria-selected="${on}" data-adm-tab="${t.id}" class="px-sm py-1 rounded-sm inline-flex items-center gap-xs text-label-md ${on ? 'bg-light-primary-container text-light-primary font-semibold' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(t.icon, 16)}${esc(t.label)}</button>`;
+              }).join('')}
+            </div>`;
+          })()}
           ${renderTabBody()}
         </div>`;
     }

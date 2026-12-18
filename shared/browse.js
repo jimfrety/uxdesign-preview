@@ -520,6 +520,7 @@
               <button type="button" id="bw-ai-go" class="hidden shrink-0 inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('send', 16)}Ask</button>
               <button type="button" id="bw-ai-toggle" aria-pressed="false" title="Ask in plain English instead of searching for words" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('auto_awesome', 16)}AI search</button>
               <button type="button" id="bw-cmdk" title="Focus the search box (Cmd or Ctrl + K)" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-body-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('keyboard_command_key', 16)}K</button>
+              <button type="button" data-new-doc title="Create or duplicate a document" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}New document</button>
               <button type="button" data-upload title="Upload files" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('upload', 16)}Upload</button>
             </div>
             <div id="bw-ai" class="hidden"></div>
@@ -537,6 +538,9 @@
       </div>`;
     AIS = window.KSBrowseAI.create({ me: window.KSO ? window.KSO.ME : 'Jennifer Park', today: KS.TODAY, owners: () => OWNERS, folders: () => NODES });
     props = makeProps(); upload = makeUpload(); paintUploadLabel();
+    root.addEventListener('click', (e) => {
+      if (e.target.closest('[data-new-doc]')) KS.openNewDocumentDialog({ folder: uploadDest() });
+    });
     $('#bw-panel').insertAdjacentHTML('afterbegin', `<div role="separator" tabindex="0" id="bw-rz-p" aria-orientation="vertical" aria-label="Resize the details panel. Drag, or use the left and right arrow keys. Double-click to reset." title="Drag to resize" class="absolute top-0 -left-[3px] h-full w-[6px] z-10 cursor-col-resize hover:bg-light-primary/40 focus-visible:bg-light-primary/60 focus-visible:outline-none"></div>`);
     wireResize();
 

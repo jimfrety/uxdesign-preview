@@ -92,7 +92,8 @@
 
     function renderContent() {
       const q = S.query.trim().toLowerCase();
-      const lib = q ? POOL.filter((d) => `${d.title} ${d.path} ${d.verif} ${d.owner} ${d.id} ${d.type}`.toLowerCase().includes(q)) : POOL.slice(0, 5);
+      const base = S.folderFilter ? POOL.filter((d) => d.path.toLowerCase().includes(S.folderFilter.split('\\').filter(Boolean).pop().toLowerCase())) : POOL;
+      const lib = q ? base.filter((d) => `${d.title} ${d.path} ${d.verif} ${d.owner} ${d.id} ${d.type}`.toLowerCase().includes(q)) : (S.folderFilter ? base : base.slice(0, 5));
       const shown = S.tab === 'selected' ? S.items.filter((i) => S.selected.has(i.id)) : S.items;
       const verified = S.items.filter((i) => i.verif === 'Verified').length;
       const empty = S.items.length === 0;
@@ -113,7 +114,7 @@
             <button type="button" data-pfocus="lib" aria-label="Expand content library" class="p-xs rounded-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(S.focus === 'lib' ? 'close_fullscreen' : 'open_in_full')}</button></div>
           <div class="flex items-center gap-sm"><div class="flex-1 relative">${icon('auto_awesome', 18, 'text-light-primary absolute left-md top-1/2 -translate-y-1/2')}
             <input id="q" type="search" value="${esc(S.query)}" placeholder="Ask in plain English — e.g. 'clause banks with pending changes'" aria-label="Search the content library" class="w-full pl-10 pr-md py-sm rounded-sm bg-light-surface-subtle border border-light-outline text-body-sm placeholder:text-light-on-surface-muted focus:border-light-primary focus:ring-0"></div>
-            <button type="button" data-stub="Folder browser" aria-label="Browse folders" class="p-sm rounded-sm border border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('folder')}</button></div>
+            <button type="button" id="pkgFolderBtn" aria-label="Browse folders" title="Filter by folder" class="inline-flex items-center gap-xs px-sm py-sm rounded-sm border ${S.folderFilter ? 'border-light-primary bg-light-primary-container text-light-primary font-semibold' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'} text-label-sm">${icon('folder_open', 18)}<span>${S.folderFilter ? esc(S.folderFilter.split('\\').filter(Boolean).pop()) : 'Folders'}</span></button></div>
           <div class="flex flex-wrap items-center gap-sm">${['5 documents', '18 contents', '1 file', '6 proposed changes', '756 snapshots'].map((t) => chip(t, 'neutral')).join('')}</div>
           <div class="flex flex-col gap-sm"><h3 class="text-title-sm">Recent packages</h3>
             <ul class="divide-y divide-light-outline-subtle border-t border-light-outline-subtle">
@@ -211,6 +212,10 @@
     document.addEventListener('click', (e) => {
       const t = (s) => e.target.closest(s);
       let el;
+      if (t('#pkgFolderBtn')) {
+        if (S.folderFilter) { S.folderFilter = ''; renderContent(); return KS.toast('Cleared folder filter'); }
+        return KS.openFolderPicker({ title: 'Filter content library by folder', allowCreate: false, onPick: (path) => { S.folderFilter = path; renderContent(); KS.toast(`Filtered by ${path}`); } });
+      }
       if ((el = t('[data-add]'))) { const id = el.dataset.add; if (inPkg(id)) removeItems([id]); else { addItem(id); render(); KS.toast('Added to package'); } }
       else if ((el = t('[data-info]'))) { const d = POOL.find((x) => x.id === el.dataset.info);
         KS.dialog({ title: d.title, confirm: null, body: `<dl class="grid grid-cols-[110px_1fr] gap-y-sm text-body-md"><dt class="text-light-on-surface-variant">ID</dt><dd class="font-mono text-mono-md">${d.id}</dd><dt class="text-light-on-surface-variant">Type</dt><dd>${esc(d.type)}</dd><dt class="text-light-on-surface-variant">Issuer</dt><dd>${esc(d.issuer)}</dd><dt class="text-light-on-surface-variant">Location</dt><dd class="break-all">${esc(d.path)}</dd><dt class="text-light-on-surface-variant">Modified</dt><dd>${d.modified} by ${esc(d.owner)}</dd><dt class="text-light-on-surface-variant">Verification</dt><dd>${verifChip(d.verif)}</dd></dl>` }); }

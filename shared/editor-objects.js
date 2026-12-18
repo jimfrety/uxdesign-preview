@@ -569,27 +569,101 @@
     }
 
     /* ---------- Images ---------- */
+    const IMG_FOLDERS = ['\\Root\\Media\\Brand\\', '\\Root\\Media\\Charts\\', '\\Root\\Media\\Maps\\', '\\Uploads\\', '\\Root\\Product disclosure\\'];
+    LIBRARY.forEach((i, idx) => { if (!i.folder) i.folder = IMG_FOLDERS[idx % 3]; });
+
     function imagePicker(title, fig) {
+      let mode = 'library'; /* 'library' | 'url' */
       let chosen = LIBRARY[0].id;
-      const list = (q) => LIBRARY.filter((i) => !q || (i.name + ' ' + i.file).toLowerCase().includes(q.toLowerCase())).map((i) => `<li><label class="flex items-center gap-md px-sm py-xs rounded-sm cursor-pointer hover:bg-light-surface-subtle has-[:checked]:bg-light-primary-container">
-        <input type="radio" name="lib" value="${i.id}" ${i.id === chosen ? 'checked' : ''} class="text-light-primary focus:ring-0"><img src="${i.src}" alt="" class="w-16 h-11 object-contain rounded-sm border border-light-outline-subtle bg-white">
-        <span class="flex-1 min-w-0"><span class="block text-body-md truncate">${esc(i.name)}</span><span class="block text-body-sm text-light-on-surface-muted truncate">${esc(i.file)} · ${i.w} × ${i.h} px · ${fmtKb(i.kb)}</span></span></label></li>`).join('') || '<li class="px-sm py-md text-body-sm text-light-on-surface-muted">No images match.</li>';
+      let picker = null;
+
+      const renderTabs = () => `<div role="tablist" aria-label="Image source" class="grid grid-cols-2 gap-xs mb-md">
+        <button type="button" role="tab" data-img-mode="library" aria-selected="${mode === 'library'}" class="px-sm py-xs rounded-sm border text-label-md inline-flex items-center justify-center gap-xs ${mode === 'library' ? 'border-light-primary bg-light-primary-container text-light-primary font-semibold' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon('photo_library', 16)}System images</button>
+        <button type="button" role="tab" data-img-mode="url" aria-selected="${mode === 'url'}" class="px-sm py-xs rounded-sm border text-label-md inline-flex items-center justify-center gap-xs ${mode === 'url' ? 'border-light-primary bg-light-primary-container text-light-primary font-semibold' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon('link', 16)}Web image URL</button>
+      </div>`;
+
       const box = KS.dialog({
-        title, confirm: fig ? 'Change image' : 'Insert', size: 'max-w-lg', onClose: keepSel,
-        body: `<label for="libQ" class="sr-only">Search images</label><input id="libQ" type="search" placeholder="Search images…" class="${INP} mb-sm"><ul id="libList" class="max-h-72 overflow-y-auto">${list('')}</ul>
-          <p class="text-body-sm text-light-on-surface-muted mt-sm">Images live in the content library. Each one has its own version and audit trail.</p>`,
+        title, confirm: fig ? 'Change image' : 'Insert', size: 'max-w-3xl', onClose: keepSel,
+        body: `${renderTabs()}
+          <div id="imgLibPane" class="${mode === 'library' ? '' : 'hidden'}">
+            <div id="imgLibPicker"></div>
+            <p class="text-body-sm text-light-on-surface-muted mt-sm">Images live in the content library. Each one has its own version and audit trail.</p>
+          </div>
+          <div id="imgUrlPane" class="${mode === 'url' ? '' : 'hidden'} flex flex-col gap-sm text-body-sm">
+            <label class="block">Web image URL
+              <input id="imgUrlInp" type="url" placeholder="https://example.com/assets/chart.png" class="${INP} mt-xs">
+            </label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-sm">
+              <label class="block">Image name (optional)
+                <input id="imgUrlName" type="text" placeholder="e.g. Regional Map 2026" class="${INP} mt-xs">
+              </label>
+              ${KS.folderField('imgUrlFolder', '\\Root\\Media\\Charts\\', { label: 'Store in folder', buttonClass: 'w-full min-h-[40px] flex items-center gap-xs rounded-sm border border-light-outline bg-light-surface px-sm py-sm text-left text-body-md hover:border-light-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary' })}
+            </div>
+            <div id="imgUrlPreview" class="hidden rounded-sm border border-light-outline-subtle bg-light-surface-subtle p-sm flex items-center gap-md">
+              <img id="imgUrlThumb" src="" alt="" class="w-20 h-14 object-contain rounded-sm border border-light-outline-subtle bg-white shrink-0">
+              <span class="text-label-sm text-light-on-surface-variant">Preview loaded — will be saved to the selected folder on insert.</span>
+            </div>
+          </div>`,
         onConfirm: (b) => {
-          const id = (b.querySelector('input[name="lib"]:checked') || {}).value; const im = LIBRARY.find((x) => x.id === id); if (!im) { KS.toast('Choose an image first.'); return false; }
+          let im = null;
+          if (mode === 'url') {
+            const url = (b.querySelector('#imgUrlInp').value || '').trim();
+            if (!url || !/^https?:\/\//i.test(url)) { KS.toast('Enter a valid web image URL starting with http:// or https://'); b.querySelector('#imgUrlInp').focus(); return false; }
+            const folder = b.querySelector('#imgUrlFolder').value;
+            const rawFile = url.split('/').pop().split('?')[0] || 'web-image.png';
+            const name = (b.querySelector('#imgUrlName').value || '').trim() || rawFile.replace(/\.[^.]+$/, '');
+            im = { id: 'web-' + Date.now(), name, file: rawFile, folder, src: url, w: 640, h: 400, kb: 120 };
+            LIBRARY.unshift(im);
+          } else {
+            im = LIBRARY.find((x) => x.id === chosen);
+            if (!im) { KS.toast('Choose an image first.'); return false; }
+          }
           if (fig) { setImage(fig, im); return; }
           const from = S.lastRange ? S.lastRange.commonAncestorContainer : null; const host = from && (from.nodeType === 1 ? from : from.parentElement);
           if (!host || !host.closest('.ks-body')) { KS.toast('Put your cursor in the content item first.'); return false; }
           const node = ctx.insertBlockAfter(figureHtml(im, { alt: '' }), host); if (!node.nextElementSibling) node.after(Object.assign(document.createElement('p'), { innerHTML: '<br>' })); pin = node; paintNums(); ctx.touch(secOf(node));
           ctx.setSel({ kind: 'image', el: node, secId: secOf(node).dataset.sec }); S.panel = 'props'; ctx.refresh(); updateToolbar();
-          KS.toast('Image inserted. Add alt text so it can be read aloud.');
+          KS.toast(mode === 'url' ? `Image saved to ${im.folder} and inserted. Add alt text so it can be read aloud.` : 'Image inserted. Add alt text so it can be read aloud.');
         },
       });
-      box.querySelector('#libQ').addEventListener('input', (e) => { box.querySelector('#libList').innerHTML = list(e.target.value); });
-      box.querySelector('#libList').addEventListener('change', (e) => { chosen = e.target.value; });
+      KS.wireFolderFields(box);
+
+      picker = KS.mountItemPicker(box.querySelector('#imgLibPicker'), {
+        items: LIBRARY.map((i) => ({ id: i.id, name: i.name, folder: i.folder || '\\Root\\Media\\', thumb: i.src, sub: i.file, meta: `${i.w} × ${i.h} px · ${fmtKb(i.kb)}` })),
+        selectedId: chosen,
+        onlyPopulatedFolders: true,
+        height: '260px',
+        label: 'System images',
+        placeholder: 'Search images by name, file, or folder…',
+        onSelect: (it) => { chosen = it.id; },
+      });
+
+      const switchMode = (next) => {
+        mode = next;
+        box.querySelectorAll('[data-img-mode]').forEach((btn) => {
+          const on = btn.dataset.imgMode === mode;
+          btn.setAttribute('aria-selected', String(on));
+          btn.className = `px-sm py-xs rounded-sm border text-label-md inline-flex items-center justify-center gap-xs ${on ? 'border-light-primary bg-light-primary-container text-light-primary font-semibold' : 'border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle'}`;
+        });
+        box.querySelector('#imgLibPane').classList.toggle('hidden', mode !== 'library');
+        box.querySelector('#imgUrlPane').classList.toggle('hidden', mode !== 'url');
+        if (mode === 'url') box.querySelector('#imgUrlInp').focus();
+      };
+
+      box.addEventListener('click', (e) => {
+        const m = e.target.closest('[data-img-mode]');
+        if (m) switchMode(m.dataset.imgMode);
+      });
+      box.querySelector('#imgUrlInp').addEventListener('input', (e) => {
+        const u = e.target.value.trim();
+        const pv = box.querySelector('#imgUrlPreview');
+        if (/^https?:\/\/.+/i.test(u)) {
+          box.querySelector('#imgUrlThumb').src = u;
+          pv.classList.remove('hidden');
+        } else {
+          pv.classList.add('hidden');
+        }
+      });
     }
     function setImage(fig, im) {
       mut(fig, () => {

@@ -256,6 +256,7 @@
         renderSearchResults();
       });
     }
+    document.getElementById('dashNewDocBtn')?.addEventListener('click', () => KS.openNewDocumentDialog());
     document.getElementById('dashSearchForm').addEventListener('submit', (e) => {
       e.preventDefault();
       SEARCH.cat = document.getElementById('dashSearchCat').value;

@@ -118,7 +118,7 @@
       wbScheduleDate: '',
       wbDupImages: false,
       wbWorkspaceId: CONNECT_WORKSPACES[0].id,
-      /* Consolidated Connect Import / Match & Sync panel (Step 4) */
+      /* Consolidated Download from Connect / Match & sync panel (Step 4) */
       importBatchId: null,
       wbMatchResult: null,
       wbMatchFilter: 'all',
@@ -280,7 +280,7 @@
       });
     }
 
-    /* Step 4: Connect Import opens Match & Sync from Word right inside this screen */
+    /* Step 4: Download from Connect opens Match & sync from Word right inside this screen */
     function startConnectImportMatch(batch) {
       const str = wbStruct();
       const kids = childrenOf(batch);
@@ -406,7 +406,7 @@
       st.wbSyncSummary = { updated, cancelled, missing, processed };
       persist();
       paint();
-      KS.toast(`Connect Import sync complete: ${updated} updated, ${cancelled} cancelled — ready to Apply.`);
+      KS.toast(`Sync from Connect complete: ${updated} updated, ${cancelled} cancelled — ready to Apply.`);
     }
 
     function hasDrift(p) {
@@ -574,50 +574,41 @@
       const appliedKids = nonCancelledKids.filter((k) => k.status === 'Applied');
       const pendingApplyKids = nonCancelledKids.filter((k) => k.status !== 'Applied');
 
-      const statusRollup = (() => {
-        if (nonCancelledKids.length && pendingApplyKids.length === 0) return 'Applied';
-        if (batchImported && appliedKids.length > 0 && pendingApplyKids.length > 0) return `Partially applied (${appliedKids.length}/${nonCancelledKids.length})`;
-        if (batchImported && pendingApplyKids.length > 0) return `Ready to apply (${pendingApplyKids.length})`;
-        if (docPc.status === 'Applied') return 'Applied';
-        if (batchUploaded) return 'In Connect review';
-        if (!allKids.length) return docPc.status || 'Open';
-        if (allKids.some((k) => k.status === 'Open')) return 'Open';
-        if (allKids.some((k) => k.status === 'Submitted')) return 'Submitted';
-        return docPc.status || 'Open';
-      })();
-      const statusTone = statusRollup === 'Applied' ? 'success'
-        : statusRollup.startsWith('Ready to apply') || statusRollup.startsWith('Partially applied') ? 'warning'
-        : statusRollup === 'In Connect review' ? 'info' : statusKind(statusRollup);
+      const lc = KSEditorProposed.batchLifecycle(docPc, allKids);
+      const statusRollup = lc.label;
+      const statusTone = lc.tone;
 
-      const stepIdx = statusRollup === 'Applied' ? 4 : batchImported ? 3 : batchUploaded ? 2 : 1;
+      const stepIdx = lc.step;
       const stepPill = (n, lbl) => `<span class="inline-flex items-center gap-1 text-[11px] ${n < stepIdx ? 'text-light-primary font-medium' : n === stepIdx ? 'text-light-on-surface font-semibold' : 'text-light-on-surface-muted'}">${n < stepIdx ? icon('check_circle', 13) : `<span class="w-4 h-4 rounded-full inline-flex items-center justify-center text-[10px] ${n === stepIdx ? 'bg-light-primary text-light-on-primary' : 'border border-light-outline-subtle'}">${n}</span>`}${lbl}</span>`;
       const progressRow = `<tr class="bg-light-surface-subtle/40 border-t border-light-outline-subtle"><td colspan="6" class="px-md py-1.5 pl-12">
         <div class="flex flex-wrap items-center gap-sm">${stepPill(1, 'Package')}<span class="text-light-on-surface-muted">›</span>${stepPill(2, 'Connect review')}<span class="text-light-on-surface-muted">›</span>${stepPill(3, 'Sync from Word')}<span class="text-light-on-surface-muted">›</span>${stepPill(4, 'Apply')}</div>
       </td></tr>`;
 
+      const idA = `data-kind="doc"`;
       const primaryDocActions = (() => {
-        if (statusRollup === 'Applied') {
+        const T = KS.TERMS;
+        if (lc.label === 'Applied') {
           return `<div class="flex flex-col items-start gap-0.5">
             <span class="text-label-sm text-light-on-surface-muted">All changes applied</span>
-            <button type="button" data-cu="${esc(docPc.id)}" data-kind="doc" class="text-left text-label-sm text-light-primary hover:underline">Manage Connect</button>
+            ${KS.btn(T.manageConnect, { attrs: `data-cu="${esc(docPc.id)}" ${idA}`, kind: 'link', size: 'sm' })}
           </div>`;
         }
         if (batchImported && pendingApplyKids.length) {
           return `<div class="flex flex-col items-start gap-1">
-            <button type="button" data-apply-all="${esc(docPc.id)}" class="inline-flex items-center gap-1 px-sm py-1 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">${icon('done_all', 15)}Apply all (${pendingApplyKids.length})</button>
+            ${KS.btn(`${T.applyAll} (${pendingApplyKids.length})`, { attrs: `data-apply-all="${esc(docPc.id)}"`, kind: 'primary', size: 'sm', icon: 'done_all' })}
             <div class="flex items-center gap-sm">
-              <button type="button" data-ci="${esc(docPc.id)}" data-kind="doc" class="text-label-sm text-light-primary hover:underline">Re-download</button>
-              <button type="button" data-cu="${esc(docPc.id)}" data-kind="doc" class="text-label-sm text-light-on-surface-variant hover:underline">Manage Connect</button>
+              ${KS.btn('Re-download', { attrs: `data-ci="${esc(docPc.id)}" ${idA}`, kind: 'link', size: 'sm' })}
+              ${KS.btn(T.manageConnect, { attrs: `data-cu="${esc(docPc.id)}" ${idA}`, kind: 'link', size: 'sm' })}
             </div>
           </div>`;
         }
         if (batchUploaded) {
           return `<div class="flex flex-col items-start gap-1">
-            <button type="button" data-ci="${esc(docPc.id)}" data-kind="doc" class="inline-flex items-center gap-1 px-sm py-1 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">${icon('cloud_download', 15)}Download from Connect</button>
-            <button type="button" data-cu="${esc(docPc.id)}" data-kind="doc" class="text-left text-label-sm text-light-on-surface-variant hover:underline">Manage Connect / Re-upload</button>
+            ${KS.btn(T.connectDownload, { attrs: `data-ci="${esc(docPc.id)}" ${idA}`, kind: 'primary', size: 'sm', icon: 'cloud_download' })}
+            ${KS.btn(`${T.manageConnect} / re-upload`, { attrs: `data-cu="${esc(docPc.id)}" ${idA}`, kind: 'link', size: 'sm' })}
           </div>`;
         }
-        return `<button type="button" data-cu="${esc(docPc.id)}" data-kind="doc" class="inline-flex items-center gap-1 px-sm py-1 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">${icon('cloud_upload', 15)}Upload to Connect</button>`;
+        return KS.btn(T.connectUpload, { attrs: `data-cu="${esc(docPc.id)}" ${idA}`, kind: 'primary', size: 'sm', icon: 'cloud_upload' });
       })();
 
       if (st.status !== 'all' && !kids.length && statusRollup !== st.status) return '';
@@ -762,15 +753,15 @@
       const STATUS_LABELS = { matched: 'Matched', readonly: 'Read-only', missing_from_word: 'Missing from Word', orphan_in_word: 'Orphan in Word' };
       const STATUS_TONE = { matched: 'success', readonly: 'info', missing_from_word: 'warning', orphan_in_word: 'error' };
       const ROW_STATUS_BADGE = {
-        proposal: ['Proposal updated', 'success'],
-        cancelled: ['Proposal cancelled', 'warning'],
+        proposal: ['Proposed change updated', 'success'],
+        cancelled: ['Proposed change cancelled', 'warning'],
         proposal_missing: ['Missing Proposed Change', 'error'],
         success: ['Updated', 'success'],
       };
       return `<section class="rounded-md border-2 border-light-primary/40 bg-light-surface p-lg flex flex-col gap-md mb-md">
         <div class="flex flex-wrap items-start justify-between gap-md">
           <div>
-            <h2 class="text-title-md">Connect Import · Match &amp; Sync from Word</h2>
+            <h2 class="text-title-md">Download from Connect · Match &amp; sync from Word</h2>
             <p class="text-body-sm text-light-on-surface-variant">Comparing <strong>${esc(mr.fileName)}</strong> from <strong>${esc(mr.workspaceName)}</strong> against Keystone content controls and Proposed Changes.</p>
           </div>
           <div class="flex items-center gap-xs">
@@ -780,7 +771,7 @@
         </div>
 
         ${st.wbSyncSummary ? `<div class="rounded-sm border border-light-outline-subtle bg-light-success-container/50 px-md py-sm text-body-sm">
-          Connect Import sync: <strong>${st.wbSyncSummary.updated} updated</strong>, <strong>${st.wbSyncSummary.cancelled} cancelled</strong>${st.wbSyncSummary.missing ? `, ${st.wbSyncSummary.missing} missing` : ''} (${st.wbSyncSummary.processed} processed) — use <strong>Apply all</strong> or individual <strong>Apply</strong> in the Proposed Changes table below.
+          Sync from Connect: <strong>${st.wbSyncSummary.updated} updated</strong>, <strong>${st.wbSyncSummary.cancelled} cancelled</strong>${st.wbSyncSummary.missing ? `, ${st.wbSyncSummary.missing} missing` : ''} (${st.wbSyncSummary.processed} processed) — use <strong>Apply all</strong> or individual <strong>Apply</strong> in the proposed changes table below.
         </div>` : ''}
 
         <div class="flex flex-wrap items-center justify-between gap-sm">
@@ -810,7 +801,7 @@
                 <th class="px-sm py-xs">Link ID</th>
                 <th class="px-sm py-xs">Content name</th>
                 <th class="px-sm py-xs">Section</th>
-                <th class="px-sm py-xs">Proposal</th>
+                <th class="px-sm py-xs">Proposed change</th>
                 <th class="px-sm py-xs">Word preview</th>
                 <th class="px-sm py-xs">Actions</th>
               </tr>
@@ -822,7 +813,7 @@
                 const diffOpen = st.wbExpandedDiffs.has(r.linkId);
                 const actionHtml = r.status === 'matched' && r.copyId
                   ? `<button type="button" data-wb-diff="${esc(r.linkId)}" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">${diffOpen ? 'Hide diff' : 'Diff'}</button>
-                     <button type="button" data-wb-sync-row="${esc(r.linkId)}" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${r.proposalId ? (r.changedInWord ? 'Update Proposal' : 'Cancel Unchanged') : 'Update Keystone'}</button>`
+                     <button type="button" data-wb-sync-row="${esc(r.linkId)}" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${r.proposalId ? (r.changedInWord ? 'Update proposed change' : 'Cancel Unchanged') : 'Update Keystone'}</button>`
                   : r.status === 'missing_from_word'
                     ? `<button type="button" data-wb-missing="${esc(r.linkId)}" data-act="keep" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">Keep PC</button>
                        <button type="button" data-wb-missing="${esc(r.linkId)}" data-act="withdraw" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">Withdraw</button>`
@@ -871,7 +862,7 @@
             <div class="flex flex-wrap items-start justify-between gap-md mb-md">
               <div class="min-w-0">
                 <h1 class="font-headline text-title-lg">Proposed changes</h1>
-                <p class="text-body-sm text-light-on-surface-variant mt-0.5">Build Word packages, upload to Objective Connect, and run Connect Import match &amp; sync in one screen</p>
+                <p class="text-body-sm text-light-on-surface-variant mt-0.5">Build a Word package, upload to Objective Connect, download the reviewed document, then apply — all in one screen</p>
               </div>
               <div class="flex flex-wrap items-center gap-xs">
                 <button type="button" id="newPcBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}New proposed change</button>
@@ -918,10 +909,10 @@
                   <tr class="bg-light-surface-subtle"><td colspan="6" class="px-md py-xs text-label-md text-light-on-surface-variant">Content proposed changes (not in a document-level package)</td></tr>
                   ${lone.map((p) => contentRow(p, false)).join('')}
                 </tbody>` : ''}
-                ${!docs.length && !lone.length ? `<tbody><tr><td colspan="6" class="px-md py-xl text-center text-body-sm text-light-on-surface-muted">No proposed changes yet. Click <b>New proposed change</b> above to build a Word package and upload to Connect.</td></tr></tbody>` : ''}
+                ${!docs.length && !lone.length ? `<tbody><tr><td colspan="6" class="px-md py-lg">${KS.emptyState({ icon: 'rate_review', title: 'No proposed changes yet', message: 'Build a Word package, upload it to Objective Connect, then download the reviewed document to apply the changes.', action: { label: 'New proposed change', icon: 'add', attrs: 'data-empty-new' } })}</td></tr></tbody>` : ''}
               </table>
             </div>
-            <p class="text-body-sm text-light-on-surface-muted mt-md">${c.docs} document-level · ${c.all} content-level · Upload to Connect &amp; Connect Import (Match &amp; Sync).</p>
+            <p class="text-body-sm text-light-on-surface-muted mt-md">${c.docs} document-level · ${c.all} content-level · Upload to Connect, Download from Connect, then Apply.</p>
           </div>
         </div>`;
 
@@ -933,6 +924,7 @@
         if (st.builderOpen) st.importBatchId = null;
         paint();
       });
+      main.querySelector('[data-empty-new]')?.addEventListener('click', () => { st.builderOpen = true; st.importBatchId = null; paint(); });
       main.querySelector('#closeBuilderBtn')?.addEventListener('click', () => { st.builderOpen = false; paint(); });
       main.querySelector('#closeImportBtn')?.addEventListener('click', () => { st.importBatchId = null; st.wbMatchResult = null; paint(); });
 
@@ -1038,7 +1030,7 @@
         if (target && window.KSEditorConnect) {
           KSEditorConnect.importFromConnect(target, { ME, NOW });
           KSEditorDocPc.connectImportContent(target, { ME, NOW });
-          persist(); paint(); KS.toast(`Connect Import complete for “${target.title}”.`);
+          persist(); paint(); KS.toast(`Download from Connect complete for “${target.title}”.`);
         }
       }));
       function runWithDriftGuardrail(items, label, proceed) {

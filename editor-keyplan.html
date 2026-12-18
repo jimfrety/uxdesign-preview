@@ -1073,10 +1073,20 @@
           </div>
           <a href="comment-points.html?doc=keyplan" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-outline text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('open_in_new', 16)}Open Snapshot Comment Points</a>`;
       }
+      const selSec = S.sel && S.sel.kind !== 'document' ? secEl(S.sel.secId || S.sel.id) : null;
+      const pubSetting = 'PDF (RGB) · Keyplan Portal';
       return `${head('publish', 'Publish', 'Check the document is ready')}
         <ul class="flex flex-col gap-sm mb-md">
           ${[[changeEls().length, 'tracked changes to review', 'rate_review'], [openComments().length, 'open comments', 'chat_bubble_outline'], [editingSecs().length + (S.structure ? 1 : 0), 'items still locked for editing', 'lock'], [1, 'section not yet verified', 'verified_user']].map(([n, l, ic]) => `<li class="flex items-center gap-sm text-body-md">${icon(n ? 'warning_amber' : 'check_circle', 18, n ? 'text-light-warning' : 'text-light-success')}<span><b class="tabular-nums">${n}</b> ${l}</span></li>`).join('')}</ul>
-        <div class="flex flex-col gap-sm mb-md">${pbtn('preview-publish', 'Preview', 'visibility', 'secondary')}<a href="publish.html?doc=keyplan" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('publish', 16)}Open Publishing</a><a href="publish-settings.html?doc=keyplan" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-outline text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('tune', 16)}Publishing settings</a><a href="comment-points.html?doc=keyplan" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-outline text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('pin_drop', 16)}Comment points (Keyplan)</a></div>
+        <div class="rounded-md border border-light-outline-subtle bg-light-surface-subtle p-sm flex flex-col gap-sm mb-md">
+          <div class="flex items-center justify-between gap-xs text-label-sm">
+            <span class="text-light-on-surface-muted">Current settings</span>
+            <span class="font-medium text-light-on-surface">${esc(pubSetting)}</span>
+          </div>
+          ${pbtn('publish-now', `Publish now (${pubSetting.split(' · ')[0]})`, 'publish', 'primary')}
+          ${selSec ? pbtn('publish-section', `Publish section · ${selSec.dataset.title}`, 'article', 'secondary') : ''}
+        </div>
+        <div class="flex flex-col gap-sm mb-md">${pbtn('preview-publish', 'Preview', 'visibility', 'secondary')}<a href="publish.html?doc=keyplan" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-outline text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('open_in_new', 16)}Open Publishing</a><a href="publish-settings.html?doc=keyplan" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-outline text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('tune', 16)}Publishing settings</a><a href="comment-points.html?doc=keyplan" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-outline text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('pin_drop', 16)}Comment points (Keyplan)</a></div>
         <p class="text-body-sm text-light-on-surface-muted">Preview uses the DTP published style. Open Publishing to choose Web/Print PDF, HTML or Portal outputs, include certificates or review notes, or run track-change comparisons.</p>`;
     }
 
@@ -1887,6 +1897,11 @@
         return;
       }
       if (act === 'preview-publish') return setView('preview');
+      if (act === 'publish-now') return KS.toast(`Published “${DOC.name}” as PDF (RGB) · Keyplan Portal.`);
+      if (act === 'publish-section') {
+        const sec = S.sel && S.sel.kind !== 'document' ? secEl(S.sel.secId || S.sel.id) : null;
+        return KS.toast(`Published section “${sec ? sec.dataset.title : 'Selected section'}” as PDF (RGB) · Keyplan Portal.`);
+      }
       if (act === 'stub') return KS.toast(`${a.dataset.label} isn't part of this prototype`);
       if (act === 'track-on') return setTrack(true);
       if (act === 'select-doc') return selectDocument();
