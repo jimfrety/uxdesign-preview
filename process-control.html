@@ -88,24 +88,120 @@
     const { SEV_STYLE } = KS.pkgs;
     let ATT = { items: [], byDoc: new Map() };
 
+    /* ---------- Package Switcher (Recent + Quick Search + Folder Browser) ---------- */
+    let pkgQ = '';
+    const pkgRowHtml = (p) => `<li><button type="button" role="option" aria-selected="${p === cur}" data-pkg="${esc(p.id)}" class="w-full px-md py-sm flex items-center justify-between gap-sm text-left hover:bg-light-surface-subtle ${p === cur ? 'bg-light-primary-container' : ''}">
+      <div class="min-w-0 flex-1">
+        <div class="flex items-center gap-xs">
+          ${icon('inventory_2', 16, p === cur ? 'text-light-primary shrink-0' : 'text-light-on-surface-variant shrink-0')}
+          <span class="text-body-md font-medium truncate">${esc(p.name)}</span>
+        </div>
+        <p class="text-label-sm text-light-on-surface-muted truncate mt-0.5">${esc(p.owner || 'Jennifer Park')} · <span class="font-mono text-[11px]">${esc(p.folder || '\\Root\\Packages\\')}</span></p>
+      </div>
+      <div class="flex items-center gap-xs shrink-0">
+        ${pkgChip(p.status)}
+        <span class="text-label-sm text-light-on-surface-muted tabular-nums">${p.docs.length}</span>
+      </div></button></li>`;
+
+    function renderPkgMenuList() {
+      const host = $('pkgMenuList');
+      if (!host) return;
+      const ql = pkgQ.trim().toLowerCase();
+      if (ql) {
+        const hits = pkgs.filter((p) => `${p.name} ${p.owner || ''} ${p.status || ''} ${p.folder || ''}`.toLowerCase().includes(ql));
+        host.innerHTML = hits.length
+          ? `<div class="px-md py-1 text-[11px] font-semibold uppercase tracking-wide text-light-on-surface-muted">Matching packages (${hits.length})</div><ul role="listbox" aria-label="Matching packages">${hits.map(pkgRowHtml).join('')}</ul>`
+          : `<p class="px-md py-lg text-center text-body-sm text-light-on-surface-muted">No packages match “${esc(pkgQ)}”.</p>`;
+        return;
+      }
+      const recentIds = KS.pkgs.getRecent();
+      const recentPkgs = recentIds.map((id) => pkgs.find((p) => p.id === id)).filter(Boolean).slice(0, 4);
+      const others = pkgs.filter((p) => !recentPkgs.includes(p));
+      host.innerHTML = `
+        <div class="px-md py-1 text-[11px] font-semibold uppercase tracking-wide text-light-on-surface-muted flex items-center gap-xs">${icon('history', 14)}Recently accessed</div>
+        <ul role="listbox" aria-label="Recently accessed packages">${recentPkgs.map(pkgRowHtml).join('')}</ul>
+        ${others.length ? `<div class="px-md pt-sm pb-1 mt-xs border-t border-light-outline-subtle text-[11px] font-semibold uppercase tracking-wide text-light-on-surface-muted">Other packages (${others.length})</div><ul role="listbox" aria-label="Other packages">${others.slice(0, 3).map(pkgRowHtml).join('')}</ul>` : ''}`;
+    }
+
+    function switchPackage(id) {
+      const next = pkgs.find((p) => p.id === id);
+      if (!next) return;
+      cur = next;
+      KS.pkgs.recordRecent(cur.id);
+      S.selected.clear();
+      S.f = blankF();
+      pkgQ = '';
+      try {
+        const u = new URL(location.href);
+        u.searchParams.set('package', cur.id);
+        history.replaceState(null, '', u.pathname + u.search);
+      } catch (e) {}
+      closeMenu();
+      render();
+      KS.toast(`Switched to “${cur.name}”`);
+    }
+
+    function openPackageBrowser() {
+      closeMenu();
+      let pickedId = cur.id;
+      const items = pkgs.map((p) => ({
+        id: p.id,
+        name: p.name,
+        folder: p.folder || '\\Root\\Packages\\',
+        icon: 'inventory_2',
+        meta: `${p.status} · ${p.owner || 'Jennifer Park'} · ${p.docs.length} ${p.docs.length === 1 ? 'item' : 'items'} · ${p.created}`,
+        fav: KS.pkgs.getRecent().slice(0, 4).includes(p.id),
+      }));
+      const box = KS.dialog({
+        title: 'Switch package',
+        confirm: 'Open package',
+        cancel: 'Cancel',
+        size: 'max-w-3xl',
+        body: '<div id="pcPkgPicker"></div>',
+        onConfirm: () => { if (pickedId) switchPackage(pickedId); },
+      });
+      KS.mountItemPicker(box.querySelector('#pcPkgPicker'), {
+        items,
+        selectedId: pickedId,
+        onlyPopulatedFolders: true,
+        height: '280px',
+        placeholder: 'Search packages by name, folder, status, or owner…',
+        onSelect: (it) => { pickedId = it.id; },
+        onDoubleClick: (it) => { pickedId = it.id; box.querySelector('[data-confirm]')?.click(); },
+      });
+    }
+
     /* ---------- Rendering ---------- */
     function renderToolbar() {
       const n = cur.docs.length;
+      const owner = cur.owner || 'Jennifer Park';
       const left = `
         <div class="relative">
-          <button type="button" id="pkgBtn" aria-haspopup="listbox" aria-expanded="false" class="inline-flex items-center gap-sm px-md py-xs rounded-sm border border-light-outline-subtle bg-light-surface hover:bg-light-surface-subtle">
-            <span class="text-title-sm">${esc(cur.name)}</span>${icon('expand_more', 18, 'text-light-on-surface-variant')}</button>
-          <ul id="pkgMenu" role="listbox" aria-label="Packages" class="hidden absolute left-0 top-full mt-xs z-30 min-w-[280px] bg-light-surface border border-light-outline rounded-md shadow-lg py-xs">
-            ${pkgs.map((p) => `<li><button type="button" role="option" aria-selected="${p === cur}" data-pkg="${p.id}" class="w-full px-md py-sm flex items-center justify-between gap-md text-left hover:bg-light-surface-subtle ${p === cur ? 'bg-light-primary-container' : ''}">
-              <span class="text-body-md truncate">${esc(p.name)}</span><span class="text-body-sm text-light-on-surface-muted tabular-nums">${p.docs.length} items</span></button></li>`).join('')}</ul>
+          <button type="button" id="pkgBtn" aria-haspopup="dialog" aria-expanded="false" class="h-8 inline-flex items-center gap-sm px-md rounded-sm border border-light-outline-subtle bg-light-surface hover:bg-light-surface-subtle">
+            ${icon('inventory_2', 17, 'text-light-primary')}<span class="text-title-sm">${esc(cur.name)}</span>${icon('expand_more', 18, 'text-light-on-surface-variant')}</button>
+          <div id="pkgMenu" role="dialog" aria-label="Switch package" class="hidden absolute left-0 top-full mt-xs z-30 w-[400px] max-w-[90vw] bg-light-surface border border-light-outline rounded-md shadow-lg overflow-hidden">
+            <div class="p-sm border-b border-light-outline-subtle bg-light-surface-subtle/50">
+              <div class="relative">
+                ${icon('search', 16, 'pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted')}
+                <input id="pkgQuickSearch" type="search" value="${esc(pkgQ)}" placeholder="Search packages by name, folder, or owner…" aria-label="Search packages" class="w-full h-8 pl-9 pr-sm rounded-sm border border-light-outline-input bg-light-surface text-body-sm focus:border-light-primary focus:ring-0">
+              </div>
+            </div>
+            <div id="pkgMenuList" class="max-h-72 overflow-y-auto py-xs"></div>
+            <div class="p-xs border-t border-light-outline-subtle bg-light-surface-subtle/50 flex items-center justify-between gap-xs">
+              <button type="button" id="pkgBrowseAllBtn" class="flex-1 h-8 inline-flex items-center justify-center gap-xs px-sm rounded-sm text-label-md text-light-primary hover:bg-light-primary-container">
+                ${icon('folder_open', 16)}Browse &amp; search all packages by folder…
+              </button>
+            </div>
+          </div>
         </div>
         ${pkgChip(cur.status)}
-        <span class="inline-flex items-center gap-xs text-body-sm text-light-on-surface-variant tabular-nums" title="Created by Jennifer Park">${avatar('Jennifer Park', 'w-5 h-5')}Jennifer Park · ${cur.created} · ${n} ${n === 1 ? 'item' : 'items'}</span>`;
-      const vbtn = (v, ic, l) => `<button type="button" data-view="${v}" aria-label="${l}" aria-pressed="${S.view === v}" class="px-sm py-xs ${S.view === v ? 'bg-light-primary-container text-light-primary' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic)}</button>`;
+        <span class="inline-flex items-center gap-xs text-body-sm text-light-on-surface-variant tabular-nums" title="Owner: ${esc(owner)}">${avatar(owner, 'w-5 h-5')}${esc(owner)} · ${cur.created} · ${n} ${n === 1 ? 'item' : 'items'}</span>`;
+      const vbtn = (v, ic, l) => `<button type="button" data-view="${v}" aria-label="${l}" aria-pressed="${S.view === v}" class="h-8 px-sm inline-flex items-center ${S.view === v ? 'bg-light-primary-container text-light-primary' : 'bg-light-surface text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(ic)}</button>`;
       const right = `<div class="inline-flex rounded-sm border border-light-outline-subtle overflow-hidden">${vbtn('board', 'view_kanban', 'Board view')}${vbtn('list', 'view_list', 'List view')}</div>
         ${KS.iconBtn('saveBtn', 'save', 'Save package')}${KS.iconBtn('deleteBtn', 'delete_outline', 'Delete package', cur.id === 'roll', 'Published packages can’t be deleted')}
         ${KS.primaryBtn('newBtn', 'New package', 'add')}`;
       $('toolbar').innerHTML = KS.toolbarShell(left, right);
+      renderPkgMenuList();
     }
 
     /* Overview filter helpers */
@@ -492,8 +588,16 @@
       else if ((el = t('[data-ovf]'))) { e.stopPropagation(); const k = el.dataset.ovf, v = el.dataset.val; S.f[k] = S.f[k] === v ? '' : v; renderContent(); }
       else if ((el = t('[data-bulk]'))) { onAction(el.dataset.bulk); }
       else if ((el = t('[data-doc]'))) toggleDoc(el.dataset.doc);
-      else if (t('#pkgBtn')) { const m = $('pkgMenu'); const hide = m.classList.toggle('hidden'); $('pkgBtn').setAttribute('aria-expanded', String(!hide)); return; }
-      else if ((el = t('[data-pkg]'))) { cur = pkgs.find((p) => p.id === el.dataset.pkg); S.selected.clear(); S.f = blankF(); render(); }
+      else if (t('#pkgBtn')) {
+        const m = $('pkgMenu');
+        const hide = m.classList.toggle('hidden');
+        $('pkgBtn').setAttribute('aria-expanded', String(!hide));
+        if (!hide) { renderPkgMenuList(); setTimeout(() => $('pkgQuickSearch')?.focus(), 20); }
+        return;
+      }
+      else if (t('#pkgBrowseAllBtn')) { openPackageBrowser(); return; }
+      else if ((el = t('[data-pkg]'))) { switchPackage(el.dataset.pkg); return; }
+      else if (t('#pkgMenu')) { return; }
       else if ((el = t('[data-sort]'))) { const col = el.dataset.sort; if (S.sortCol === col) S.sortDir *= -1; else { S.sortCol = col; S.sortDir = 1; } renderContent(); }
       else if ((el = t('[data-view]'))) { S.view = el.dataset.view; render(); }
       else if (t('#pcOvToggle')) { S.ovOpen = !S.ovOpen; renderContent(); }
@@ -519,6 +623,11 @@
     });
     document.addEventListener('change', (e) => { const k = e.target.dataset && e.target.dataset.filter; if (k) { S.f[k] = e.target.value; renderContent(); } });
     document.addEventListener('input', (e) => {
+      if (e.target.id === 'pkgQuickSearch') {
+        pkgQ = e.target.value;
+        renderPkgMenuList();
+        return;
+      }
       if (e.target.id === 'pcSearch') {
         const pos = e.target.selectionStart;
         S.q = e.target.value;
@@ -528,6 +637,11 @@
     });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') { closeMenu(); if (S.fltOpen) { S.fltOpen = false; renderContent(); } }
+      if (e.target && e.target.id === 'pkgQuickSearch' && e.key === 'Enter' && !KS.isComposing(e)) {
+        const first = $('pkgMenuList')?.querySelector('[data-pkg]');
+        if (first) { e.preventDefault(); switchPackage(first.dataset.pkg); }
+        return;
+      }
       const row = e.target.closest && e.target.closest('[data-doc]');
       if (row && e.target === row && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleDoc(row.dataset.doc); }
     });

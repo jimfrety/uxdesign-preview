@@ -21,15 +21,66 @@
       D('d11', 'Income Fund — PDS', 'PDS', 'Atlas Wealth', 'Michael Torres', '26 Jun 2026', 'Verified', 'verified'),
       D('d12', 'Balanced Fund — TMD', 'TMD', 'Atlas Wealth', 'Sarah Chen', '17 Jun 2026', 'Unverified', 'verified', 'At risk', ['Needs legal review']),
     ];
-    const roll = () => { const docs = rollDocs(); return ({ id: 'roll', name: 'Disclosure roll — Q2 2026', status: 'Published', created: '2 Dec 2026', docs, moreRuns: 2, states: KS.rollStates(),
+    const roll = () => { const docs = rollDocs(); return ({ id: 'roll', name: 'Disclosure roll — Q2 2026', status: 'Published', owner: 'Jennifer Park', folder: '\\Root\\Packages\\', created: '2 Dec 2026', docs, moreRuns: 2, states: KS.rollStates(),
       tagCatalog: [...new Set(docs.flatMap((d) => d.tags))].sort((a, b) => a.localeCompare(b)),
       runs: [{ name: 'PDS annual review', items: 6, running: 2, left: 1, min: 42 }, { name: 'Regulatory change response', items: 2, running: 1, left: 0, min: 18 }, { name: 'TMD refresh', items: 5, running: 1, left: 0, min: 27 }],
       breakdown: [['Content', 156, '#3560C1'], ['Reusable content', 24, '#2A7D2A'], ['Docs', 12, '#F3AD2E'], ['Files', 8, '#9C33F7'], ['Data views', 3, '#F06292']] }); };
-    const fromStored = (p) => { const states = p.states || KS.defaultStates(); const first = KS.orderStates(states)[0].id; return ({ id: p.id, name: p.name, status: 'Ready', created: p.created, moreRuns: 0, runs: [], states,
+    const mkSamplePkg = (id, name, status, owner, folder, created, docs, runs) => ({
+      id, name, status, owner, folder, created, docs, moreRuns: 0, states: KS.rollStates(),
+      tagCatalog: [...new Set(docs.flatMap((d) => d.tags))].sort((a, b) => a.localeCompare(b)),
+      runs: runs || [],
+      breakdown: [['Content', docs.length * 10, '#3560C1'], ['Reusable content', docs.length * 2, '#2A7D2A'], ['Docs', docs.length, '#F3AD2E'], ['Files', 2, '#9C33F7'], ['Data views', 1, '#F06292']],
+    });
+    const sampleExtras = () => [
+      mkSamplePkg('pds-annual', 'PDS Annual Review Package', 'In progress', 'Jennifer Park', '\\Root\\Product disclosure\\', '8 Jul 2026', [
+        D('pa1', 'Growth Fund — Short Form PDS', 'PDS', 'Meridian Super', 'Jennifer Park', '24 Jun 2026', 'Unverified', 'in-process', null, ['Annual review']),
+        D('pa2', 'Balanced Fund — Short Form PDS', 'PDS', 'Meridian Super', 'Sarah Chen', '18 Jun 2026', 'Unverified', 'verification-in-progress', 'At risk', ['Fees']),
+        D('pa3', 'Conservative Fund — PDS', 'PDS', 'Atlas Wealth', 'Michael Torres', '6 Jun 2026', 'Verified', 'review-in-progress', 'Overdue', ['Fees', 'Privacy']),
+        D('pa4', 'Diversified Fund — PDS', 'PDS', 'Meridian Super', 'Jennifer Park', '16 Jun 2026', 'Verified', 'process-complete', null, ['Q3 refresh']),
+        D('pa5', 'Sustainable Fund — PDS', 'PDS', 'Northbridge AM', 'Priya Nair', '28 Feb 2026', 'Verified', 'transmit-success', null, ['Privacy']),
+        D('pa6', 'Income Fund — PDS', 'PDS', 'Atlas Wealth', 'Michael Torres', '26 Jun 2026', 'Verified', 'verified'),
+      ], [{ name: 'PDS annual review', items: 6, running: 2, left: 1, min: 34 }]),
+      mkSamplePkg('tmd-balanced', 'Balanced Fund — Target Market Determination', 'Ready', 'Sarah Chen', '\\Root\\Governance\\', '5 Jul 2026', [
+        D('tb1', 'Balanced Fund — TMD', 'TMD', 'Atlas Wealth', 'Sarah Chen', '17 Jun 2026', 'Unverified', 'verified', 'At risk', ['Needs legal review']),
+        D('tb2', 'Global Equity Fund — TMD', 'TMD', 'Atlas Wealth', 'Sarah Chen', '27 Feb 2026', 'Verified', 'transmit-success'),
+        D('tb3', 'Growth Fund — TMD', 'TMD', 'Meridian Super', 'Jennifer Park', '25 Jun 2026', 'Unverified', 'review-pending'),
+        D('tb4', 'High Growth Fund — TMD', 'TMD', 'Northbridge AM', 'Priya Nair', '19 Jun 2026', 'Unverified', 'review-pending', 'Blocked', ['Regulatory change'], 'Paused'),
+        D('tb5', 'Property Fund — TMD', 'TMD', 'Northbridge AM', 'Priya Nair', '4 Jun 2026', 'Verified', 'update-in-progress', 'Overdue'),
+      ], [{ name: 'TMD refresh', items: 5, running: 1, left: 0, min: 19 }]),
+      mkSamplePkg('climate-2026', 'Sustainable Fund — Climate Disclosure Report', 'In progress', 'Priya Nair', '\\Root\\Reports\\', '5 Jul 2026', [
+        D('cl1', 'Climate Disclosure Report 2025', 'Report', 'Meridian Super', 'Michael Torres', '20 Jun 2026', 'Unverified', 'process-complete', 'At risk', ['ESG']),
+        D('cl2', 'Scope 3 Emissions Appendix', 'Report', 'Northbridge AM', 'Priya Nair', '14 Jun 2026', 'Unverified', 'in-process', null, ['ESG', 'Assurance']),
+        D('cl3', 'TCFD Governance Statement', 'Report', 'Northbridge AM', 'Priya Nair', '11 Jun 2026', 'Verified', 'verified', null, ['Governance']),
+        D('cl4', 'Sustainable Fund — PDS', 'PDS', 'Northbridge AM', 'Priya Nair', '28 Feb 2026', 'Verified', 'transmit-success'),
+      ], [{ name: 'ESG assurance check', items: 4, running: 1, left: 0, min: 22 }]),
+      mkSamplePkg('growth-pds', 'Growth Fund — Short Form PDS', 'Published', 'Jennifer Park', '\\Root\\Product disclosure\\', '7 Jul 2026', [
+        D('gp1', 'Growth Fund — Short Form PDS', 'PDS', 'Meridian Super', 'Jennifer Park', '24 Jun 2026', 'Verified', 'verified'),
+        D('gp2', 'Growth Fund — Fee Schedule', 'PDS', 'Meridian Super', 'Sarah Chen', '21 Jun 2026', 'Verified', 'transmit-success', null, ['Fees']),
+        D('gp3', 'Growth Fund — TMD', 'TMD', 'Meridian Super', 'Jennifer Park', '25 Jun 2026', 'Verified', 'verified'),
+      ]),
+      mkSamplePkg('q1-investor', 'Q1 2026 Investor Comms Pack', 'Published', 'Michael Torres', '\\Root\\Investor comms\\', '18 Mar 2026', [
+        D('qi1', 'Quarterly Investor Update Q1', 'Report', 'Atlas Wealth', 'Michael Torres', '15 Mar 2026', 'Verified', 'transmit-success'),
+        D('qi2', 'Market Commentary — Fixed Income', 'Report', 'Atlas Wealth', 'Sarah Chen', '14 Mar 2026', 'Verified', 'verified'),
+        D('qi3', 'Unit Pricing Summary Q1', 'Report', 'Meridian Super', 'Jennifer Park', '12 Mar 2026', 'Verified', 'verified'),
+      ]),
+    ];
+    const fromStored = (p) => { const states = p.states || KS.defaultStates(); const first = KS.orderStates(states)[0].id; return ({ id: p.id, name: p.name, status: p.status || 'Ready', owner: p.owner || 'Jennifer Park', folder: p.folder || '\\Root\\Packages\\', created: p.created, moreRuns: 0, runs: [], states,
       tagCatalog: [...new Set([...(p.tagCatalog || []), ...p.items.flatMap((i) => i.tags || [])])].sort((a, b) => a.localeCompare(b)),
       docs: p.items.map((i) => D(i.id, i.title, i.type, i.issuer, i.owner, i.modified, i.verif, first, null, i.tags || [], i.state)),
       breakdown: [['Content', 0, '#3560C1'], ['Reusable content', 0, '#2A7D2A'], ['Docs', p.items.length, '#F3AD2E'], ['Files', 0, '#9C33F7'], ['Data views', 0, '#F06292']] }); };
-  const load = () => [roll()].concat(JSON.parse(localStorage.getItem('ks.packages') || '[]').map(fromStored));
+  const load = () => [roll()].concat(sampleExtras()).concat(JSON.parse(localStorage.getItem('ks.packages') || '[]').map(fromStored));
+
+  const RECENT_KEY = 'ks.pkg.recent';
+  const DEFAULT_RECENT = ['roll', 'pds-annual', 'tmd-balanced', 'climate-2026'];
+  const getRecent = () => {
+    try { const arr = JSON.parse(localStorage.getItem(RECENT_KEY) || 'null'); if (Array.isArray(arr) && arr.length) return arr; } catch (e) {}
+    return DEFAULT_RECENT.slice();
+  };
+  const recordRecent = (id) => {
+    if (!id) return;
+    const next = [id, ...getRecent().filter((x) => x !== id)].slice(0, 8);
+    try { localStorage.setItem(RECENT_KEY, JSON.stringify(next)); } catch (e) {}
+  };
 
   /* ---------- Alerts: problems in a package that need a person to act, most urgent first ---------- */
   const SEV = { high: 0, medium: 1, low: 2 };
@@ -86,7 +137,7 @@
     return { items, byDoc };
   }
 
-  KS.pkgs = { load, alerts, SEV, SEV_STYLE };
+  KS.pkgs = { load, alerts, SEV, SEV_STYLE, getRecent, recordRecent };
 
   /* ---------- Dashboard widget: Package alerts (across all packages) ---------- */
   let CFG = { key: 'pkgalerts', compact: false, onOpen: null, getPkg: null };
