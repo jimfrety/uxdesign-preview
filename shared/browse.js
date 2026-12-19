@@ -121,7 +121,7 @@
   const COLS = [['name', 'File name'], ['type', 'File type'], ['modified', 'Date modified'], ['cls', 'Classification'], ['status', 'State']];
 
   /* ---------- Layout: widths you can drag (kept for next time) ---------- */
-  const DEF = { wL: 288, wP: 360, cols: { name: 340, type: 110, modified: 150, cls: 150, status: 120 } };
+  const DEF = { wL: 288, wP: 360, cols: { name: 300, type: 100, modified: 130, cls: 135, status: 110 } };
   const LIM = { wL: [200, 520], wP: [300, 640], col: 70, colMax: 700, actions: 130 };
   const LAY_KEY = 'ks.browse.layout';
   const lay = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem(LAY_KEY)) || {}; } catch (e) { /* not available */ } return { wL: +o.wL || DEF.wL, wP: +o.wP || DEF.wP, cols: { ...DEF.cols, ...(o.cols || {}) } }; })();
@@ -218,7 +218,7 @@
       <li><div class="flex items-center"><span class="w-6 shrink-0"></span>${sel('fav', 'Favourites', 'star', favCount, 0, 'text-[#F5A524]')}</div></li>
       ${TREE.map((n) => node(n, 0)).join('') || '<li class="px-sm py-sm text-body-sm text-light-on-surface-muted">No folder matches.</li>'}</ul>`;
     const all = $('#bw-all'); all.setAttribute('aria-current', String(st.folder === 'all'));
-    all.className = `flex-1 min-w-0 flex items-center gap-sm py-xs px-sm rounded-sm text-left text-title-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary ${st.folder === 'all' ? 'bg-light-primary-container text-light-on-primary-container' : 'hover:bg-light-surface-subtle'}`;
+    all.className = `flex-1 min-w-0 h-8 flex items-center gap-sm px-sm rounded-sm text-left text-title-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary ${st.folder === 'all' ? 'bg-light-primary-container text-light-on-primary-container' : 'hover:bg-light-surface-subtle'}`;
   }
 
   function crumb() {
@@ -262,7 +262,7 @@
       $('#bw-results').innerHTML = groupsOf(list).map(([g, rows]) => `${g ? `<h3 class="text-label-md text-light-on-surface-variant mt-md mb-xs first:mt-0">${esc(g)} <span class="tabular-nums">(${rows.length})</span></h3>` : ''}
         <div class="grid grid-cols-1 xl:grid-cols-2 gap-md">${rows.map(card).join('')}</div>`).join('');
     } else {
-      $('#bw-results').innerHTML = `<div class="rounded-md border border-light-outline-subtle overflow-x-auto"><table id="bw-table" class="border-collapse" style="table-layout:fixed;${tableW()}">
+      $('#bw-results').innerHTML = `<div tabindex="0" role="region" aria-label="Browse results" class="rounded-md border border-light-outline-subtle overflow-x-auto"><table id="bw-table" class="border-collapse" style="table-layout:fixed;${tableW()}">
         <colgroup>${COLS.map(([k]) => `<col data-col="${k}" style="width:${lay.cols[k]}px">`).join('')}<col></colgroup>
         <thead><tr>${COLS.map(head).join('')}<th scope="col" class="px-md py-sm text-right text-label-md font-semibold bg-light-surface border-b border-light-outline-subtle"><span class="sr-only">Actions</span></th></tr></thead>
         <tbody>${groupsOf(list).map(([g, rows]) => `${g ? `<tr class="bg-light-surface-subtle border-t border-light-outline-subtle"><th colspan="6" scope="colgroup" class="px-md py-xs text-left text-label-md text-light-on-surface-variant">${esc(g)} <span class="tabular-nums">(${rows.length})</span></th></tr>` : ''}${rows.map(row).join('')}`).join('')}</tbody></table></div>`;
@@ -515,13 +515,13 @@
               <div class="relative flex-1">
                 <label class="sr-only" for="bw-q">Search across documents, content, forms, and templates</label>
                 <span id="bw-q-icon" class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
-                <input id="bw-q" type="search" autocomplete="off" placeholder="Search across documents, content, forms, and templates…" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle pl-xl pr-xl py-sm text-body-md placeholder:text-light-on-surface-muted focus:border-light-primary focus:bg-light-surface focus:ring-0">
+                <input id="bw-q" type="search" autocomplete="off" placeholder="Search across documents, content, forms, and templates…" class="w-full h-9 rounded-sm border border-light-outline-input bg-light-surface-subtle pl-9 pr-9 py-1.5 text-body-md placeholder:text-light-on-surface-muted focus:border-light-primary focus:bg-light-surface focus:ring-0">
                 <button type="button" id="bw-search-clear" aria-label="Clear the search" class="hidden absolute right-sm top-1/2 -translate-y-1/2 w-6 h-6 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-hover">${icon('close', 16)}</button></div>
-              <button type="button" id="bw-ai-go" class="hidden shrink-0 inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('send', 16)}Ask</button>
-              <button type="button" id="bw-ai-toggle" aria-pressed="false" title="Ask in plain English instead of searching for words" class="shrink-0 inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('auto_awesome', 16)}AI search</button>
-              <button type="button" id="bw-cmdk" title="Focus the search box (Cmd or Ctrl + K)" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-body-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('keyboard_command_key', 16)}K</button>
-              <button type="button" data-new-doc title="Create or duplicate a document" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}New document</button>
-              <button type="button" data-upload title="Upload files" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('upload', 16)}Upload</button>
+              <button type="button" id="bw-ai-go" class="hidden shrink-0 h-9 inline-flex items-center gap-xs px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('send', 16)}Ask</button>
+              <button type="button" id="bw-ai-toggle" aria-pressed="false" title="Ask in plain English instead of searching for words" class="shrink-0 h-9 inline-flex items-center gap-xs px-sm rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('auto_awesome', 16)}AI search</button>
+              <button type="button" id="bw-cmdk" title="Focus the search box (Cmd or Ctrl + K)" class="h-9 inline-flex items-center gap-xs px-sm rounded-sm text-body-sm text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('keyboard_command_key', 16)}K</button>
+              <button type="button" data-new-doc title="Create or duplicate a document" class="h-9 inline-flex items-center gap-xs px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}New document</button>
+              <button type="button" data-upload title="Upload files" class="h-9 inline-flex items-center gap-xs px-md rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary">${icon('upload', 16)}Upload</button>
             </div>
             <div id="bw-ai" class="hidden"></div>
             <div id="bw-tabs" role="tablist" aria-label="What to show" class="flex flex-wrap items-center gap-sm"></div>

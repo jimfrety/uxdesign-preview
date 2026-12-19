@@ -90,16 +90,16 @@
               <p class="text-body-sm text-light-on-surface-variant mt-1">${esc(dateStr)}</p>
             </div>
             <form id="dashSearchForm" class="flex items-stretch gap-xs w-full sm:w-auto">
-              <div class="flex items-stretch rounded-sm border border-light-outline-input bg-light-surface focus-within:border-light-primary overflow-hidden flex-1 sm:w-[400px]">
-                <select id="dashSearchCat" aria-label="Search category" class="border-0 border-r border-light-outline-subtle bg-light-surface-subtle/60 pl-sm pr-lg py-xs text-body-sm text-light-on-surface focus:ring-0 cursor-pointer">
+              <div class="flex items-stretch h-9 rounded-sm border border-light-outline-input bg-light-surface-subtle focus-within:border-light-primary overflow-hidden flex-1 sm:w-[400px]">
+                <select id="dashSearchCat" aria-label="Search category" class="h-full border-0 border-r border-light-outline-subtle bg-light-surface-subtle pl-sm pr-lg py-xs text-body-sm text-light-on-surface focus:ring-0 cursor-pointer">
                   ${SEARCH_CATS.map((c) => `<option value="${c}">${c}</option>`).join('')}
                 </select>
-                <div class="relative flex-1 flex items-center">
-                  <span class="pl-sm text-light-on-surface-muted pointer-events-none flex items-center">${icon('search', 18)}</span>
-                  <input id="dashSearchInput" type="search" placeholder="Search…" class="w-full border-0 bg-transparent px-sm py-xs text-body-sm text-light-on-surface placeholder:text-light-on-surface-muted focus:ring-0">
+                <div class="relative flex-1">
+                  <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none flex items-center justify-center leading-none">${icon('search', 18)}</span>
+                  <input id="dashSearchInput" type="search" placeholder="Search…" class="w-full h-full border-0 pl-9 pr-sm py-xs text-body-sm text-light-on-surface placeholder:text-light-on-surface-muted focus:ring-0">
                 </div>
               </div>
-              <button type="submit" class="px-lg py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0">Search</button>
+              <button type="submit" class="h-9 px-lg rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0">Search</button>
             </form>
           </div>
 
@@ -419,8 +419,8 @@
           <div class="min-w-0"><p class="text-title-sm text-light-on-surface flex items-center flex-wrap">${n} urgent ${n === 1 ? 'blocker needs' : 'blockers need'} action today${scopeTag}</p>
             <p class="text-body-sm text-light-on-surface-variant">${parts.join(' · ')}</p></div></div>
         <div class="flex items-center gap-sm shrink-0">
-          ${u.top ? `<button type="button" data-tri-task="${u.top.id}" class="px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Review task</button>` : ''}
-          ${b.top ? `<a href="process-control.html?package=${encodeURIComponent(b.top.pkg.id)}&alerts=1" class="px-md py-xs rounded-sm border border-light-outline bg-light-surface text-light-on-surface text-label-md hover:bg-light-surface-subtle">Open blocked package</a>` : ''}
+          ${u.top ? `<button type="button" data-tri-task="${u.top.id}" class="h-8 inline-flex items-center px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">Review task</button>` : ''}
+          ${b.top ? `<a href="process-control.html?package=${encodeURIComponent(b.top.pkg.id)}&alerts=1" class="h-8 inline-flex items-center px-md rounded-sm border border-light-outline bg-light-surface text-light-on-surface text-label-md hover:bg-light-surface-subtle">Open blocked package</a>` : ''}
           <button type="button" data-wmin data-wkey="triage" aria-label="Minimise Urgent blockers" title="Minimise. It waits under the bell at the top right." class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close', 20)}</button></div>`;
     }
     tri.addEventListener('click', (e) => {

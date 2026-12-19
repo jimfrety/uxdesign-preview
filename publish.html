@@ -785,7 +785,7 @@
                               <div class="min-w-0">
                                 <p class="font-medium text-light-on-surface leading-snug">${esc(s.name)} <span class="text-label-sm text-light-on-surface-muted font-normal">${esc(s.docVersion)}</span></p>
                                 ${d.isDynamic ? `<div class="mt-1" data-stop>${s.stakeholder
-                                  ? `<button type="button" data-tok-stk="${esc(s.stakeholder.name)}" title="${S.filterStakeholder === s.stakeholder.name ? 'Clear stakeholder filter' : `Filter by ${esc(s.stakeholder.name)}`}" class="inline-flex items-center gap-1 px-sm py-0.5 rounded-sm text-[11px] bg-[#F0E4FD] text-[#5B1E96] hover:ring-1 hover:ring-[#5B1E96] ${S.filterStakeholder === s.stakeholder.name ? 'ring-2 ring-[#5B1E96] font-semibold' : ''}">${icon('person', 12)}${esc(s.stakeholder.name)}</button>`
+                                  ? `<button type="button" data-tok-stk="${esc(s.stakeholder.name)}" title="${S.filterStakeholder === s.stakeholder.name ? 'Clear stakeholder filter' : `Filter by ${esc(s.stakeholder.name)}`}" class="inline-flex items-center gap-1 max-w-[155px] px-sm py-0.5 rounded-sm text-[11px] bg-[#F0E4FD] text-[#5B1E96] hover:ring-1 hover:ring-[#5B1E96] whitespace-nowrap ${S.filterStakeholder === s.stakeholder.name ? 'ring-2 ring-[#5B1E96] font-semibold' : ''}">${icon('person', 12, 'shrink-0')}<span class="truncate">${esc(s.stakeholder.name)}</span></button>`
                                   : `<button type="button" data-tok-stk="Default" title="${S.filterStakeholder === 'Default' ? 'Clear filter' : 'Filter by Default'}" class="inline-flex items-center gap-1 px-sm py-0.5 rounded-sm text-[11px] bg-light-surface-subtle text-light-on-surface-muted hover:ring-1 hover:ring-light-primary ${S.filterStakeholder === 'Default' ? 'ring-2 ring-light-primary font-semibold' : ''}">Default (placeholders)</button>`}</div>` : ''}
                                 ${s.description ? `<p class="text-label-sm text-light-on-surface-muted line-clamp-1 mt-0.5">${esc(s.description)}</p>` : ''}
                               </div>
@@ -1172,12 +1172,12 @@
 
             <div class="rounded-md border border-light-outline-subtle p-sm bg-light-surface flex flex-col gap-xs">
               <p class="text-label-sm font-semibold text-light-on-surface">Generate another output from this snapshot</p>
-              <div class="flex gap-xs">
+              <div class="flex gap-xs items-center">
                 <label for="addFmtSel" class="sr-only">Output format</label>
-                <select id="addFmtSel" class="flex-1 rounded-sm border border-light-outline bg-light-surface px-sm py-1 text-body-sm focus:border-light-primary focus:ring-0">
+                <select id="addFmtSel" class="flex-1 h-8 rounded-sm border border-light-outline bg-light-surface px-sm py-1 text-body-sm focus:border-light-primary focus:ring-0">
                   ${PD.OUTPUT_FORMATS.filter((x) => x.id !== 'snapshot').map((x) => `<option value="${x.id}">${esc(x.label)}</option>`).join('')}
                 </select>
-                <button type="button" id="addFmtBtn" class="px-sm py-1 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover shrink-0">Publish</button>
+                <button type="button" id="addFmtBtn" class="h-8 px-sm rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover shrink-0">Publish</button>
               </div>
               <div class="flex flex-wrap gap-x-md gap-y-1 text-label-sm text-light-on-surface-variant mt-0.5">
                 <label class="inline-flex items-center gap-1 cursor-pointer"><input type="checkbox" id="addIncAcc" checked class="rounded-sm" />Accessible</label>

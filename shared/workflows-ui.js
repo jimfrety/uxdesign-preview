@@ -502,9 +502,9 @@
   const dueBadge = (due, status) => {
     if (!due) return '<span class="text-label-sm text-light-on-surface-muted">No due date</span>';
     if (status === 'completed') return `<span class="text-label-sm text-light-on-surface-muted">Done · ${KS.fmtDate(due, true)}</span>`;
-    if (isOverdue(due, status)) return `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm bg-light-error-container text-light-on-error-container text-label-sm font-medium">${icon('schedule', 13)}Overdue · ${KS.fmtDate(due, true)}</span>`;
-    if (isDueSoon(due, status)) return `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm bg-light-warning-container text-light-on-warning-container text-label-sm font-medium">${icon('schedule', 13)}Due ${KS.fmtDate(due, true)}</span>`;
-    return `<span class="inline-flex items-center gap-0.5 text-label-sm text-light-on-surface-muted">${icon('event', 13)}Due ${KS.fmtDate(due, true)}</span>`;
+    if (isOverdue(due, status)) return `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm bg-light-error-container text-light-on-error-container text-label-sm font-medium whitespace-nowrap shrink-0">${icon('schedule', 13)}Overdue · ${KS.fmtDate(due, true)}</span>`;
+    if (isDueSoon(due, status)) return `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm bg-light-warning-container text-light-on-warning-container text-label-sm font-medium whitespace-nowrap shrink-0">${icon('schedule', 13)}Due ${KS.fmtDate(due, true)}</span>`;
+    return `<span class="inline-flex items-center gap-0.5 text-label-sm text-light-on-surface-muted whitespace-nowrap shrink-0">${icon('event', 13)}Due ${KS.fmtDate(due, true)}</span>`;
   };
 
   const getFilteredTasks = () => {
@@ -534,7 +534,7 @@
     const openCount = S.tasks.filter((t) => t.status === 'pending' || t.status === 'in_progress').length;
     const tabBtn = (id, label, ic, extra = '') => {
       const on = S.tab === id;
-      return `<button type="button" role="tab" aria-selected="${on}" data-wf-tab="${id}" class="inline-flex items-center gap-xs pb-sm pt-xs border-b-2 text-label-lg transition-colors ${on ? 'border-light-primary text-light-primary font-semibold' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">${icon(ic, 18)}${label}${extra}</button>`;
+      return `<button type="button" role="tab" aria-selected="${on}" data-wf-tab="${id}" class="h-9 inline-flex items-center gap-xs pb-sm pt-xs border-b-2 text-label-lg transition-colors ${on ? 'border-light-primary text-light-primary font-semibold' : 'border-transparent text-light-on-surface-variant hover:text-light-on-surface'}">${icon(ic, 18)}${label}${extra}</button>`;
     };
     return `
       <div class="px-xl pt-md bg-light-surface border-b border-light-outline-subtle shrink-0">
@@ -642,7 +642,7 @@
               <div class="flex items-center gap-xs">
                 <div class="relative flex-1 min-w-0">
                   ${icon('search', 17, 'absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none')}
-                  <input id="taskSearch" type="search" value="${esc(S.taskQuery)}" placeholder="Search name or ID..." aria-label="Search my tasks" class="w-full pl-8 pr-sm py-1.5 rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm focus:border-light-primary focus:ring-0">
+                  <input id="taskSearch" type="search" value="${esc(S.taskQuery)}" placeholder="Search name or ID..." aria-label="Search my tasks" class="w-full h-8 pl-9 pr-sm py-1 rounded-sm border border-light-outline-subtle bg-light-surface text-body-sm focus:border-light-primary focus:ring-0">
                 </div>
                 <button type="button" id="tFltBtn" aria-expanded="${S.taskFltOpen}" class="inline-flex items-center gap-xs px-sm py-1.5 rounded-sm border border-light-outline-subtle bg-light-surface text-label-md text-light-on-surface hover:bg-light-surface-subtle shrink-0">
                   ${icon('tune', 16)}Filter${activeFilterCount ? `<span class="ml-0.5 px-1.5 rounded-full bg-light-primary text-light-on-primary text-[11px] tabular-nums">${activeFilterCount}</span>` : ''}
@@ -821,8 +821,8 @@
         <div class="flex-1 min-w-0 min-h-0 flex flex-col">
           <!-- Pinned Task Header & Actions (right edge aligns with left edge of right panel) -->
           <div class="shrink-0 bg-light-surface border-b border-light-outline-subtle">
-            <div class="px-lg py-sm flex flex-wrap items-center justify-between gap-md">
-              <div class="min-w-0 flex-1">
+            <div class="px-lg py-sm flex flex-wrap items-center justify-between gap-sm">
+              <div class="min-w-[260px] flex-1">
                 <div class="flex flex-wrap items-center gap-xs">
                   <h2 class="font-headline text-title-md text-light-on-surface truncate">${esc(t.title)}</h2>
                   ${chip(sm.label, sm.chip)}

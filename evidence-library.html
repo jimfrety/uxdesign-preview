@@ -230,14 +230,14 @@
           <div class="flex items-center justify-between gap-sm">
             <h3 class="text-title-md">Find evidence</h3>
             <div class="flex items-center gap-xs">
-              <button type="button" data-act="add-ev" ${locked ? 'disabled title="Switch library state to Live in Properties to add evidence"' : ''} class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover disabled:opacity-50 disabled:cursor-not-allowed">${icon('add', 16)}Add evidence</button>
+              <button type="button" data-act="add-ev" ${locked ? 'disabled title="Switch library state to Live in Properties to add evidence"' : ''} class="h-8 inline-flex items-center gap-xs px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover disabled:opacity-50 disabled:cursor-not-allowed">${icon('add', 16)}Add evidence</button>
               <button type="button" data-focus="find" title="${S.focus === 'find' ? 'Restore split view' : 'Expand Find evidence'}" aria-label="Expand Find evidence" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon(S.focus === 'find' ? 'close_fullscreen' : 'open_in_full', 18)}</button>
             </div>
           </div>
           <p class="text-body-sm text-light-on-surface-variant -mt-xs">Pick evidence from your other libraries, create a new item, or drop a file or link anywhere on this page to have AI prefill it.</p>
           <div class="relative">
             <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
-            <input id="findSearch" type="search" value="${esc(S.findQ)}" placeholder="Search your other libraries" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle pl-xl pr-sm py-xs text-body-sm focus:border-light-primary focus:bg-light-surface focus:ring-0">
+            <input id="findSearch" type="search" value="${esc(S.findQ)}" placeholder="Search your other libraries" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle pl-9 pr-sm py-xs text-body-sm focus:border-light-primary focus:bg-light-surface focus:ring-0">
           </div>
           ${browseLib ? `
             <div class="flex items-center justify-between gap-sm pb-xs border-b border-light-outline-subtle">
@@ -309,7 +309,7 @@
           </div>
           <div class="relative">
             <span class="absolute left-sm top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none">${icon('search', 18)}</span>
-            <input id="evSearch" type="search" value="${esc(S.evQ)}" placeholder="Search evidence" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle pl-xl pr-sm py-xs text-body-sm focus:border-light-primary focus:bg-light-surface focus:ring-0">
+            <input id="evSearch" type="search" value="${esc(S.evQ)}" placeholder="Search evidence" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle pl-9 pr-sm py-xs text-body-sm focus:border-light-primary focus:bg-light-surface focus:ring-0">
           </div>
           <div class="flex flex-wrap items-center justify-between gap-sm">
             <div class="flex flex-wrap items-center gap-md">
@@ -391,7 +391,7 @@
               ${lib.publicHosting ? chip('Public URL', 'info') : ''}
             </div>
             <div class="flex items-center gap-xs">
-              <button type="button" data-act="open-lib-props" title="Library properties" aria-label="Library properties" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface hover:bg-light-surface-subtle">${icon('tune', 16)}Properties</button>
+              <button type="button" data-act="open-lib-props" title="Library properties" aria-label="Library properties" class="h-8 inline-flex items-center gap-xs px-sm rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface hover:bg-light-surface-subtle">${icon('tune', 16)}Properties</button>
               <button type="button" data-act="export-lib" title="Export library CSV" aria-label="Export library CSV" class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('download', 18)}</button>
             </div>
           </div>

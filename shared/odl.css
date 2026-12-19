@@ -333,7 +333,8 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 24px;
+  min-height: 24px;
+  max-width: 100%;
   padding: 2px 10px;
   border-radius: 4px;
   font-size: 12px;
@@ -341,6 +342,8 @@ body {
   line-height: 1.4;
   border: 1px solid transparent;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .odl-chip-paper   { background: var(--chip-paper-main);   color: var(--chip-paper-contrastText);   border-color: var(--chip-paper-light); }
 .odl-chip-default { background: var(--chip-default-main); color: var(--chip-default-contrastText); }
@@ -372,6 +375,15 @@ textarea:not(.ks-raw) {
   font-family: var(--font-family);
   font-size: 14px;
   transition: background-color 100ms ease, box-shadow 100ms ease;
+}
+:where(.odl-input,
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]):not([type="hidden"]):not(.ks-raw),
+select:not(.ks-raw)) {
+  min-height: 32px;
+}
+select:not(.ks-raw) {
+  padding-right: 28px;
+  text-overflow: ellipsis;
 }
 .odl-input::placeholder,
 input::placeholder,

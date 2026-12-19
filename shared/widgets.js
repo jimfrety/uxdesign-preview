@@ -50,14 +50,14 @@
     <section aria-label="${esc(title)}" data-wkey="${key}" class="bg-light-surface border border-light-outline-subtle rounded-md flex flex-col min-w-0 w-full">
       <header class="px-lg pt-lg pb-md flex items-center justify-between gap-md">
         <div class="flex items-center gap-x-sm min-w-0">
-          <div class="flex items-center gap-sm min-w-0">${icon(ic, 18, iconCls + ' shrink-0')}<h2 class="text-title-md whitespace-nowrap truncate">${esc(title)}</h2>
+          <div class="flex items-center gap-sm shrink-0">${icon(ic, 18, iconCls + ' shrink-0')}<h2 class="text-title-md whitespace-nowrap">${esc(title)}</h2>
             ${badge === undefined ? '' : `<span class="inline-flex items-center justify-center min-w-4 h-4 px-xs rounded-full text-label-sm tabular-nums text-light-on-primary bg-light-primary" aria-label="${badge} items">${badge}</span>`}</div>
-          ${sub ? `<p class="text-body-sm text-light-on-surface-variant">${esc(sub)}</p>` : ''}${open ? chips : ''}
+          ${sub ? `<p class="text-body-sm text-light-on-surface-variant truncate min-w-0" title="${esc(sub)}">${esc(sub)}</p>` : ''}${open ? chips : ''}
         </div>
         <div class="shrink-0 flex flex-wrap items-center justify-end gap-xs">
           ${open ? '' : headExtra}${!open && meta ? `<span class="text-body-sm text-light-on-surface-variant tabular-nums">${esc(meta)}</span>` : ''}
-          ${!slim && href ? `<a href="${href}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-primary hover:bg-light-primary-container" title="Go to ${esc(hrefLabel)}">${esc(hrefLabel)}${icon('arrow_forward', 16)}</a>` : ''}
-          ${flat ? '' : `<button type="button" data-wexpand data-wkey="${key}" aria-expanded="${open}" aria-label="${open ? 'Show summary of' : 'Show details of'} ${esc(title)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm text-label-md text-light-primary hover:bg-light-primary-container">${open ? 'Summary' : 'Details'}${icon(open ? 'unfold_less' : 'unfold_more', 18)}</button>`}
+          ${!slim && href ? `<a href="${href}" class="h-8 inline-flex items-center gap-xs px-sm rounded-sm border border-light-outline-subtle text-label-md text-light-primary hover:bg-light-primary-container" title="Go to ${esc(hrefLabel)}">${esc(hrefLabel)}${icon('arrow_forward', 16)}</a>` : ''}
+          ${flat ? '' : `<button type="button" data-wexpand data-wkey="${key}" aria-expanded="${open}" aria-label="${open ? 'Show summary of' : 'Show details of'} ${esc(title)}" class="h-8 inline-flex items-center gap-xs px-sm rounded-sm text-label-md text-light-primary hover:bg-light-primary-container">${open ? 'Summary' : 'Details'}${icon(open ? 'unfold_less' : 'unfold_more', 18)}</button>`}
           ${slim ? '' : `<button type="button" data-wmin data-wkey="${key}" aria-label="Minimise ${esc(title)}" title="Minimise. It waits under the bell at the top right." class="w-8 h-8 rounded-sm flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-subtle">${icon('close', 20)}</button>`}</div>
       </header>
       ${open || flat ? body + footer : `<div class="px-lg pb-lg flex-1 flex flex-col gap-md">${summary || `<div class="-mx-lg -mb-lg">${body}</div>`}</div>`}

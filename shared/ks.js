@@ -561,7 +561,7 @@
     let srcId = SOURCES[kind][0].id;
     let dupShared = 'link';
 
-    const fld = 'mt-xs w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0';
+    const fld = 'mt-xs w-full min-h-[38px] rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0';
     const renderKindBody = () => {
       const modes = MODES_FOR[kind];
       const picked = (SOURCES[kind] || []).find((it) => it.id === srcId) || SOURCES[kind][0];

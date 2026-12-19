@@ -197,10 +197,10 @@
               ${SNAPSHOTS.map((sn) => `<option value="${esc(sn.id)}" ${sn.id === S.snapshotId ? 'selected' : ''}>${esc(sn.name)} @ ${esc(sn.createdDate)}</option>`).join('')}
             </select>
           </label>
-          <a href="structure.html?doc=${esc(docMeta.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('account_tree', 16)}Structure</a>
-          <a href="publish.html?doc=${esc(docMeta.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('publish', 16)}Publishing</a>
-          <a href="publish-settings.html?doc=${esc(docMeta.id)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('tune', 16)}Settings</a>
-          <button type="button" id="publishPortalBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('public', 16)}${snap.portalUpToDate ? 'Portal up to date' : 'Publish to Portal'}</button>
+          <a href="structure.html?doc=${esc(docMeta.id)}" class="h-8 inline-flex items-center gap-xs px-sm rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('account_tree', 16)}Structure</a>
+          <a href="publish.html?doc=${esc(docMeta.id)}" class="h-8 inline-flex items-center gap-xs px-sm rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('publish', 16)}Publishing</a>
+          <a href="publish-settings.html?doc=${esc(docMeta.id)}" class="h-8 inline-flex items-center gap-xs px-sm rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">${icon('tune', 16)}Settings</a>
+          <button type="button" id="publishPortalBtn" class="h-8 inline-flex items-center gap-xs px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('public', 16)}${snap.portalUpToDate ? 'Portal up to date' : 'Publish to Portal'}</button>
         </div>
       `;
 

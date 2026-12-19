@@ -384,7 +384,7 @@
                     ${store.views.map((v) => `<option value="${esc(v.id)}" ${v.id === S.viewId ? 'selected' : ''}>${esc(v.name)}${v.system ? ' (System)' : ''}</option>`).join('')}
                   </select>
                 </label>
-                <button type="button" data-act="create-view" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm text-light-primary hover:bg-light-primary-container">${icon('add_chart', 15)}Create custom view</button>
+                <button type="button" data-act="create-view" class="h-8 inline-flex items-center gap-xs px-sm rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm text-light-primary hover:bg-light-primary-container">${icon('add_chart', 15)}Create custom view</button>
                 ${curView && !curView.system ? `<button type="button" data-act="edit-view" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm text-light-on-surface hover:bg-light-surface-subtle">${icon('edit', 15)}Edit view</button>` : ''}
                 ${curView && !curView.system ? `<button type="button" data-act="delete-view" class="inline-flex items-center gap-xs px-sm py-1 rounded-sm border border-light-outline-subtle bg-light-surface text-label-sm text-light-error hover:bg-light-error-container">${icon('delete_outline', 15)}Delete view</button>` : ''}
               </div>
@@ -413,16 +413,16 @@
             ${bulkBar}
 
             <!-- Data table -->
-            <div class="overflow-x-auto">
+            <div tabindex="0" role="region" aria-label="Stakeholders table" class="overflow-x-auto">
               <table class="w-full text-left border-collapse">
                 <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant">
                   <tr>
-                    <th class="w-10 px-md py-sm"><input type="checkbox" id="selAll" ${allSelected ? 'checked' : ''} aria-label="Select all visible rows" class="rounded-sm border-light-outline text-light-primary focus:ring-0" /></th>
+                    <th class="w-9 px-sm py-sm"><input type="checkbox" id="selAll" ${allSelected ? 'checked' : ''} aria-label="Select all visible rows" class="rounded-sm border-light-outline text-light-primary focus:ring-0" /></th>
                     ${visibleCols.map((c) => {
                       const sorted = S.sortBy === c.key;
-                      return `<th class="px-sm py-sm font-semibold whitespace-nowrap"><button type="button" data-sort="${esc(c.key)}" class="inline-flex items-center gap-0.5 hover:text-light-primary">${esc(c.label)}${c.source === 'metadata' ? `<span class="ml-0.5 text-[10px] font-normal px-1 rounded-sm bg-light-primary-container text-light-primary">Meta</span>` : ''}${sorted ? icon(S.sortDir === 'asc' ? 'arrow_upward' : 'arrow_downward', 14, 'text-light-primary') : ''}</button></th>`;
+                      return `<th class="px-xs py-sm font-semibold whitespace-nowrap"><button type="button" data-sort="${esc(c.key)}" class="inline-flex items-center gap-0.5 hover:text-light-primary">${esc(c.label)}${c.source === 'metadata' ? `<span class="ml-0.5 text-[10px] font-normal px-1 rounded-sm bg-light-primary-container text-light-primary">Meta</span>` : ''}${sorted ? icon(S.sortDir === 'asc' ? 'arrow_upward' : 'arrow_downward', 14, 'text-light-primary') : ''}</button></th>`;
                     }).join('')}
-                    <th class="w-12 px-sm py-sm"><span class="sr-only">Actions</span></th>
+                    <th class="w-10 px-xs py-sm"><span class="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-light-outline-subtle text-body-sm">
@@ -430,9 +430,9 @@
                     const active = S.activeId === s.id;
                     const checked = S.sel.has(s.id);
                     return `<tr data-row="${esc(s.id)}" class="transition-colors ${active ? 'bg-light-primary-container/25' : 'hover:bg-light-surface-subtle/60'}">
-                      <td class="px-md py-sm"><input type="checkbox" data-sel="${esc(s.id)}" ${checked ? 'checked' : ''} aria-label="Select ${esc(ST.fullName(s))}" class="rounded-sm border-light-outline text-light-primary focus:ring-0" /></td>
-                      ${visibleCols.map((c) => `<td class="px-sm py-sm align-middle">${cellHtml(s, c)}</td>`).join('')}
-                      <td class="px-sm py-sm text-right"><button type="button" data-open="${esc(s.id)}" title="Open details" aria-label="Open details for ${esc(ST.fullName(s))}" class="p-1 rounded-sm text-light-on-surface-muted hover:text-light-primary hover:bg-light-surface-container">${icon('chevron_right', 18)}</button></td>
+                      <td class="px-sm py-sm"><input type="checkbox" data-sel="${esc(s.id)}" ${checked ? 'checked' : ''} aria-label="Select ${esc(ST.fullName(s))}" class="rounded-sm border-light-outline text-light-primary focus:ring-0" /></td>
+                      ${visibleCols.map((c) => `<td class="px-xs py-sm align-middle">${cellHtml(s, c)}</td>`).join('')}
+                      <td class="px-xs py-sm text-right"><button type="button" data-open="${esc(s.id)}" title="Open details" aria-label="Open details for ${esc(ST.fullName(s))}" class="p-1 rounded-sm text-light-on-surface-muted hover:text-light-primary hover:bg-light-surface-container">${icon('chevron_right', 18)}</button></td>
                     </tr>`;
                   }).join('') : `<tr><td colspan="${visibleCols.length + 2}" class="p-xl text-center text-body-md text-light-on-surface-variant">No stakeholders match these filters.</td></tr>`}
                 </tbody>
