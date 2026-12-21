@@ -166,7 +166,7 @@
   <script src="shared/editor-objects.js"></script>
   <script src="shared/editor-track.js"></script>
   <script src="shared/editor-word.js"></script>
-  <script src="shared/editor-doc-pc.js"></script>
+  <script src="shared/editor-doc-pc.js?v=2"></script>
   <script src="shared/editor-connect.js"></script>
   <script src="shared/editor-proposed.js"></script>
   <script src="shared/editor-extras.js"></script>
@@ -1327,8 +1327,8 @@
             <p class="text-title-sm text-[#5B1E96] mb-xs">Document proposed changes</p>
             <p class="text-body-sm text-light-on-surface-variant mb-sm">Create a Word package, send via Connect or download, import back to sync, and apply changes.</p>
             <div class="flex flex-col gap-xs">
-              ${pbtn('docpc-manage', 'Manage proposed changes', 'rate_review')}
-              ${pbtn('docpc-propose', 'New Word package', 'add')}
+              <a href="proposed-changes.html?doc=${encodeURIComponent(DOC.id)}&amp;new=1" class="w-full inline-flex items-center justify-center gap-xs h-8 px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}Create Proposed Change</a>
+              <a href="proposed-changes.html?doc=${encodeURIComponent(DOC.id)}" class="w-full inline-flex items-center justify-center gap-xs h-8 px-md rounded-sm border border-light-outline bg-light-surface text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('rate_review', 16)}Manage Proposed Changes</a>
             </div>
           </div>`;
       }

@@ -176,7 +176,7 @@ body {
 /* ---------- ODL AppHeader (Surfaces/AppHeader) ---------- */
 .odl-app-header {
   background-color: var(--background-paper);
-  border-top: 5px solid var(--brand-office);
+  border-top: 5px solid var(--brand-regtech);
   border-bottom: 1px solid var(--background-default);
   box-shadow: 0 1px 0 var(--divider);
 }

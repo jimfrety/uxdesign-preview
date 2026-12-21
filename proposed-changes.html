@@ -111,7 +111,7 @@
       wbExcludeZones: false,
       wbProposalName: `Plan Change ${(S.docPcBatches || []).length + 1} — External Review`,
       wbSecSearch: '',
-      wbExpandAll: true,
+      wbExpandAll: false,
       wbFolderId: 'fld-pc',
       wbFolderSearch: '\\Root\\00. CAB Demo\\Proposed Changes',
       wbFolderOpen: false,
@@ -126,9 +126,9 @@
       wbExpandedDiffs: new Set(),
       wbSyncSummary: null,
     };
-    (S.docPcBatches || []).forEach((d) => st.open.add(d.id));
+    /* Document Proposed Change structures start collapsed by default */
 
-    KS.mountShell('Proposed changes', { bare: true });
+    KS.mountShell(DOC.editor.includes('keyplan') ? 'Keyplan editor' : DOC.editor.includes('dtp') ? 'DTP editor' : 'Editor', { bare: true });
     const main = document.getElementById('bareMain');
 
     const modeOf = (key) => st.wbModes[key] || 'include';
@@ -808,20 +808,16 @@
           <button type="button" id="closeBuilderBtn" class="px-sm py-xs rounded-sm border border-light-outline text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle inline-flex items-center gap-1">${icon('close', 15)}Close</button>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-md text-body-sm">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-md text-body-sm items-start">
           <label>Proposed Change name
-            <input id="wbPcName" type="text" value="${esc(st.wbProposalName)}" placeholder="e.g. Plan Change 1 — External Review" class="mt-xs w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
+            <input id="wbPcName" type="text" value="${esc(st.wbProposalName)}" placeholder="e.g. Plan Change 1 — External Review" class="mt-xs w-full min-h-[38px] rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
           </label>
-          <div class="relative">
-            <label class="block">Target folder
-              <input id="wbFolderInp" type="search" value="${esc(st.wbFolderSearch)}" placeholder="Search folders…" autocomplete="off" class="mt-xs w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
-            </label>
-            ${st.wbFolderOpen && folders.length ? `<div role="listbox" class="absolute left-0 right-0 top-full mt-1 z-20 rounded-sm border border-light-outline bg-light-surface shadow-lg py-1 max-h-44 overflow-y-auto">
-              ${folders.map((f) => `<button type="button" data-wb-folder="${esc(f.id)}" class="w-full text-left px-sm py-xs text-body-sm hover:bg-light-surface-subtle ${st.wbFolderId === f.id ? 'bg-light-primary-container/60 text-light-primary font-medium' : ''}">${esc(f.name)}</button>`).join('')}
-            </div>` : ''}
+          <div>
+            <span class="block">Target folder</span>
+            <div class="mt-xs">${KS.folderField('wbFolderInp', st.wbFolder || st.wbFolderSearch, { placeholder: 'Search or browse folders…' })}</div>
           </div>
           <label>Schedule date (optional)
-            <input id="wbSchedDate" type="datetime-local" value="${esc(st.wbScheduleDate)}" class="mt-xs w-full rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
+            <input id="wbSchedDate" type="datetime-local" value="${esc(st.wbScheduleDate)}" class="mt-xs w-full min-h-[38px] rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
           </label>
         </div>
 
@@ -1018,14 +1014,14 @@
           <div class="px-xl py-md border-b border-light-outline-subtle shrink-0 bg-light-surface space-y-sm">
             <div class="flex flex-wrap items-center justify-between gap-md">
               <div class="flex flex-wrap items-center gap-md min-w-0">
-                <h1 class="font-headline text-title-lg whitespace-nowrap">Proposed changes</h1>
-                <select id="docPick" aria-label="Document" class="h-9 max-w-md rounded-sm border border-light-outline-input bg-light-surface px-sm text-body-sm focus:border-light-primary focus:ring-0">
-                  ${DOCS.map((d) => `<option value="${esc(d.id)}" ${d.id === docId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
-                </select>
+                <a href="${esc(DOC.editor)}" class="inline-flex items-center gap-xs h-8 px-sm rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface hover:bg-light-surface-subtle shrink-0">${icon('arrow_back', 16)}Back to Editor</a>
+                <div class="min-w-0">
+                  <h1 class="font-headline text-title-lg whitespace-nowrap">Proposed changes</h1>
+                  <p class="text-body-sm text-light-on-surface-variant truncate">${esc(DOC.name)}</p>
+                </div>
               </div>
               <div class="flex flex-wrap items-center gap-xs shrink-0">
                 <button type="button" id="newPcBtn" class="inline-flex items-center gap-xs h-9 px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}New proposed change</button>
-                <a href="${esc(DOC.editor)}" class="inline-flex items-center gap-xs h-9 px-md rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface hover:bg-light-surface-subtle">${icon('edit_document', 16)}Open editor</a>
               </div>
             </div>
 
@@ -1084,9 +1080,6 @@
           </div>
         </div>`;
 
-      main.querySelector('#docPick').addEventListener('change', (e) => {
-        location.href = `proposed-changes.html?doc=${encodeURIComponent(e.target.value)}`;
-      });
       main.querySelector('#newPcBtn').addEventListener('click', () => {
         st.builderOpen = !st.builderOpen;
         if (st.builderOpen) st.importBatchId = null;
@@ -1142,13 +1135,9 @@
         str.contentItems.forEach((it) => { st.wbModes[`content:${it.id}`] = mode; });
         paint();
       }));
-      main.querySelector('#wbFolderInp')?.addEventListener('focus', () => { st.wbFolderOpen = true; paint(); });
-      main.querySelector('#wbFolderInp')?.addEventListener('input', (e) => { st.wbFolderSearch = e.target.value; st.wbFolderOpen = true; paint(); });
-      main.querySelectorAll('[data-wb-folder]').forEach((b) => b.addEventListener('click', () => {
-        const f = WB_FOLDERS.find((x) => x.id === b.dataset.wbFolder);
-        if (f) { st.wbFolderId = f.id; st.wbFolderSearch = f.name; }
-        st.wbFolderOpen = false; paint();
-      }));
+      if (KS.wireFolderFields) KS.wireFolderFields(main);
+      main.querySelector('#wbFolderInp')?.addEventListener('change', (e) => { st.wbFolder = e.target.value; st.wbFolderSearch = e.target.value; });
+      main.querySelector('#wbFolderInp')?.addEventListener('input', (e) => { st.wbFolder = e.target.value; st.wbFolderSearch = e.target.value; });
       main.querySelectorAll('[data-wb-sec]').forEach((b) => b.addEventListener('click', (e) => {
         e.preventDefault(); e.stopPropagation();
         setSectionMode(b.dataset.wbSec, b.dataset.mode); paint();

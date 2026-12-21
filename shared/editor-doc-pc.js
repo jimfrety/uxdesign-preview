@@ -577,6 +577,9 @@
     }
 
     function openProposeDialog() {
+      window.location.href = `proposed-changes.html?doc=${encodeURIComponent(docId)}&new=1`;
+    }
+    function _legacyOpenProposeDialog() {
       const all = items();
       const rows = all.map((it) => `<label class="flex items-start gap-sm py-xs border-b border-light-outline-subtle last:border-0">
         <input type="checkbox" data-pc-inc="${esc(it.sec)}" checked class="mt-1 rounded-sm border-light-outline-input text-light-primary focus:ring-0">
@@ -725,7 +728,10 @@
 
     function handleAct(act, a) {
       if (!act || !act.startsWith('docpc-')) return false;
-      if (act === 'docpc-propose') { openProposeDialog(); return true; }
+      if (act === 'docpc-propose') {
+        window.location.href = `proposed-changes.html?doc=${encodeURIComponent(docId)}&new=1`;
+        return true;
+      }
       if (act === 'docpc-match') { openMatchSyncDialog(a.dataset.batch || ''); return true; }
       if (act === 'docpc-redownload') {
         if (!redownloadBatch(a.dataset.batch)) KS.toast('Could not rebuild that Word package.');
