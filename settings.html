@@ -53,7 +53,7 @@
     const TABS = [
       { id: 'users',              label: 'Users',              icon: 'person',            scope: 'admin',   group: 'people' },
       { id: 'groups',             label: 'Groups',             icon: 'group',             scope: 'admin',   group: 'people' },
-      { id: 'roles',              label: 'Roles',              icon: 'admin_panel_settings', scope: 'support', group: 'people' },
+      { id: 'roles',              label: 'Roles & policies',   icon: 'admin_panel_settings', scope: 'support', group: 'people' },
       { id: 'support-accounts',   label: 'Support Accounts',   icon: 'support_agent',     scope: 'support', group: 'people' },
       { id: 'templates',          label: 'Templates',          icon: 'description',       scope: 'admin',   group: 'content' },
       { id: 'custom-values',      label: 'Custom Values',      icon: 'list_alt',          scope: 'admin',   group: 'content' },
@@ -89,11 +89,20 @@
         { id: 'grp-admin', name: 'System Administrators', type: 'System',   desc: 'Full tenant administration and SSO/ECM access.' },
       ],
       roles: [
-        { id: 'r-admin',   name: 'System Admin', users: 2, perms: { edit: true,  publish: true,  verify: true,  admin: true,  sso: true  } },
-        { id: 'r-author',  name: 'Author',       users: 8, perms: { edit: true,  publish: false, verify: false, admin: false, sso: false } },
-        { id: 'r-review',  name: 'Reviewer',     users: 6, perms: { edit: false, publish: false, verify: false, admin: false, sso: false } },
-        { id: 'r-verify',  name: 'Verifier',     users: 5, perms: { edit: false, publish: false, verify: true,  admin: false, sso: false } },
-        { id: 'r-publish', name: 'Publisher',    users: 3, perms: { edit: true,  publish: true,  verify: false, admin: false, sso: false } },
+        { id: 'r-admin',   code: 101, name: 'System Admin', users: 2, description: 'Full tenant administration, policy governance, SSO and ECM configuration.', policies: ['Tenant Administration', 'Publishing & Distribution', 'Document Authoring', 'Verification & Sign-off'], perms: { edit: true,  publish: true,  verify: true,  admin: true,  sso: true  } },
+        { id: 'r-author',  code: 102, name: 'Author',       users: 8, description: 'Create, edit and collaborate on documents, clauses and shared content.',     policies: ['Document Authoring', 'Content Read Access'],                                                        perms: { edit: true,  publish: false, verify: false, admin: false, sso: false } },
+        { id: 'r-review',  code: 103, name: 'Reviewer',     users: 6, description: 'Read documents, add review notes and propose tracked changes.',              policies: ['Content Read Access', 'Review & Commenting'],                                                       perms: { edit: false, publish: false, verify: false, admin: false, sso: false } },
+        { id: 'r-verify',  code: 104, name: 'Verifier',     users: 5, description: 'Inspect evidence links and record regulatory verification sign-offs.',       policies: ['Content Read Access', 'Verification & Sign-off'],                                                   perms: { edit: false, publish: false, verify: true,  admin: false, sso: false } },
+        { id: 'r-publish', code: 105, name: 'Publisher',    users: 3, description: 'Assemble packages, run publish jobs and release outputs to portal.',         policies: ['Document Authoring', 'Publishing & Distribution'],                                                  perms: { edit: true,  publish: true,  verify: false, admin: false, sso: false } },
+      ],
+      accessPolicies: [
+        { policy_id: 201, name: 'Content Read Access',        description: 'View folders, documents, clauses, snapshots and version history.',                      permissions: ['read'],                                             parent_policy_name: '',                         child_policies: [],                                                            customer_name: '' },
+        { policy_id: 202, name: 'Review & Commenting',        description: 'Add review notes, comment points and proposed changes without direct edit rights.',     permissions: ['read', 'write'],                                    parent_policy_name: 'Content Read Access',      child_policies: ['Content Read Access'],                                       customer_name: '' },
+        { policy_id: 203, name: 'Document Authoring',         description: 'Create, lock, edit and delete documents, sections and media assets.',                   permissions: ['read', 'write', 'delete'],                          parent_policy_name: 'Content Read Access',      child_policies: ['Content Read Access', 'Review & Commenting'],                customer_name: '' },
+        { policy_id: 204, name: 'Verification & Sign-off',    description: 'Execute verification workflows, attach evidence and certify compliance items.',         permissions: ['read', 'execute'],                                  parent_policy_name: 'Content Read Access',      child_policies: ['Content Read Access'],                                       customer_name: '' },
+        { policy_id: 205, name: 'Publishing & Distribution',  description: 'Run PDF/Word/Portal publish jobs, manage templates and execute batch scripts.',         permissions: ['read', 'write', 'execute'],                         parent_policy_name: 'Document Authoring',       child_policies: ['Document Authoring'],                                        customer_name: 'MyOrg Financial Services' },
+        { policy_id: 206, name: 'Tenant Administration',      description: 'Manage users, groups, roles, SSO, ECM integrations and tenant-wide policies.',          permissions: ['read', 'write', 'delete', 'manage', 'config'],      parent_policy_name: '',                         child_policies: ['Document Authoring', 'Publishing & Distribution'],           customer_name: 'MyOrg Financial Services' },
+        { policy_id: 207, name: 'Portfolio Package Control',  description: 'Create disclosure packages, edit state rules and trigger package-wide workflows.',      permissions: ['read', 'write', 'execute', 'manage'],               parent_policy_name: 'Publishing & Distribution',child_policies: ['Verification & Sign-off', 'Publishing & Distribution'],      customer_name: 'Meridian Super' },
       ],
       supportAccounts: [
         { id: 'sa-1', name: 'Callum Reid (Objective Support)',  email: 'callum.reid@objective.com',  ticket: 'SUP-48219 · Publishing queue stall',      perms: 'Tenant Admin + Diagnostics',  expires: '19 Dec 2026, 18:00', status: 'Active' },
@@ -278,6 +287,14 @@
       return structuredClone(DEFAULT_DATA);
     }
     const D = loadData();
+    if (!Array.isArray(D.accessPolicies)) D.accessPolicies = structuredClone(DEFAULT_DATA.accessPolicies);
+    D.roles.forEach((r, idx) => {
+      if (r.code == null) r.code = 101 + idx;
+      if (r.description == null) r.description = (DEFAULT_DATA.roles.find((d) => d.id === r.id) || {}).description || '';
+      if (!Array.isArray(r.policies)) r.policies = ((DEFAULT_DATA.roles.find((d) => d.id === r.id) || {}).policies || []).slice();
+    });
+    const POLICY_CUSTOMERS = ['MyOrg Financial Services', 'Meridian Super', 'Atlas Wealth', 'Northbridge AM'];
+    const PERM_TONE = { read: 'info', write: 'accent', delete: 'error', execute: 'info', manage: 'warning', config: 'success' };
     const save = () => { try { sessionStorage.setItem(STORE_KEY, JSON.stringify(D)); } catch (e) {} };
 
     function parseHash() {
@@ -322,6 +339,13 @@
       selSubId: D.subjects[0].id,
       selOtId: D.ownerTypes[0].id,
       selStId: D.states[0].id,
+      rolesSub: 'roles',
+      roleQ: '',
+      rolePolicyFilters: [],
+      polQ: '',
+      polPermFilters: [],
+      polCustFilters: [],
+      builder: { editId: null, step: 0, mode: 'visual', selected: [201], expanded: { 0: true }, name: '', description: '', customer: 'MyOrg Financial Services', jsonText: '' },
     };
 
     function setTab(id) {
@@ -490,26 +514,290 @@
       }
 
       if (S.tab === 'roles') {
-        const COLS = [['edit', 'Edit content'], ['publish', 'Publish outputs'], ['verify', 'Verify items'], ['admin', 'Tenant admin'], ['sso', 'SSO / Security']];
+        const COLS = [['edit', 'Edit'], ['publish', 'Publish'], ['verify', 'Verify'], ['admin', 'Admin'], ['sso', 'SSO']];
+        const subTabs = [
+          { id: 'roles',    label: `Roles (${D.roles.length})`,                 icon: 'admin_panel_settings' },
+          { id: 'policies', label: `Policies (${D.accessPolicies.length})`,     icon: 'policy' },
+          { id: 'builder',  label: S.builder.editId ? 'Edit Policy' : 'Policy Builder', icon: 'tune' },
+        ];
+        const subNav = `
+          <div class="flex flex-wrap items-center justify-between gap-md mb-md">
+            <div>
+              <h2 class="text-title-md">Roles &amp; policies</h2>
+              <p class="text-body-sm text-light-on-surface-variant">Manage user roles, composable access policies, and build custom policies across the tenant.</p>
+            </div>
+            <div class="inline-flex rounded-sm border border-light-outline-subtle bg-light-surface p-0.5" role="tablist" aria-label="Roles and policies views">
+              ${subTabs.map((t) => `<button type="button" role="tab" aria-selected="${S.rolesSub === t.id}" data-roles-sub="${t.id}" class="inline-flex items-center gap-xs h-8 px-md rounded-sm text-label-md whitespace-nowrap ${S.rolesSub === t.id ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(t.icon, 16)}${t.label}</button>`).join('')}
+            </div>
+          </div>`;
+
+        if (S.rolesSub === 'roles') {
+          const rq = S.roleQ.trim().toLowerCase();
+          const filteredRoles = D.roles.filter((r) => {
+            if (rq && !`${r.name} ${r.description || ''} ${(r.policies || []).join(' ')}`.toLowerCase().includes(rq)) return false;
+            if (S.rolePolicyFilters.length && !S.rolePolicyFilters.every((pf) => (r.policies || []).includes(pf))) return false;
+            return true;
+          });
+          return `
+            <div class="flex-1 overflow-auto p-lg">
+              <div class="max-w-6xl">
+                ${subNav}
+                <div class="bg-light-surface border border-light-outline-subtle rounded-md overflow-hidden">
+                  <div class="px-lg py-md border-b border-light-outline-subtle space-y-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-sm">
+                      <div class="relative w-72">
+                        <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none leading-none">${icon('search', 16)}</span>
+                        <input id="roleSearchInput" type="search" value="${esc(S.roleQ)}" placeholder="Search roles or policies…" class="w-full h-8 pl-9 pr-sm rounded-sm border border-light-outline-input bg-light-surface text-body-sm" />
+                      </div>
+                      <button type="button" data-adm="new-role" class="inline-flex items-center gap-xs h-8 px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0">${icon('add', 16)}Create a new role</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-xs text-label-sm text-light-on-surface-variant">
+                      <button type="button" data-adm="clear-role-filters" ${S.rolePolicyFilters.length || S.roleQ ? '' : 'disabled'} class="inline-flex items-center gap-1 h-7 px-xs rounded-sm border border-light-outline-subtle hover:bg-light-surface-subtle disabled:opacity-40" title="Clear role filters">${icon('filter_alt_off', 14)}Clear</button>
+                      <span>Active filters:</span>
+                      ${S.rolePolicyFilters.length
+                        ? S.rolePolicyFilters.map((pf) => `<button type="button" data-role-pol-filter="${esc(pf)}" class="inline-flex items-center gap-1 px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">${esc(pf)}<span aria-hidden="true">×</span></button>`).join('')
+                        : `<span class="text-light-on-surface-muted">Click any policy chip below to filter</span>`}
+                    </div>
+                  </div>
+                  <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Roles table">
+                    <table class="w-full text-left border-collapse">
+                      <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant uppercase">
+                        <tr>
+                          <th class="px-md py-sm">ID</th>
+                          <th class="px-md py-sm">Role</th>
+                          <th class="px-sm py-sm text-center">Users</th>
+                          <th class="px-md py-sm">Role policies</th>
+                          ${COLS.map(([, l]) => `<th class="px-xs py-sm text-center">${l}</th>`).join('')}
+                          <th class="px-md py-sm text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                        ${filteredRoles.length ? filteredRoles.map((r) => `
+                          <tr class="hover:bg-light-surface-subtle/50">
+                            <td class="px-md py-sm tabular-nums text-light-on-surface-muted whitespace-nowrap">${r.code}</td>
+                            <td class="px-md py-sm min-w-[200px]">
+                              <p class="font-medium">${esc(r.name)}</p>
+                              <p class="text-label-sm text-light-on-surface-variant">${esc(r.description || '')}</p>
+                            </td>
+                            <td class="px-sm py-sm text-center tabular-nums text-light-on-surface-muted">${r.users}</td>
+                            <td class="px-md py-sm min-w-[220px]">
+                              <div class="flex flex-wrap gap-1">
+                                ${(r.policies || []).map((pName) => {
+                                  const active = S.rolePolicyFilters.includes(pName);
+                                  return `<button type="button" data-role-pol-filter="${esc(pName)}" class="px-xs py-0.5 rounded-sm text-label-sm border ${active ? 'bg-light-primary text-light-on-primary border-light-primary' : 'bg-light-primary-container/50 text-light-primary border-light-primary/30 hover:bg-light-primary-container'}">${esc(pName)}</button>`;
+                                }).join('') || '<span class="text-label-sm text-light-on-surface-muted">None</span>'}
+                              </div>
+                            </td>
+                            ${COLS.map(([k]) => `<td class="px-xs py-sm text-center"><input type="checkbox" data-role-perm="${r.id}:${k}" ${r.perms && r.perms[k] ? 'checked' : ''} aria-label="${esc(r.name)} ${k}" class="rounded-xs"></td>`).join('')}
+                            <td class="px-md py-sm text-right whitespace-nowrap">
+                              <button type="button" data-edit-role="${r.id}" class="inline-flex items-center justify-center w-7 h-7 rounded-sm text-light-primary hover:bg-light-primary-container" title="Edit role" aria-label="Edit ${esc(r.name)}">${icon('edit', 16)}</button>
+                              <button type="button" data-del-role="${r.id}" class="inline-flex items-center justify-center w-7 h-7 rounded-sm text-light-error hover:bg-light-error-container" title="Delete role" aria-label="Delete ${esc(r.name)}">${icon('delete', 16)}</button>
+                            </td>
+                          </tr>`).join('') : `<tr><td colspan="10" class="px-lg py-xl text-center text-light-on-surface-muted">No roles match the current search and policy filters.</td></tr>`}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>`;
+        }
+
+        if (S.rolesSub === 'policies') {
+          const pq = S.polQ.trim().toLowerCase();
+          const filteredPolicies = D.accessPolicies.filter((p) => {
+            if (pq && !`${p.name} ${p.description} ${p.parent_policy_name || ''} ${p.customer_name || ''}`.toLowerCase().includes(pq)) return false;
+            if (S.polPermFilters.length && !S.polPermFilters.every((perm) => p.permissions.includes(perm))) return false;
+            if (S.polCustFilters.length && !(p.customer_name && S.polCustFilters.includes(p.customer_name))) return false;
+            return true;
+          });
+          return `
+            <div class="flex-1 overflow-auto p-lg">
+              <div class="max-w-6xl">
+                ${subNav}
+                <div class="bg-light-surface border border-light-outline-subtle rounded-md overflow-hidden">
+                  <div class="px-lg py-md border-b border-light-outline-subtle space-y-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-sm">
+                      <div class="relative w-72">
+                        <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none leading-none">${icon('search', 16)}</span>
+                        <input id="polSearchInput" type="search" value="${esc(S.polQ)}" placeholder="Search policies…" class="w-full h-8 pl-9 pr-sm rounded-sm border border-light-outline-input bg-light-surface text-body-sm" />
+                      </div>
+                      <button type="button" data-adm="open-builder-new" class="inline-flex items-center gap-xs h-8 px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover shrink-0">${icon('add', 16)}Create Policy</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-xs text-label-sm text-light-on-surface-variant">
+                      <button type="button" data-adm="clear-pol-filters" ${S.polPermFilters.length || S.polCustFilters.length || S.polQ ? '' : 'disabled'} class="inline-flex items-center gap-1 h-7 px-xs rounded-sm border border-light-outline-subtle hover:bg-light-surface-subtle disabled:opacity-40" title="Clear policy filters">${icon('filter_alt_off', 14)}Clear</button>
+                      <span>Active filters:</span>
+                      ${S.polPermFilters.map((pm) => `<button type="button" data-pol-perm-filter="${esc(pm)}" class="inline-flex items-center gap-1 px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm">${esc(pm)}<span aria-hidden="true">×</span></button>`).join('')}
+                      ${S.polCustFilters.map((cm) => `<button type="button" data-pol-cust-filter="${esc(cm)}" class="inline-flex items-center gap-1 px-sm py-0.5 rounded-sm bg-light-surface-strong text-light-on-surface text-label-sm">${esc(cm)}<span aria-hidden="true">×</span></button>`).join('')}
+                      ${(!S.polPermFilters.length && !S.polCustFilters.length) ? `<span class="text-light-on-surface-muted">Click any permission or customer chip to filter</span>` : ''}
+                    </div>
+                  </div>
+                  <div class="overflow-x-auto" tabindex="0" role="region" aria-label="Policies table">
+                    <table class="w-full text-left border-collapse">
+                      <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant uppercase">
+                        <tr>
+                          <th class="px-md py-sm">ID</th>
+                          <th class="px-md py-sm">Name</th>
+                          <th class="px-md py-sm">Description</th>
+                          <th class="px-md py-sm">Permissions</th>
+                          <th class="px-md py-sm">Parent policy</th>
+                          <th class="px-md py-sm">Child policies</th>
+                          <th class="px-md py-sm">Customer</th>
+                          <th class="px-md py-sm text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                        ${filteredPolicies.length ? filteredPolicies.map((p) => `
+                          <tr class="hover:bg-light-surface-subtle/50">
+                            <td class="px-md py-sm tabular-nums text-light-on-surface-muted whitespace-nowrap">${p.policy_id}</td>
+                            <td class="px-md py-sm font-medium whitespace-nowrap">${esc(p.name)}</td>
+                            <td class="px-md py-sm text-light-on-surface-variant min-w-[200px]">${esc(p.description)}</td>
+                            <td class="px-md py-sm">
+                              <div class="flex flex-wrap gap-1">
+                                ${p.permissions.map((pm) => {
+                                  const active = S.polPermFilters.includes(pm);
+                                  const tone = PERM_TONE[pm] || 'neutral';
+                                  return `<button type="button" data-pol-perm-filter="${esc(pm)}" class="odl-chip ${active ? 'bg-light-primary text-light-on-primary border-light-primary' : `odl-chip-${tone}`} cursor-pointer">${esc(pm)}</button>`;
+                                }).join('')}
+                              </div>
+                            </td>
+                            <td class="px-md py-sm text-light-on-surface-variant whitespace-nowrap">${esc(p.parent_policy_name || '—')}</td>
+                            <td class="px-md py-sm text-light-on-surface-variant">${esc((p.child_policies || []).join(', ') || '—')}</td>
+                            <td class="px-md py-sm whitespace-nowrap">
+                              ${p.customer_name
+                                ? `<button type="button" data-pol-cust-filter="${esc(p.customer_name)}" class="px-xs py-0.5 rounded-sm text-label-sm border ${S.polCustFilters.includes(p.customer_name) ? 'bg-light-primary text-light-on-primary border-light-primary' : 'border-light-outline-subtle bg-light-surface-subtle hover:bg-light-surface-strong'}">${esc(p.customer_name)}</button>`
+                                : `<span class="text-label-sm text-light-on-surface-muted">System</span>`}
+                            </td>
+                            <td class="px-md py-sm text-right whitespace-nowrap">
+                              ${p.customer_name ? `
+                                <button type="button" data-edit-pol="${p.policy_id}" class="inline-flex items-center justify-center w-7 h-7 rounded-sm text-light-primary hover:bg-light-primary-container" title="Edit in Policy Builder" aria-label="Edit ${esc(p.name)}">${icon('edit', 16)}</button>
+                                <button type="button" data-del-pol="${p.policy_id}" class="inline-flex items-center justify-center w-7 h-7 rounded-sm text-light-error hover:bg-light-error-container" title="Delete policy" aria-label="Delete ${esc(p.name)}">${icon('delete', 16)}</button>
+                              ` : `<span class="text-label-sm text-light-on-surface-muted">Built-in</span>`}
+                            </td>
+                          </tr>`).join('') : `<tr><td colspan="8" class="px-lg py-xl text-center text-light-on-surface-muted">No policies match the current filters.</td></tr>`}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>`;
+        }
+
+        // Policy Builder sub-view (2-step stepper: Specify policies -> Review and create)
+        const b = S.builder;
+        const selectedObjs = b.selected.map((pid) => D.accessPolicies.find((p) => p.policy_id === pid)).filter(Boolean);
+        const derivedPerms = Array.from(new Set(selectedObjs.flatMap((p) => p.permissions)));
+        const jsonPreview = JSON.stringify({
+          name: b.name || 'New Custom Policy',
+          description: b.description || '',
+          customer_name: b.customer || '',
+          child_policies: selectedObjs.map((p) => p.name),
+          permissions: derivedPerms,
+        }, null, 2);
+        const canNext = b.step === 0 ? selectedObjs.length > 0 : Boolean(b.name.trim() && b.description.trim() && b.customer);
         return `
           <div class="flex-1 overflow-auto p-lg">
-            <div class="max-w-5xl bg-light-surface border border-light-outline-subtle rounded-md overflow-hidden">
-              <div class="px-lg py-md border-b border-light-outline-subtle flex items-center justify-between">
-                <div><h2 class="text-title-md">Roles &amp; permissions</h2><p class="text-body-sm text-light-on-surface-variant">Control what each role can do across documents, publishing, and administration.</p></div>
+            <div class="max-w-6xl">
+              ${subNav}
+              <div class="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
+                <div class="lg:col-span-3 bg-light-surface border border-light-outline-subtle rounded-md p-md space-y-sm">
+                  <p class="text-label-sm uppercase tracking-wide text-light-on-surface-muted">Policy Builder</p>
+                  <button type="button" data-builder-step="0" class="w-full flex items-center gap-sm px-sm py-sm rounded-sm text-left ${b.step === 0 ? 'bg-light-primary-container text-light-primary font-medium' : 'hover:bg-light-surface-subtle text-light-on-surface'}">
+                    <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-label-sm ${b.step === 0 ? 'bg-light-primary text-light-on-primary' : 'bg-light-success-container text-light-success'}">${b.step > 0 ? '✓' : '1'}</span>
+                    <span class="text-body-sm">Step 1: Specify policies</span>
+                  </button>
+                  <button type="button" data-builder-step="1" ${selectedObjs.length ? '' : 'disabled'} class="w-full flex items-center gap-sm px-sm py-sm rounded-sm text-left disabled:opacity-40 ${b.step === 1 ? 'bg-light-primary-container text-light-primary font-medium' : 'hover:bg-light-surface-subtle text-light-on-surface'}">
+                    <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-label-sm ${b.step === 1 ? 'bg-light-primary text-light-on-primary' : 'bg-light-surface-strong text-light-on-surface-variant'}">2</span>
+                    <span class="text-body-sm">Step 2: Review and create</span>
+                  </button>
+                </div>
+
+                <div class="lg:col-span-9 space-y-md">
+                  ${b.step === 0 ? `
+                    <div class="bg-light-surface border border-light-outline-subtle rounded-md p-md flex flex-wrap items-center justify-between gap-sm">
+                      <div>
+                        <h3 class="text-title-sm">Specify policies</h3>
+                        <p class="text-label-sm text-light-on-surface-variant">Compose a policy by combining existing policies visually or editing JSON.</p>
+                      </div>
+                      <div class="inline-flex rounded-sm border border-light-outline-subtle p-0.5">
+                        <button type="button" data-builder-mode="visual" class="h-8 px-md rounded-sm text-label-md ${b.mode === 'visual' ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">Visual</button>
+                        <button type="button" data-builder-mode="json" class="h-8 px-md rounded-sm text-label-md ${b.mode === 'json' ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">JSON</button>
+                      </div>
+                    </div>
+                    ${b.mode === 'visual' ? `
+                      <div class="bg-light-surface border border-light-outline-subtle rounded-md p-md space-y-sm">
+                        ${b.selected.map((pid, idx) => {
+                          const pol = D.accessPolicies.find((p) => p.policy_id === pid);
+                          return `
+                            <div class="border border-light-outline-subtle rounded-sm p-md bg-light-surface-subtle/40 space-y-sm">
+                              <div class="flex flex-wrap items-center justify-between gap-sm">
+                                <label class="flex-1 min-w-[240px] block">
+                                  <span class="text-label-sm text-light-on-surface-variant">Child policy ${idx + 1}</span>
+                                  <select data-builder-pick="${idx}" class="mt-1 w-full h-9 rounded-sm border border-light-outline-input bg-light-surface px-sm text-body-sm">
+                                    <option value="">Select a policy…</option>
+                                    ${D.accessPolicies.map((opt) => `<option value="${opt.policy_id}" ${opt.policy_id === pid ? 'selected' : ''}>${opt.policy_id} · ${esc(opt.name)}</option>`).join('')}
+                                  </select>
+                                </label>
+                                <button type="button" data-builder-rm="${idx}" class="inline-flex items-center gap-1 h-8 px-sm rounded-sm border border-light-outline-subtle text-light-error hover:bg-light-error-container text-label-sm mt-4">${icon('delete', 15)}Remove</button>
+                              </div>
+                              ${pol ? `
+                                <p class="text-body-sm text-light-on-surface-variant">${esc(pol.description)}</p>
+                                <div class="flex flex-wrap items-center gap-1">
+                                  <span class="text-label-sm text-light-on-surface-muted mr-1">Grants:</span>
+                                  ${pol.permissions.map((pm) => `<span class="odl-chip odl-chip-${PERM_TONE[pm] || 'neutral'}">${esc(pm)}</span>`).join('')}
+                                </div>` : ''}
+                            </div>`;
+                        }).join('')}
+                        <button type="button" data-builder-add class="inline-flex items-center gap-xs h-8 px-md rounded-sm border border-light-outline text-light-primary hover:bg-light-primary-container text-label-md">${icon('add', 16)}Add policy</button>
+                      </div>
+                    ` : `
+                      <div class="bg-light-surface border border-light-outline-subtle rounded-md p-md space-y-sm">
+                        <label class="block text-label-sm text-light-on-surface-variant">Policy JSON definition</label>
+                        <textarea id="builderJsonArea" rows="12" class="w-full rounded-sm border border-light-outline-input bg-light-surface-subtle p-sm font-mono text-xs">${esc(b.jsonText || jsonPreview)}</textarea>
+                        <p class="text-label-sm text-light-on-surface-muted">Permissions are derived automatically from the selected child policies.</p>
+                      </div>
+                    `}
+                  ` : `
+                    <div class="bg-light-surface border border-light-outline-subtle rounded-md p-md space-y-md">
+                      <h3 class="text-title-sm">Policy details</h3>
+                      <div class="grid grid-cols-1 md:grid-cols-2 gap-md">
+                        <label class="block text-label-sm text-light-on-surface-variant">Name *
+                          <input id="builderName" type="text" value="${esc(b.name)}" placeholder="e.g. Regional Consultation Publisher" class="mt-1 w-full h-9 rounded-sm border border-light-outline-input bg-light-surface px-sm text-body-sm text-light-on-surface" />
+                        </label>
+                        <label class="block text-label-sm text-light-on-surface-variant">Customer *
+                          <select id="builderCustomer" class="mt-1 w-full h-9 rounded-sm border border-light-outline-input bg-light-surface px-sm text-body-sm text-light-on-surface">
+                            ${POLICY_CUSTOMERS.map((c) => `<option value="${esc(c)}" ${b.customer === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                          </select>
+                        </label>
+                      </div>
+                      <label class="block text-label-sm text-light-on-surface-variant">Description *
+                        <textarea id="builderDesc" rows="3" placeholder="Describe what this policy grants and when to assign it…" class="mt-1 w-full rounded-sm border border-light-outline-input bg-light-surface p-sm text-body-sm text-light-on-surface">${esc(b.description)}</textarea>
+                      </label>
+                    </div>
+                    <div class="bg-light-surface border border-light-outline-subtle rounded-md overflow-hidden">
+                      <div class="px-md py-sm border-b border-light-outline-subtle flex items-center justify-between">
+                        <h3 class="text-title-sm">Policies and child policies (${selectedObjs.length})</h3>
+                        <div class="flex flex-wrap gap-1">${derivedPerms.map((pm) => `<span class="odl-chip odl-chip-${PERM_TONE[pm] || 'neutral'}">${esc(pm)}</span>`).join('')}</div>
+                      </div>
+                      <table class="w-full text-left border-collapse">
+                        <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant uppercase">
+                          <tr><th class="px-md py-sm">Policy ID</th><th class="px-md py-sm">Policy Name</th><th class="px-md py-sm">Child Policies</th></tr>
+                        </thead>
+                        <tbody class="divide-y divide-light-outline-subtle text-body-sm">
+                          ${selectedObjs.map((p) => `<tr><td class="px-md py-sm tabular-nums text-light-on-surface-muted">${p.policy_id}</td><td class="px-md py-sm font-medium">${esc(p.name)}</td><td class="px-md py-sm text-light-on-surface-variant">${esc((p.child_policies || []).join(', ') || '—')}</td></tr>`).join('')}
+                        </tbody>
+                      </table>
+                    </div>
+                  `}
+
+                  <div class="flex items-center justify-between pt-xs">
+                    <button type="button" data-builder-back ${b.step === 0 ? 'disabled' : ''} class="h-9 px-md rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle disabled:opacity-40">Back</button>
+                    <div class="flex items-center gap-sm">
+                      <button type="button" data-builder-cancel class="h-9 px-md rounded-sm border border-light-outline text-label-md hover:bg-light-surface-subtle">Cancel</button>
+                      <button type="button" data-builder-next ${canNext ? '' : 'disabled'} class="h-9 px-lg rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover disabled:opacity-40">${b.step === 0 ? 'Next' : (b.editId ? 'Save policy' : 'Create policy')}</button>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <table class="w-full text-left border-collapse">
-                <thead class="bg-light-surface-subtle border-b border-light-outline-subtle text-label-sm text-light-on-surface-variant uppercase">
-                  <tr><th class="px-lg py-sm">Role</th><th class="px-md py-sm">Users</th>${COLS.map(([, l]) => `<th class="px-md py-sm text-center">${l}</th>`).join('')}</tr>
-                </thead>
-                <tbody class="divide-y divide-light-outline-subtle text-body-sm">
-                  ${D.roles.map((r) => `
-                    <tr>
-                      <td class="px-lg py-sm font-medium">${esc(r.name)}</td>
-                      <td class="px-md py-sm tabular-nums text-light-on-surface-muted">${r.users}</td>
-                      ${COLS.map(([k]) => `<td class="px-md py-sm text-center"><input type="checkbox" data-role-perm="${r.id}:${k}" ${r.perms[k] ? 'checked' : ''} class="rounded-xs"></td>`).join('')}
-                    </tr>`).join('')}
-                </tbody>
-              </table>
             </div>
           </div>`;
       }
@@ -1652,6 +1940,11 @@
       else if (id === 'batchSearch') S.batchQ = e.target.value;
       else if (id === 'cvSearch') S.cvQ = e.target.value;
       else if (id === 'msgSearch') S.msgQ = e.target.value;
+      else if (id === 'roleSearchInput') S.roleQ = e.target.value;
+      else if (id === 'polSearchInput') S.polQ = e.target.value;
+      else if (id === 'builderName') { S.builder.name = e.target.value; const btn = document.querySelector('[data-builder-next]'); if (btn) btn.disabled = !(S.builder.name.trim() && S.builder.description.trim() && S.builder.customer); return; }
+      else if (id === 'builderDesc') { S.builder.description = e.target.value; const btn = document.querySelector('[data-builder-next]'); if (btn) btn.disabled = !(S.builder.name.trim() && S.builder.description.trim() && S.builder.customer); return; }
+      else if (id === 'builderJsonArea') { S.builder.jsonText = e.target.value; return; }
       else if (id === 'cvEditColor') { if ($('cvEditColorHex')) $('cvEditColorHex').value = e.target.value; return; }
       else return;
       render();
@@ -1700,6 +1993,158 @@
     window.addEventListener('hashchange', () => {
       const h = parseHash();
       if (h.tab && TABS.some((t) => t.id === h.tab)) { S.tab = h.tab; render(); }
+    });
+
+    function openRoleModal(role) {
+      const selectedPolicies = new Set((role && role.policies) || []);
+      const renderModalBody = () => `
+        <div class="flex flex-col gap-md text-body-sm">
+          <label class="block">Role name *
+            <input id="rmName" type="text" value="${esc((role && role.name) || '')}" placeholder="e.g. Compliance Approver" class="mt-xs w-full h-9 rounded-sm border border-light-outline-input px-sm">
+          </label>
+          <label class="block">Role description *
+            <textarea id="rmDesc" rows="2" placeholder="Describe what users with this role can do…" class="mt-xs w-full rounded-sm border border-light-outline-input p-sm">${esc((role && role.description) || '')}</textarea>
+          </label>
+          <div>
+            <p class="text-label-sm font-medium mb-xs">Assigned policies</p>
+            <div id="rmPolChips" class="flex flex-wrap gap-1 mb-sm">
+              ${D.accessPolicies.map((p) => {
+                const checked = selectedPolicies.has(p.name);
+                return `<label class="inline-flex items-center gap-1.5 px-sm py-1 rounded-sm border cursor-pointer text-label-sm ${checked ? 'bg-light-primary-container border-light-primary text-light-primary' : 'border-light-outline-subtle bg-light-surface-subtle text-light-on-surface'}">
+                  <input type="checkbox" data-rm-pol="${esc(p.name)}" ${checked ? 'checked' : ''} class="rounded-xs">
+                  <span>${esc(p.name)}</span>
+                </label>`;
+              }).join('')}
+            </div>
+          </div>
+        </div>`;
+      KS.dialog({
+        title: role ? `Edit role — ${role.name}` : 'Create a new role',
+        body: renderModalBody(),
+        confirmLabel: role ? 'Save changes' : 'Create role',
+        onConfirm: () => {
+          const name = ($('rmName') && $('rmName').value || '').trim();
+          const description = ($('rmDesc') && $('rmDesc').value || '').trim();
+          if (!name) { KS.toast('Role name is required'); return false; }
+          const policies = Array.from(document.querySelectorAll('[data-rm-pol]:checked')).map((el) => el.dataset.rmPol);
+          if (role) {
+            role.name = name; role.description = description; role.policies = policies;
+            KS.toast(`Updated role "${name}"`);
+          } else {
+            const nextCode = Math.max(100, ...D.roles.map((r) => Number(r.code) || 100)) + 1;
+            D.roles.push({ id: 'r-' + Date.now(), code: nextCode, name, description, users: 0, policies, perms: { edit: policies.includes('Document Authoring'), publish: policies.includes('Publishing & Distribution'), verify: policies.includes('Verification & Sign-off'), admin: policies.includes('Tenant Administration'), sso: false } });
+            KS.toast(`Created role "${name}"`);
+          }
+          save(); render();
+        },
+      });
+    }
+
+    function resetBuilder(editPolicy) {
+      if (editPolicy) {
+        const childIds = (editPolicy.child_policies || []).map((nm) => (D.accessPolicies.find((p) => p.name === nm) || {}).policy_id).filter(Boolean);
+        S.builder = { editId: editPolicy.policy_id, step: 0, mode: 'visual', selected: childIds.length ? childIds : [D.accessPolicies[0].policy_id], name: editPolicy.name, description: editPolicy.description, customer: editPolicy.customer_name || POLICY_CUSTOMERS[0], jsonText: '' };
+      } else {
+        S.builder = { editId: null, step: 0, mode: 'visual', selected: [201], name: '', description: '', customer: POLICY_CUSTOMERS[0], jsonText: '' };
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      const sub = e.target.closest('[data-roles-sub]');
+      if (sub) {
+        const next = sub.dataset.rolesSub;
+        if (next === 'builder' && S.rolesSub !== 'builder' && !S.builder.editId) resetBuilder(null);
+        S.rolesSub = next; render(); return;
+      }
+      const rpf = e.target.closest('[data-role-pol-filter]');
+      if (rpf) {
+        const val = rpf.dataset.rolePolFilter;
+        S.rolePolicyFilters = S.rolePolicyFilters.includes(val) ? S.rolePolicyFilters.filter((x) => x !== val) : [...S.rolePolicyFilters, val];
+        render(); return;
+      }
+      const ppf = e.target.closest('[data-pol-perm-filter]');
+      if (ppf) {
+        const val = ppf.dataset.polPermFilter;
+        S.polPermFilters = S.polPermFilters.includes(val) ? S.polPermFilters.filter((x) => x !== val) : [...S.polPermFilters, val];
+        render(); return;
+      }
+      const pcf = e.target.closest('[data-pol-cust-filter]');
+      if (pcf) {
+        const val = pcf.dataset.polCustFilter;
+        S.polCustFilters = S.polCustFilters.includes(val) ? S.polCustFilters.filter((x) => x !== val) : [...S.polCustFilters, val];
+        render(); return;
+      }
+      const er = e.target.closest('[data-edit-role]');
+      if (er) { const r = D.roles.find((x) => x.id === er.dataset.editRole); if (r) openRoleModal(r); return; }
+      const dr = e.target.closest('[data-del-role]');
+      if (dr) {
+        const r = D.roles.find((x) => x.id === dr.dataset.delRole);
+        if (!r) return;
+        KS.dialog({
+          title: 'Delete role',
+          body: `<p class="text-body-sm">Are you sure you want to delete role <strong>${esc(r.name)}</strong>?</p>`,
+          confirmLabel: 'Delete',
+          onConfirm: () => { D.roles = D.roles.filter((x) => x.id !== r.id); save(); render(); KS.toast(`Deleted role "${r.name}"`); },
+        });
+        return;
+      }
+      const ep = e.target.closest('[data-edit-pol]');
+      if (ep) {
+        const p = D.accessPolicies.find((x) => String(x.policy_id) === ep.dataset.editPol);
+        if (p) { resetBuilder(p); S.rolesSub = 'builder'; render(); }
+        return;
+      }
+      const dp = e.target.closest('[data-del-pol]');
+      if (dp) {
+        const p = D.accessPolicies.find((x) => String(x.policy_id) === dp.dataset.delPol);
+        if (!p) return;
+        KS.dialog({
+          title: 'Delete policy',
+          body: `<p class="text-body-sm">Are you sure you want to delete policy <strong>${esc(p.name)}</strong>?</p>`,
+          confirmLabel: 'Delete',
+          onConfirm: () => { D.accessPolicies = D.accessPolicies.filter((x) => x.policy_id !== p.policy_id); save(); render(); KS.toast(`Deleted policy "${p.name}"`); },
+        });
+        return;
+      }
+      const bs = e.target.closest('[data-builder-step]');
+      if (bs) { S.builder.step = Number(bs.dataset.builderStep); render(); return; }
+      const bm = e.target.closest('[data-builder-mode]');
+      if (bm) { S.builder.mode = bm.dataset.builderMode; render(); return; }
+      if (e.target.closest('[data-builder-add]')) { S.builder.selected.push(''); render(); return; }
+      const brm = e.target.closest('[data-builder-rm]');
+      if (brm) { S.builder.selected.splice(Number(brm.dataset.builderRm), 1); render(); return; }
+      if (e.target.closest('[data-builder-back]')) { if (S.builder.step > 0) { S.builder.step--; render(); } return; }
+      if (e.target.closest('[data-builder-cancel]')) { resetBuilder(null); S.rolesSub = 'policies'; render(); return; }
+      if (e.target.closest('[data-builder-next]')) {
+        if (S.builder.step === 0) { S.builder.step = 1; render(); return; }
+        const b = S.builder;
+        const objs = b.selected.map((pid) => D.accessPolicies.find((p) => p.policy_id === pid)).filter(Boolean);
+        const perms = Array.from(new Set(objs.flatMap((p) => p.permissions)));
+        const childNames = objs.map((p) => p.name);
+        if (b.editId) {
+          const existing = D.accessPolicies.find((p) => p.policy_id === b.editId);
+          if (existing) { existing.name = b.name.trim(); existing.description = b.description.trim(); existing.customer_name = b.customer; existing.child_policies = childNames; existing.permissions = perms; }
+          KS.toast(`Updated policy "${b.name.trim()}"`);
+        } else {
+          const nextId = Math.max(200, ...D.accessPolicies.map((p) => Number(p.policy_id) || 200)) + 1;
+          D.accessPolicies.push({ policy_id: nextId, name: b.name.trim(), description: b.description.trim(), permissions: perms, parent_policy_name: childNames[0] || '', child_policies: childNames, customer_name: b.customer });
+          KS.toast(`Created policy "${b.name.trim()}"`);
+        }
+        resetBuilder(null); S.rolesSub = 'policies'; save(); render(); return;
+      }
+      const adm = e.target.closest('[data-adm]');
+      if (!adm) return;
+      const a = adm.dataset.adm;
+      if (a === 'new-role') { openRoleModal(null); }
+      else if (a === 'clear-role-filters') { S.rolePolicyFilters = []; S.roleQ = ''; render(); }
+      else if (a === 'clear-pol-filters') { S.polPermFilters = []; S.polCustFilters = []; S.polQ = ''; render(); }
+      else if (a === 'open-builder-new') { resetBuilder(null); S.rolesSub = 'builder'; render(); }
+    });
+
+    document.addEventListener('change', (e) => {
+      const bp = e.target.closest('[data-builder-pick]');
+      if (bp) { S.builder.selected[Number(bp.dataset.builderPick)] = bp.value ? Number(bp.value) : ''; render(); return; }
+      if (e.target.id === 'builderCustomer') { S.builder.customer = e.target.value; return; }
     });
 
     render();
