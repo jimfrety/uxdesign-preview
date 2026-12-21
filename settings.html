@@ -527,7 +527,7 @@
             <div class="inline-flex rounded-sm border border-light-outline-subtle bg-light-surface p-0.5" role="tablist" aria-label="Roles and policies views">
               ${subTabs.map((t) => {
                 const active = S.rolesSub === t.id || (t.id === 'policies' && S.rolesSub === 'builder');
-                return `<button type="button" role="tab" aria-selected="${active}" data-roles-sub="${t.id}" class="inline-flex items-center gap-xs h-8 px-md rounded-sm text-label-md whitespace-nowrap ${active ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(t.icon, 16)}${t.label}</button>`;
+                return `<button type="button" role="tab" aria-selected="${active}" tabindex="${active ? 0 : -1}" aria-controls="rolesPanel" data-roles-sub="${t.id}" class="inline-flex items-center gap-xs h-8 px-md rounded-sm text-label-md whitespace-nowrap ${active ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(t.icon, 16)}${t.label}</button>`;
               }).join('')}
             </div>
           </div>`;
@@ -541,7 +541,7 @@
           });
           return `
             <div class="flex-1 overflow-auto p-lg">
-              <div class="max-w-6xl">
+              <div class="max-w-6xl" role="tabpanel" id="rolesPanel" aria-label="Roles and policies">
                 ${subNav}
                 <div class="bg-light-surface border border-light-outline-subtle rounded-md overflow-hidden">
                   <div class="px-lg py-md border-b border-light-outline-subtle space-y-sm">
@@ -611,7 +611,7 @@
           });
           return `
             <div class="flex-1 overflow-auto p-lg">
-              <div class="max-w-6xl">
+              <div class="max-w-6xl" role="tabpanel" id="rolesPanel" aria-label="Roles and policies">
                 ${subNav}
                 <div class="bg-light-surface border border-light-outline-subtle rounded-md overflow-hidden">
                   <div class="px-lg py-md border-b border-light-outline-subtle space-y-sm">
@@ -695,11 +695,11 @@
         const canNext = b.step === 0 ? selectedObjs.length > 0 : Boolean(b.name.trim() && b.description.trim() && b.customer);
         return `
           <div class="flex-1 overflow-auto p-lg">
-            <div class="max-w-6xl">
+            <div class="max-w-6xl" role="tabpanel" id="rolesPanel" aria-label="Roles and policies">
               ${subNav}
               <div class="grid grid-cols-1 lg:grid-cols-12 gap-lg items-start">
                 <div class="lg:col-span-3 bg-light-surface border border-light-outline-subtle rounded-md p-md space-y-sm">
-                  <p class="text-label-sm uppercase tracking-wide text-light-on-surface-muted">Policy Builder</p>
+                  <p data-builder-focus tabindex="-1" class="text-label-sm uppercase tracking-wide text-light-on-surface-muted focus:outline-none">Policy Builder</p>
                   <button type="button" data-builder-step="0" class="w-full flex items-center gap-sm px-sm py-sm rounded-sm text-left ${b.step === 0 ? 'bg-light-primary-container text-light-primary font-medium' : 'hover:bg-light-surface-subtle text-light-on-surface'}">
                     <span class="w-6 h-6 rounded-full inline-flex items-center justify-center text-label-sm ${b.step === 0 ? 'bg-light-primary text-light-on-primary' : 'bg-light-success-container text-light-success'}">${b.step > 0 ? '✓' : '1'}</span>
                     <span class="text-body-sm">Step 1: Specify policies</span>
@@ -1895,13 +1895,6 @@
         if (u) { u.role = ur.value; save(); render(); KS.toast(`Updated ${u.name} role to ${u.role}`); }
         return;
       }
-      const rp = e.target.closest('[data-role-perm]');
-      if (rp) {
-        const [rid, k] = rp.dataset.rolePerm.split(':');
-        const r = D.roles.find((x) => x.id === rid);
-        if (r) { r.perms[k] = rp.checked; save(); }
-        return;
-      }
       const cva = e.target.closest('[data-cv-active]');
       if (cva) {
         const item = D[S.cvCat].find((x) => x.id === cva.dataset.cvActive);
@@ -2048,6 +2041,17 @@
       }
     }
 
+    document.addEventListener('keydown', (e) => {
+      const cur = e.target.closest && e.target.closest('[role="tab"][data-roles-sub]');
+      if (!cur || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      const tabs = [...document.querySelectorAll('[role="tab"][data-roles-sub]')];
+      const i = tabs.indexOf(cur);
+      const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+      e.preventDefault();
+      const id = tabs[next].dataset.rolesSub;
+      tabs[next].click();
+      document.querySelector(`[role="tab"][data-roles-sub="${id}"]`)?.focus();
+    });
     document.addEventListener('click', (e) => {
       const sub = e.target.closest('[data-roles-sub]');
       if (sub) {
@@ -2090,7 +2094,7 @@
       const ep = e.target.closest('[data-edit-pol]');
       if (ep) {
         const p = D.accessPolicies.find((x) => String(x.policy_id) === ep.dataset.editPol);
-        if (p) { resetBuilder(p); S.rolesSub = 'builder'; render(); }
+        if (p) { resetBuilder(p); S.rolesSub = 'builder'; render(); document.querySelector('[data-builder-focus]')?.focus(); }
         return;
       }
       const dp = e.target.closest('[data-del-pol]');
@@ -2137,7 +2141,7 @@
       if (a === 'new-role') { openRoleModal(null); }
       else if (a === 'clear-role-filters') { S.rolePolicyFilters = []; S.roleQ = ''; render(); }
       else if (a === 'clear-pol-filters') { S.polPermFilters = []; S.polCustFilters = []; S.polQ = ''; render(); }
-      else if (a === 'open-builder-new') { resetBuilder(null); S.rolesSub = 'builder'; render(); }
+      else if (a === 'open-builder-new') { resetBuilder(null); S.rolesSub = 'builder'; render(); document.querySelector('[data-builder-focus]')?.focus(); }
     });
 
     document.addEventListener('change', (e) => {

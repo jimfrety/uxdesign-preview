@@ -466,9 +466,8 @@
           const d = el.dataset, title = d.title || el.querySelector('.t')?.textContent || 'Section';
           const level = d.level || '1', num = el.querySelector('.n')?.textContent || '—';
           const typeVal = d.snodeType || '';
-          const typeLabel = (SNODE_TYPES.find((x) => x[0] === typeVal) || SNODE_TYPES[0])[1];
           return `${ctx.head('segment', esc(title), level === '1' ? 'Section / Region' : 'Section')}
-            <dl class="mb-md">${ctx.kv('Level', `Level ${esc(level)}`)}${ctx.kv('Number', esc(num))}${ctx.kv('Type', esc(typeLabel))}</dl>
+            <dl class="mb-md">${ctx.kv('Level', `Level ${esc(level)}`)}${ctx.kv('Number', esc(num))}</dl>
             ${field('snType', 'Type', optSel('snType', 'snode:type', SNODE_TYPES, typeVal, ''))}
             <p class="text-body-sm text-light-on-surface-muted mb-md">Controls how this section or region behaves in the editor and published output.</p>`;
         }
@@ -543,24 +542,12 @@
       function onField(e) {
         const f = e.target.closest('[data-xi]'); if (!f) return; const [kind, key] = f.dataset.xi.split(':'), el = S.sel.el; if (kind === 'form' || !el || !el.isConnected) return;
         if (kind === 'snode') {
-          if (key === 'type') {
-            el.dataset.snodeType = f.value;
-            let badge = el.querySelector('.ks-snode-type-badge');
-            const label = (SNODE_TYPES.find((x) => x[0] === f.value) || SNODE_TYPES[0])[1];
-            if (f.value) {
-              if (!badge) {
-                badge = document.createElement('span');
-                badge.className = 'ks-snode-type-badge inline-flex items-center px-1.5 py-0.5 rounded-sm bg-light-surface-subtle border border-light-outline-subtle text-label-sm text-light-on-surface-variant font-normal ml-xs';
-                const tEl = el.querySelector('.t');
-                if (tEl) tEl.after(badge); else el.appendChild(badge);
-              }
-              badge.textContent = label;
-            } else if (badge) {
-              badge.remove();
-            }
-            ctx.renderPanel();
-            KS.toast(`Section type set to ${label}`);
-          }
+          if (key !== 'type') return;
+          const label = (SNODE_TYPES.find((x) => x[0] === f.value) || SNODE_TYPES[0])[1];
+          /* A type is part of the document structure, so it saves as a structure version, the same way a rename does. */
+          if (ctx.commitSectionType) ctx.commitSectionType(el, f.value); else { el.dataset.snodeType = f.value; paintSnodeTypes(); ctx.renderPanel(); }
+          KS.toast(`Section type set to ${label}. Saved as a new structure version.`);
+          const again = document.getElementById('snType'); if (again) again.focus();
           return;
         }
         const sec = secOf(el); if (!sec || !ctx.isEditing(sec)) return; let rerender = false;
@@ -794,9 +781,23 @@
         }
         renderTocs(); renumberBoxes();
       }
-      const afterRefresh = () => { renderTocs(); renumberBoxes(); updateBack(); };
+      /* Section type badges are painted from the stored type on every refresh, so undo and discard keep them right. */
+      function paintSnodeTypes() {
+        document.querySelectorAll('.ks-snode').forEach((sn) => {
+          const val = sn.dataset.snodeType || '', badge = sn.querySelector('.ks-snode-type-badge');
+          if (!val) { if (badge) badge.remove(); return; }
+          const label = (SNODE_TYPES.find((x) => x[0] === val) || SNODE_TYPES[0])[1];
+          const b = badge || document.createElement('span');
+          if (!badge) {
+            b.className = 'ks-snode-type-badge inline-flex items-center px-1.5 py-0.5 rounded-sm bg-light-surface-subtle border border-light-outline-subtle text-label-sm text-light-on-surface-variant font-normal ml-xs';
+            const tEl = sn.querySelector('.t'); if (tEl) tEl.after(b); else sn.appendChild(b);
+          }
+          b.textContent = label;
+        });
+      }
+      const afterRefresh = () => { renderTocs(); renumberBoxes(); updateBack(); paintSnodeTypes(); };
 
-      return { detect, propsBody, translationsBody, formsBody, insert, seed, afterRefresh, updateBack, focusEditing, ribbonRight, renderTocs, renumberBoxes, closePop };
+      return { detect, propsBody, translationsBody, formsBody, insert, seed, afterRefresh, updateBack, focusEditing, ribbonRight, renderTocs, renumberBoxes, closePop, paintSnodeTypes };
     },
   };
 }(window));

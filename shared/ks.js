@@ -245,10 +245,10 @@
     const btnCls = opts.buttonClass || 'w-full min-h-[38px] flex items-center gap-xs rounded-none border-0 border-b border-light-outline-input bg-light-surface-subtle hover:bg-light-surface-hover px-sm py-xs text-left text-body-sm focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_#3560C1]';
     const field = `<div class="mt-xs" data-folder-field="${esc(id)}">
       <input type="hidden" id="${esc(id)}" value="${esc(val)}">
-      <button type="button" data-ff-browse="${esc(id)}" aria-expanded="false" class="${btnCls}">
-        ${KS.icon('folder_open', 16, 'text-light-on-surface-variant shrink-0')}
+      <button type="button" id="${esc(id)}-btn" data-ff-browse="${esc(id)}" aria-expanded="false" class="${btnCls}">
+        <span aria-hidden="true">${KS.icon('folder_open', 16, 'text-light-on-surface-variant shrink-0')}</span>
         <span data-ff-display="${esc(id)}" class="font-mono text-[12px] text-light-on-surface truncate flex-1">${esc(val)}</span>
-        <span data-ff-lbl="${esc(id)}" class="shrink-0 inline-flex items-center gap-0.5 text-label-sm text-light-primary font-medium"><span>Browse</span>${KS.icon('expand_more', 16)}</span>
+        <span data-ff-lbl="${esc(id)}" class="shrink-0 inline-flex items-center gap-0.5 text-label-sm text-light-primary font-medium"><span>Browse</span><span aria-hidden="true">${KS.icon('expand_more', 16)}</span></span>
       </button>
       <div data-ff-drawer="${esc(id)}" class="hidden mt-xs rounded-md border border-light-outline bg-light-surface shadow-sm p-xs flex flex-col gap-xs">
         <div class="flex items-center gap-xs">
@@ -266,7 +266,7 @@
         <ul data-ff-tree="${esc(id)}" role="tree" aria-label="Folders" class="max-h-44 overflow-y-auto"></ul>
       </div>
     </div>`;
-    return label ? `<div class="block text-body-sm"><span class="block">${esc(label)}</span>${field}</div>` : field;
+    return label ? `<div class="block text-body-sm"><label for="${esc(id)}-btn" class="block">${esc(label)}</label>${field}</div>` : field;
   };
   KS.wireFolderFields = (root) => {
     if (!root || root.dataset.ffWired) return;
@@ -315,9 +315,18 @@
       if (!drawer || !btn) return;
       drawer.classList.toggle('hidden', !show);
       btn.setAttribute('aria-expanded', String(show));
-      if (lbl) lbl.innerHTML = show ? `<span>Done</span>${KS.icon('expand_less', 16)}` : `<span>Browse</span>${KS.icon('expand_more', 16)}`;
+      if (lbl) lbl.innerHTML = show ? `<span>Done</span><span aria-hidden="true">${KS.icon('expand_less', 16)}</span>` : `<span>Browse</span><span aria-hidden="true">${KS.icon('expand_more', 16)}</span>`;
       if (show) { paintTree(id); root.querySelector(`[data-ff-search="${id}"]`)?.focus(); }
     };
+    root.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const open = root.querySelector('[data-ff-drawer]:not(.hidden)');
+      if (!open) return;
+      const id = open.dataset.ffDrawer;
+      e.stopPropagation();
+      setOpen(id, false);
+      root.querySelector(`[data-ff-browse="${id}"]`)?.focus();
+    });
     root.addEventListener('click', (e) => {
       const btn = e.target.closest('[data-ff-browse]');
       if (btn) {
@@ -728,6 +737,7 @@
       host.className = 'fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-sm pointer-events-none';
       document.body.appendChild(host);
     }
+    if (opts.replace) host.replaceChildren();
     const tone = opts.tone || 'info';
     const ic = ({ info: 'info', success: 'check_circle', warning: 'warning_amber', error: 'warning' })[tone] || 'info';
     const icCls = ({ info: 'text-light-primary', success: 'text-light-success', warning: 'text-light-warning', error: 'text-light-error' })[tone] || 'text-light-primary';

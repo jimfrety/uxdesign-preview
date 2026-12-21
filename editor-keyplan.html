@@ -81,7 +81,7 @@
     .ks-sec.gblocked > .ks-body { border-color:#B9C7D3; background:#FAFBFC; }
     .ks-strip button:disabled, #panel button:disabled { opacity:.55; cursor:not-allowed; }
     .ks-sec.editing > .ks-body { border-color:#F3AD2E; box-shadow:0 0 0 3px #FDEED3; }
-    .ks-sec.proposed > .ks-strip { background:#F0E4FD; color:#5B1E96; border-color:#C9A5EE; }
+    .ks-sec.proposed > .ks-strip { background:var(--ks-proposed-bg); color:var(--ks-proposed-fg); border-color:var(--ks-proposed-border); }
 
     /* ---- Clean by default: the page reads like a document. Details appear when you click an item. ---- */
     .ks-page .ks-sec { margin-bottom:0; }
@@ -378,6 +378,7 @@
       isEditing, editingSecs, lockedByOther, secEl, bodyOf, flashEl: (e) => flashEl(e),
       restore: () => restore(), canEdit: () => canEdit(), markDirty: () => markDirty(), setSel: (x) => setSel(x),
       renderPanel: () => renderPanel(), renderRail: () => renderRail(), refresh: (o) => refresh(o),
+      commitSectionType: (sn, v) => commitSectionType(sn, v),
       touch: (sec) => { S.dirty.add(sec.dataset.sec); renderTree(); renderRail(); updateSave(); },
       head: (...a) => head(...a), kv: (...a) => kv(...a), saveItem: (id) => saveItem(id), discardItem: (id) => discardItem(id),
       setPanel: (p) => setPanel(p), off: ['forms', 'translations'],
@@ -1099,8 +1100,8 @@
           <dl class="mb-md">${kv('Status', chip('Draft', 'warning'))}${kv('Structure version', 'v' + esc(S.versions[0].v))}${kv('Sections', secs)}${kv('Content items', items)}${kv('Structure lock', S.structure ? chip('Locked to you', 'warning') : chip('Not locked', 'neutral'))}</dl>
           <div class="rounded-md bg-light-info-container text-light-on-info-container p-sm text-body-sm mb-md">Renaming a section or adding a content item locks the structure and saves a new structure version. The content inside each item is not changed.</div>
           ${window.KSPublishData ? KSPublishData.renderDocStakeholdersCard('dtp') : ''}
-          <div class="rounded-md border border-[#C9A5EE] bg-[#F0E4FD]/40 p-sm mb-md">
-            <p class="text-title-sm text-[#5B1E96] mb-xs">Document proposed changes</p>
+          <div class="rounded-md border border-[var(--ks-proposed-border)] bg-[var(--ks-proposed-bg)]/40 p-sm mb-md">
+            <p class="text-title-sm text-[color:var(--ks-proposed-fg)] mb-xs">Document proposed changes</p>
             <p class="text-body-sm text-light-on-surface-variant mb-sm">Create a Word package, send via Connect or download, import back to sync, and apply changes.</p>
             <div class="flex flex-col gap-xs">
               <a href="proposed-changes.html?doc=${encodeURIComponent(DOC.id)}&amp;new=1" class="w-full inline-flex items-center justify-center gap-xs h-8 px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}Create Proposed Change</a>
@@ -1167,7 +1168,7 @@
       const editing = mine.length > 0 || !!rn || !!pc;
       const cur = (S.lastRange && elOf(S.lastRange.commonAncestorContainer).closest('.ks-sec.editing')) || mine[0];
       $('ribbonCtx').innerHTML = pc
-        ? `<span class="inline-flex items-center gap-xs px-sm py-0.5 rounded-full bg-[#F0E4FD] text-[#5B1E96] font-semibold truncate">${icon('change_circle', 14)}Editing proposed change</span><span class="text-light-on-surface-muted truncate">On ${esc(secEl(pc.sec) ? secEl(pc.sec).dataset.title : pc.sec)}</span>`
+        ? `<span class="inline-flex items-center gap-xs px-sm py-0.5 rounded-full bg-[var(--ks-proposed-bg)] text-[color:var(--ks-proposed-fg)] font-semibold truncate">${icon('change_circle', 14)}Editing proposed change</span><span class="text-light-on-surface-muted truncate">On ${esc(secEl(pc.sec) ? secEl(pc.sec).dataset.title : pc.sec)}</span>`
         : rn
         ? `<span class="inline-flex items-center gap-xs px-sm py-0.5 rounded-full bg-light-primary-container text-light-primary font-semibold truncate">${icon(rn.icon || 'sticky_note_2', 14)}Editing review note</span><span class="text-light-on-surface-muted truncate">Linked to ${esc(secEl(rn.sec) ? secEl(rn.sec).dataset.title : rn.sec)}</span>`
         : cur
@@ -1688,6 +1689,15 @@
       const st = S.structure; st.renames.push({ el: sn, from: sn.dataset.title, to: val });
       sn.dataset.title = val; sn.querySelector('.t').textContent = val; saveStructure();
     }
+    /* A section type change is a structure change: it saves straight away as a new structure version, the same way a rename does. */
+    const SN_TYPE_NAMES = { zone: 'Zone', 'hide-full': 'Hide full section', 'hide-title': 'Hide Title', 'read-only': 'Read-Only' };
+    function commitSectionType(sn, val) {
+      ensureStructure();
+      const st = S.structure; st.types = st.types || [];
+      st.types.push({ el: sn, from: sn.dataset.snodeType || '', to: val });
+      sn.dataset.snodeType = val;
+      saveStructure();
+    }
     function startRename(sn, host) {
       if (!sn || !host) return;
       const open = document.querySelector('.ks-rn'); if (open) return open.focus();
@@ -1746,7 +1756,7 @@
       return d ? `<div class="mt-0.5 mb-xs mr-xs rounded-sm bg-light-success-container text-light-on-success-container px-sm py-xs text-label-sm" style="${pad}" role="status">${esc(d.text)}</div>` : '';
     }
     const noteDone = (el, text) => { S.structDone = S.structDone.filter((x) => x.el !== el); const d = { el, text }; S.structDone.push(d); setTimeout(() => { S.structDone = S.structDone.filter((x) => x !== d); renderStructBar(); if (!document.querySelector('.ks-rn')) renderTree(); }, 5000); };
-    const releaseIfEmpty = () => { const st = S.structure; if (st && !st.ids.length && !st.renames.length) S.structure = null; };
+    const releaseIfEmpty = () => { const st = S.structure; if (st && !st.ids.length && !st.renames.length && !(st.types || []).length) S.structure = null; };
     function discardAdded(id) {
       const st = S.structure; if (!st || !st.ids.includes(id)) return; const el = secEl(id), next = (el && (el.previousElementSibling || el.nextElementSibling)) || null;
       const title = el ? el.dataset.title : 'The item'; if (el) el.remove(); st.ids = st.ids.filter((x) => x !== id);
@@ -1754,13 +1764,14 @@
       if (S.sel.secId === id || S.sel.id === id) setSel({ kind: 'document' });
       if (next && next.classList) noteDone(next, `${title} removed. ${was ? 'The structure is unlocked.' : ''}`.trim()); refresh();
     }
-    function discardStructure() { (S.structure ? S.structure.ids : []).forEach((id) => { const e = secEl(id); if (e) e.remove(); }); (S.structure ? S.structure.renames : []).forEach((r) => { r.el.dataset.title = r.from; r.el.querySelector('.t').textContent = r.from; }); S.structure = null; refresh(); KS.toast('Structure changes discarded. The structure is unlocked.'); }
+    function discardStructure() { (S.structure ? S.structure.ids : []).forEach((id) => { const e = secEl(id); if (e) e.remove(); }); (S.structure ? S.structure.renames : []).forEach((r) => { r.el.dataset.title = r.from; r.el.querySelector('.t').textContent = r.from; }); (S.structure ? S.structure.types || [] : []).forEach((t) => { t.el.dataset.snodeType = t.from; }); S.structure = null; refresh(); KS.toast('Structure changes discarded. The structure is unlocked.'); }
     function saveStructure() {
       const st = S.structure; if (!st) return;
-      const els = [...st.renames.map((r) => r.el), ...st.ids.map((id) => secEl(id)).filter(Boolean)];
+      const types = st.types || [];
+      const els = [...st.renames.map((r) => r.el), ...types.map((t) => t.el), ...st.ids.map((id) => secEl(id)).filter(Boolean)];
       if (!els.length) { S.structure = null; return refresh(); }
       const next = bump(S.versions[0].v), names = st.ids.map((id) => secEl(id).dataset.title);
-      const what = [names.length ? `Added ${names.join(', ')}` : '', ...st.renames.map((r) => `Renamed \u2018${r.from}\u2019 to \u2018${r.to}\u2019`)].filter(Boolean);
+      const what = [names.length ? `Added ${names.join(', ')}` : '', ...st.renames.map((r) => `Renamed \u2018${r.from}\u2019 to \u2018${r.to}\u2019`), ...types.map((t) => `Set type of \u2018${t.el.dataset.title}\u2019 to ${SN_TYPE_NAMES[t.to] || 'Standard'}`)].filter(Boolean);
       const rMap = new Map(st.renames.map((r) => [r.el, r.from]));
       if (S.versions[0] && S.versions[0].text == null) S.versions[0].text = docStructText(st.ids, rMap);
       S.versions.unshift({ v: next, by: ME, when: '3 Dec 2026, ' + NOW(), what: what.join('. '), text: docStructText() }); S.structure = null;

@@ -59,6 +59,10 @@
   --brand-planbuild: #5DA10C;
   --brand-regtech: #00928F;
   --brand-teams: #5558AF;
+  /* Proposed change colour (app grammar for proposed changes, used across editors and Proposed changes) */
+  --ks-proposed-fg: #5B1E96;
+  --ks-proposed-bg: #F0E4FD;
+  --ks-proposed-border: #C9A5EE;
 
   --font-family: "Noto Sans", -apple-system, sans-serif;
 

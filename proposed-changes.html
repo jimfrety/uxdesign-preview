@@ -22,16 +22,22 @@
   (function () {
     'use strict';
     const { esc, chip, icon } = KS;
+    /* One message at a time on this screen: each step replaces the last instead of stacking */
+    const toast = (msg, opts = {}) => KS.toast(msg, { replace: true, ...opts });
     const ME = 'Jennifer Park';
     const NOW = () => new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
     const params = new URLSearchParams(location.search);
     const DOCS = [
       { id: '2749165', name: 'MyOrg Monthly Fact Sheet Foundation Document', path: '\\Root\\00. CAB Demo\\', editor: 'editor.html', kind: 'web' },
       { id: '9801592', name: 'Amendment C49arat', path: '\\Planning Scheme: arat - Ararat\\', editor: 'editor-dtp.html', kind: 'dtp' },
+      { id: '1924617', name: 'Demonstration Plan', path: '\\Keystone live\\', editor: 'editor-keyplan.html', kind: 'keyplan' },
     ];
     let docId = params.get('doc') || DOCS[0].id;
     let DOC = DOCS.find((d) => d.id === docId) || DOCS[0];
     docId = DOC.id;
+    /* An unknown document is reported, not silently swapped for another document's proposed changes */
+    const unknownDoc = !!params.get('doc') && !DOCS.some((d) => d.id === params.get('doc'));
+    if (unknownDoc) toast(`Document ${params.get('doc')} is not set up for proposed changes. Showing ${DOC.name} instead.`, { tone: 'warning', duration: 8000 });
 
     const STATUSES = KSEditorProposed.STATUSES;
     const statusKind = KSEditorProposed.statusKind;
@@ -42,8 +48,8 @@
     KSEditorDocPc.hydrate(
       S,
       docId,
-      () => KSEditorProposed.seedFor(DOC.kind),
-      () => KSEditorProposed.seedDocBatches(DOC.kind),
+      () => (DOC.kind === 'keyplan' ? [] : KSEditorProposed.seedFor(DOC.kind)),
+      () => (DOC.kind === 'keyplan' ? [] : KSEditorProposed.seedDocBatches(DOC.kind)),
     );
 
     const VER = {};
@@ -97,6 +103,23 @@
           { id: 'ci-8204', linkId: 'L-8204', copyId: 'C-33204', sectionId: 'sec-z',   name: 'Zone schedule map references', order: 4 },
         ],
       },
+      '1924617': {
+        sections: [
+          { id: 'sec-intro', parentId: null,        name: 'Introduction', order: 1 },
+          { id: 'sec-air',   parentId: null,        name: 'Regional Air Quality', order: 2 },
+          { id: 'sec-air-o', parentId: 'sec-air',   name: 'Objective', order: 3 },
+          { id: 'sec-air-d', parentId: 'sec-air',   name: 'Definitions', order: 4 },
+          { id: 'sec-air-p', parentId: 'sec-air',   name: 'Policies', order: 5 },
+          { id: 'sec-wq',    parentId: null,        name: 'Regional Water Quality', order: 6 },
+        ],
+        contentItems: [
+          { id: 'ci-1101', linkId: 'intro_overview',  copyId: 'C-61101', sectionId: 'sec-intro', name: 'Overview', order: 1 },
+          { id: 'ci-1102', linkId: 'air_objective',   copyId: 'C-61102', sectionId: 'sec-air-o', name: 'Objective', order: 2 },
+          { id: 'ci-1103', linkId: 'air_definitions', copyId: 'C-61103', sectionId: 'sec-air-d', name: 'Definitions', order: 3 },
+          { id: 'ci-1104', linkId: 'air_policies',    copyId: 'C-61104', sectionId: 'sec-air-p', name: 'Policies', order: 4 },
+          { id: 'ci-1105', linkId: 'wq_placeholder',  copyId: 'C-61105', sectionId: 'sec-wq',    name: 'Regional Water Quality', order: 5 },
+        ],
+      },
     };
     const wbStruct = () => WB_STRUCTURES[docId] || WB_STRUCTURES['2749165'];
 
@@ -112,6 +135,7 @@
       wbProposalName: `Plan Change ${(S.docPcBatches || []).length + 1} — External Review`,
       wbSecSearch: '',
       wbExpandAll: false,
+      wbOpenSecs: new Set(),
       wbFolderId: 'fld-pc',
       wbFolderSearch: '\\Root\\00. CAB Demo\\Proposed Changes',
       wbFolderOpen: false,
@@ -184,7 +208,7 @@
       a.download = `${DOC.name.replace(/[^\w-]+/g, '-')}-structure.csv`;
       a.click();
       URL.revokeObjectURL(a.href);
-      KS.toast('Exported document structure CSV.');
+      toast('Exported document structure CSV.');
     }
 
     /* Step 3: Launch Connect screen (workspace selection, participant invites, etc.), then create PCs & upload Word doc */
@@ -197,13 +221,13 @@
       const editableItems = visibleItems.filter((it) => modeOf(`content:${it.id}`) === 'include');
       const readonlyItems = visibleItems.filter((it) => modeOf(`content:${it.id}`) === 'readonly');
       if (!editableItems.length) {
-        return KS.toast('Set at least one content item to Include (editable) to create Proposed Changes.');
+        return toast('Set at least one content item to Include (editable) to create Proposed Changes.');
       }
       const batchName = (st.wbProposalName || '').trim();
       if (!batchName) {
         const inp = main.querySelector('#wbPcName');
         if (inp) inp.focus();
-        return KS.toast('Enter a Proposed Change name first.');
+        return toast('Enter a Proposed Change name first.');
       }
       const draftTarget = {
         title: batchName,
@@ -274,7 +298,7 @@
           st.wbProposalName = `Plan Change ${(S.docPcBatches || []).length + 1} — External Review`;
           paint();
           const inviteNote = c.participants && c.participants.length ? ` · ${c.participants.length} participant${c.participants.length === 1 ? '' : 's'} invited` : '';
-          KS.toast(`Created ${editableItems.length} Proposed ${editableItems.length === 1 ? 'Change' : 'Changes'}${readonlyItems.length ? ` (+ ${readonlyItems.length} read-only in Word)` : ''}, generated ${fileName}, and uploaded to ${c.workspaceName}${inviteNote}.`, { duration: 6000 });
+          toast(`Created ${editableItems.length} Proposed ${editableItems.length === 1 ? 'Change' : 'Changes'}${readonlyItems.length ? ` (+ ${readonlyItems.length} read-only in Word)` : ''}, generated ${fileName}, and uploaded to ${c.workspaceName}${inviteNote}.`, { duration: 6000 });
           return true;
         },
       });
@@ -311,11 +335,11 @@
       const editableItems = visibleItems.filter((it) => modeOf(`content:${it.id}`) === 'include');
       const readonlyItems = visibleItems.filter((it) => modeOf(`content:${it.id}`) === 'readonly');
       if (!editableItems.length) {
-        return KS.toast('Set at least one content item to Include (editable) to create Proposed Changes.');
+        return toast('Set at least one content item to Include (editable) to create Proposed Changes.');
       }
       const batchName = (st.wbProposalName || '').trim();
       if (!batchName) {
-        return KS.toast('Enter a Proposed Change name first.');
+        return toast('Enter a Proposed Change name first.');
       }
       const fileName = `${batchName.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'Word-Package'}.docx`;
       S.docPcBatches = S.docPcBatches || [];
@@ -330,7 +354,7 @@
         wordDownloadedAt: stamp(),
         createdBy: ME,
         createdAt: stamp(),
-        folder: st.wbFolder,
+        folder: st.wbFolder || st.wbFolderSearch,
         scheduleDate: st.wbScheduleDate,
         duplicateImages: st.wbDupImages,
         readonlyCount: readonlyItems.length,
@@ -363,7 +387,7 @@
       st.builderOpen = false;
       st.wbProposalName = `Plan Change ${(S.docPcBatches || []).length + 1} — External Review`;
       paint();
-      KS.toast(`Downloaded ${fileName} (${editableItems.length} Proposed ${editableItems.length === 1 ? 'Change' : 'Changes'}). Once edited, use Upload Word to resync & apply.`, { duration: 6000 });
+      toast(`Downloaded ${fileName} (${editableItems.length} Proposed ${editableItems.length === 1 ? 'Change' : 'Changes'}). Once edited, use Upload Word to resync & apply.`, { duration: 6000 });
     }
 
     /* Step 4: Download from Connect (or Upload Word) opens Match & sync from Word right inside this screen */
@@ -430,7 +454,7 @@
       st.wbRowStatus = {};
       st.wbSyncSummary = null;
       paint();
-      KS.toast(isWordUpload
+      toast(isWordUpload
         ? `Uploaded ${st.wbMatchResult.fileName} — review matched items and sync Proposed Changes.`
         : `Loaded Word document from ${st.wbMatchResult.workspaceName} — review matched items and sync Proposed Changes.`);
     }
@@ -466,6 +490,8 @@
       let updated = 0, cancelled = 0, missing = 0, processed = 0;
       st.wbMatchResult.rows.forEach((row) => {
         if (row.status === 'orphan_in_word' || row.status === 'readonly') return;
+        /* A row the user has already resolved by hand (Keep, Dismiss, Create Review Note, Apply) keeps its outcome */
+        if (['kept', 'dismissed', 'review_note', 'applied'].includes(st.wbRowStatus[row.linkId])) return;
         processed++;
         const pc = row.proposalId ? (S.proposedChanges || []).find((p) => p.id === row.proposalId) : null;
         if (row.status === 'missing_from_word') {
@@ -477,6 +503,7 @@
           }
           st.wbRowStatus[row.linkId] = 'cancelled';
           cancelled++;
+          missing++;
           return;
         }
         if (row.status === 'matched') {
@@ -517,7 +544,8 @@
       st.wbSyncSummary = { updated, cancelled, missing, processed };
       persist();
       paint();
-      KS.toast(`Sync from Connect complete: ${updated} updated, ${cancelled} cancelled — ready to Apply.`);
+      const fromWord = st.wbMatchResult.source === 'word';
+      toast(`${fromWord ? 'Word' : 'Connect'} sync complete: ${updated} updated, ${cancelled} cancelled${missing ? ` (${missing} missing from the package)` : ''} — ready to Apply.`);
     }
 
     function hasDrift(p) {
@@ -596,7 +624,7 @@
             target.exportHtml = KSEditorDocPc.wordPackageForBatch(DOC, target, kids);
           }
           persist(); paint();
-          KS.toast(`Uploaded “${target.title || target.name}” to ${c.workspaceName}.`);
+          toast(`Uploaded “${target.title || target.name}” to ${c.workspaceName}.`);
           return true;
         },
         onImport: () => {
@@ -652,8 +680,8 @@
         <td class="px-md py-sm">${connectChip}</td>
         <td class="px-md py-sm text-light-on-surface-muted"><span class="block">${esc(p.modifiedBy)}</span><span class="text-label-sm">${esc(p.modifiedAt)}</span></td>
         <td class="px-md py-sm whitespace-nowrap">
-          ${isCancelledPc(p) ? '<span class="text-label-sm text-light-on-surface-muted">—</span>' : `<button type="button" data-open="${esc(p.id)}" class="text-label-sm text-light-primary hover:underline mr-sm">Open</button>`}
-          ${canApplyIndiv ? `<button type="button" data-apply-pc="${esc(p.id)}" class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">Apply</button>` : ''}
+          ${isCancelledPc(p) ? '<span class="text-label-sm text-light-on-surface-muted">—</span>' : `<button type="button" data-open="${esc(p.id)}" aria-label="Open ${esc(p.title)}" class="text-label-sm text-light-primary hover:underline mr-sm">Open</button>`}
+          ${canApplyIndiv ? `<button type="button" data-apply-pc="${esc(p.id)}" aria-label="Apply ${esc(p.title)}" class="px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">Apply</button>` : ''}
           ${nested || isCancelledPc(p) ? '' : connectActions(p.id, 'content')}
         </td>
       </tr>`;
@@ -690,7 +718,7 @@
       const statusTone = lc.tone;
 
       const stepIdx = lc.label === 'Applied' ? 6 : (batchImported || docPc.wordSynced) ? 5 : (batchUploaded || docPc.deliveryMode === 'word') ? 3 : 2;
-      const stepPill = (n, lbl) => `<span class="inline-flex items-center gap-1 text-[11px] ${n < stepIdx ? 'text-light-primary font-medium' : n === stepIdx ? 'text-light-on-surface font-semibold' : 'text-light-on-surface-muted'}">${n < stepIdx ? icon('check_circle', 13) : `<span class="w-4 h-4 rounded-full inline-flex items-center justify-center text-[10px] ${n === stepIdx ? 'bg-light-primary text-light-on-primary' : 'border border-light-outline-subtle'}">${n}</span>`}${lbl}</span>`;
+      const stepPill = (n, lbl) => `<span class="inline-flex items-center gap-1 text-[11px] ${n < stepIdx ? 'text-light-primary font-medium' : n === stepIdx ? 'text-light-on-surface font-semibold' : 'text-light-on-surface-muted'}">${n < stepIdx ? icon('check_circle', 13) : `<span class="w-4 h-4 rounded-full inline-flex items-center justify-center text-label-sm ${n === stepIdx ? 'bg-light-primary text-light-on-primary' : 'border border-light-outline-subtle'}">${n}</span>`}${lbl}</span>`;
       const progressRow = `<tr class="bg-light-surface-subtle/40 border-t border-light-outline-subtle"><td colspan="6" class="px-md py-1.5 pl-12">
         <div class="flex flex-wrap items-center gap-sm">${stepPill(1, 'Create')}<span class="text-light-on-surface-muted">›</span>${stepPill(2, 'Send')}<span class="text-light-on-surface-muted">›</span>${stepPill(3, 'Return')}<span class="text-light-on-surface-muted">›</span>${stepPill(4, 'Match & Sync')}<span class="text-light-on-surface-muted">›</span>${stepPill(5, 'Apply')}</div>
       </td></tr>`;
@@ -756,11 +784,11 @@
 
       if (st.status !== 'all' && !kids.length && statusRollup !== st.status) return '';
       return `<tbody class="border-t-2 border-light-outline-subtle">
-        <tr class="bg-[#F0E4FD]/35" data-docpc="${esc(docPc.id)}">
+        <tr class="bg-[var(--ks-proposed-bg)]/35" data-docpc="${esc(docPc.id)}">
           <td class="px-md py-sm">
             <button type="button" data-toggle="${esc(docPc.id)}" class="flex items-start gap-sm text-left w-full min-w-0" aria-expanded="${open}">
-              <span class="mt-0.5 text-[#5B1E96]">${icon(open ? 'expand_more' : 'chevron_right', 20)}</span>
-              <span class="w-8 h-8 rounded-sm bg-[#F0E4FD] text-[#5B1E96] flex items-center justify-center shrink-0">${icon('folder_special', 18)}</span>
+              <span class="mt-0.5 text-[color:var(--ks-proposed-fg)]">${icon(open ? 'expand_more' : 'chevron_right', 20)}</span>
+              <span class="w-8 h-8 rounded-sm bg-[var(--ks-proposed-bg)] text-[color:var(--ks-proposed-fg)] flex items-center justify-center shrink-0">${icon('folder_special', 18)}</span>
               <span class="min-w-0">
                 <span class="block font-semibold text-light-on-surface">${esc(docPc.title || docPc.name)}</span>
                 <span class="block text-label-sm text-light-on-surface-muted">Document-level proposed change · ${allKids.length} editable ${allKids.length === 1 ? 'PC' : 'PCs'}${docPc.readonlyCount ? ` · ${docPc.readonlyCount} read-only in Word` : ''}</span>
@@ -813,8 +841,7 @@
             <input id="wbPcName" type="text" value="${esc(st.wbProposalName)}" placeholder="e.g. Plan Change 1 — External Review" class="mt-xs w-full min-h-[38px] rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
           </label>
           <div>
-            <span class="block">Target folder</span>
-            <div class="mt-xs">${KS.folderField('wbFolderInp', st.wbFolder || st.wbFolderSearch, { placeholder: 'Search or browse folders…' })}</div>
+            ${KS.folderField('wbFolderInp', st.wbFolder || st.wbFolderSearch, { label: 'Target folder', placeholder: 'Search or browse folders…' })}
           </div>
           <label>Schedule date (optional)
             <input id="wbSchedDate" type="datetime-local" value="${esc(st.wbScheduleDate)}" class="mt-xs w-full min-h-[38px] rounded-sm border border-light-outline-input bg-light-surface px-sm py-xs text-body-sm">
@@ -854,12 +881,13 @@
             const childModes = new Set(allSecItems.map((it) => modeOf(`content:${it.id}`)));
             const isMixed = childModes.size > 1 || (childModes.size === 1 && !childModes.has(sMode));
             const indent = sec.parentId ? 'ml-6' : '';
-            return `<details ${st.wbExpandAll ? 'open' : ''} class="${indent} rounded-sm border border-light-outline-subtle bg-light-surface ${sMode === 'exclude' && !isMixed ? 'opacity-60' : ''}">
-              <summary class="px-md py-xs flex items-center justify-between gap-sm cursor-pointer select-none bg-light-surface-subtle/40">
-                <span class="font-medium text-body-sm text-light-on-surface inline-flex items-center gap-xs">${esc(sec.name)}${isMixed ? chip('Mixed', 'warning') : ''}</span>
+            const secOpen = st.wbOpenSecs.has(sec.id);
+            return `<div class="${indent} rounded-sm border border-light-outline-subtle bg-light-surface ${sMode === 'exclude' && !isMixed ? 'opacity-60' : ''}">
+              <div class="px-md py-xs flex items-center justify-between gap-sm bg-light-surface-subtle/40">
+                <button type="button" data-wb-secopen="${esc(sec.id)}" aria-expanded="${secOpen}" class="inline-flex items-center gap-xs min-w-0 text-left font-medium text-body-sm text-light-on-surface hover:underline">${icon(secOpen ? 'expand_more' : 'chevron_right', 18)}<span>${esc(sec.name)}</span>${isMixed ? chip('Mixed', 'warning') : ''}</button>
                 ${modeSegment(sMode, `data-wb-sec="${esc(sec.id)}"`)}
-              </summary>
-              ${items.length ? `<ul class="divide-y divide-light-outline-subtle">
+              </div>
+              ${secOpen && items.length ? `<ul class="divide-y divide-light-outline-subtle">
                 ${items.map((it) => {
                   const cMode = modeOf(`content:${it.id}`);
                   return `<li class="px-md py-xs pl-8 flex items-center justify-between gap-sm text-body-sm ${cMode === 'exclude' ? 'opacity-55 line-through' : ''}">
@@ -868,7 +896,7 @@
                   </li>`;
                 }).join('')}
               </ul>` : ''}
-            </details>`;
+            </div>`;
           }).join('')}
         </div>
 
@@ -876,7 +904,7 @@
           <div class="flex flex-wrap items-center gap-sm text-body-sm">
             <span class="text-label-md text-light-on-surface-variant">Connect status:</span>
             ${chip('Not in Connect', 'neutral')}
-            <span class="text-light-on-surface-muted">Choose a workspace &amp; invite reviewers in the next step.</span>
+            <span class="text-light-on-surface-variant">Choose a workspace &amp; invite reviewers in the next step.</span>
           </div>
           <div class="flex flex-wrap items-center gap-xs">
             <button type="button" id="wbDownloadWordBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline bg-light-surface text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('download', 16)}Download Word (.docx)</button>
@@ -909,14 +937,14 @@
           </div>
           <div class="flex items-center gap-xs">
             ${syncedAndReady
-              ? `<button type="button" data-apply-all="${esc(st.importBatchId)}" class="inline-flex items-center gap-xs h-9 px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('done_all', 16)}Apply All Changes (${pendingApplyCount})</button>`
-              : `<button type="button" id="wbSyncAllBtn" class="inline-flex items-center gap-xs h-9 px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('sync', 16)}Sync All Proposed Changes</button>`}
+              ? `<button type="button" data-apply-all="${esc(st.importBatchId)}" class="inline-flex items-center gap-xs h-9 px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('done_all', 16)}Apply all changes (${pendingApplyCount})</button>`
+              : `<button type="button" id="wbSyncAllBtn" class="inline-flex items-center gap-xs h-9 px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('sync', 16)}Sync all proposed changes</button>`}
             <button type="button" id="closeImportBtn" class="h-9 px-sm rounded-sm border border-light-outline text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle inline-flex items-center gap-1">${icon('close', 15)}Done</button>
           </div>
         </div>
 
         ${st.wbSyncSummary ? `<div class="rounded-sm border border-light-outline-subtle bg-light-success-container/50 px-md py-sm text-body-sm">
-          Sync complete: <strong>${st.wbSyncSummary.updated} updated</strong>, <strong>${st.wbSyncSummary.cancelled} cancelled</strong>${st.wbSyncSummary.missing ? `, ${st.wbSyncSummary.missing} missing` : ''} (${st.wbSyncSummary.processed} processed) — click <strong>Apply All Changes</strong> above to apply now, or <strong>Done</strong> to apply later.
+          Sync complete: <strong>${st.wbSyncSummary.updated} updated</strong>, <strong>${st.wbSyncSummary.cancelled} cancelled</strong>${st.wbSyncSummary.missing ? `, ${st.wbSyncSummary.missing} missing` : ''} (${st.wbSyncSummary.processed} processed) — click <strong>Apply all changes</strong> above to apply now, or <strong>Done</strong> to apply later.
         </div>` : ''}
 
         <div class="flex flex-wrap items-center justify-between gap-sm">
@@ -956,14 +984,16 @@
                 const rs = st.wbRowStatus[r.linkId];
                 const linkedPc = r.proposalId ? (S.proposedChanges || []).find((p) => p.id === r.proposalId) : null;
                 const isAppliedRow = rs === 'applied' || !!(linkedPc && linkedPc.status === 'Applied');
-                const canApplyRow = !isAppliedRow && (rs === 'proposal' || rs === 'success');
+                const canApplyRow = !isAppliedRow && !!linkedPc && (rs === 'proposal' || rs === 'success');
+                const noPcYet = !linkedPc && (rs === 'proposal' || rs === 'success');
                 const badge = isAppliedRow
                   ? chip('Applied', 'success')
+                  : noPcYet ? chip('No Proposed Change to update', 'neutral')
                   : (rs && ROW_STATUS_BADGE[rs] ? chip(ROW_STATUS_BADGE[rs][0], ROW_STATUS_BADGE[rs][1]) : (rs === 'dismissed' ? chip('Dismissed', 'neutral') : rs === 'review_note' ? chip('Review Note created', 'info') : rs === 'kept' ? chip('Kept existing PC', 'neutral') : ''));
                 const diffOpen = st.wbExpandedDiffs.has(r.linkId);
                 const actionHtml = r.status === 'matched' && r.copyId
-                  ? `<button type="button" data-wb-diff="${esc(r.linkId)}" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">${diffOpen ? 'Hide diff' : 'Diff'}</button>
-                     ${!isAppliedRow ? `<button type="button" data-wb-sync-row="${esc(r.linkId)}" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${r.proposalId ? (r.changedInWord ? 'Update proposed change' : 'Cancel Unchanged') : 'Update Keystone'}</button>` : ''}`
+                  ? `<button type="button" data-wb-diff="${esc(r.linkId)}" aria-label="${diffOpen ? 'Hide diff' : 'Diff'} for ${esc(r.name)}" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">${diffOpen ? 'Hide diff' : 'Diff'}</button>
+                     ${!isAppliedRow && !rs ? `<button type="button" data-wb-sync-row="${esc(r.linkId)}" aria-label="${r.proposalId ? (r.changedInWord ? 'Update proposed change' : 'Cancel unchanged') : 'Update Keystone'} for ${esc(r.name)}" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${r.proposalId ? (r.changedInWord ? 'Update proposed change' : 'Cancel Unchanged') : 'Update Keystone'}</button>` : ''}`
                   : r.status === 'missing_from_word'
                     ? `<button type="button" data-wb-missing="${esc(r.linkId)}" data-act="keep" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">Keep PC</button>
                        <button type="button" data-wb-missing="${esc(r.linkId)}" data-act="withdraw" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">Withdraw</button>`
@@ -972,14 +1002,14 @@
                        <button type="button" data-wb-orphan="${esc(r.linkId)}" data-act="dismiss" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">Dismiss</button>`
                   : '—';
                 const applyBtn = canApplyRow
-                  ? `<button type="button" data-wb-apply-row="${esc(r.linkId)}" class="ml-auto px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">Apply</button>`
+                  ? `<button type="button" data-wb-apply-row="${esc(r.linkId)}" aria-label="Apply ${esc(linkedPc ? linkedPc.title : r.name)}" class="ml-auto px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">Apply</button>`
                   : '';
                 return `<tr class="hover:bg-light-surface-subtle/40">
                   <td class="px-sm py-xs whitespace-nowrap">${chip(STATUS_LABELS[r.status] || r.status, STATUS_TONE[r.status] || 'neutral')}</td>
                   <td class="px-sm py-xs font-mono text-mono-sm whitespace-nowrap">${esc(r.linkId)}</td>
                   <td class="px-sm py-xs font-medium">${esc(r.name)}</td>
                   <td class="px-sm py-xs text-light-on-surface-variant">${esc(r.sectionName)}</td>
-                  <td class="px-sm py-xs font-mono text-mono-sm whitespace-nowrap">${r.proposalId ? esc(r.proposalId) : '—'}</td>
+                  <td class="px-sm py-xs whitespace-nowrap">${linkedPc ? esc(linkedPc.title) : '—'}</td>
                   <td class="px-sm py-xs text-light-on-surface-variant max-w-xs truncate" title="${esc(r.wordPreview)}">${esc(r.wordPreview)}</td>
                   <td class="px-sm py-xs whitespace-nowrap">
                     <div class="flex items-center gap-xs">${actionHtml} ${badge}${applyBtn}</div>
@@ -1003,7 +1033,39 @@
       </section>`;
     }
 
+    /* The flow bar highlights the step the screen is on: 1 Create, 2 Send, 3 Return, 4 Match & Sync, 5 Apply */
+    function flowBar() {
+      const rows = st.wbMatchResult ? st.wbMatchResult.rows : [];
+      const applied = rows.some((r) => st.wbRowStatus[r.linkId] === 'applied');
+      const batch = (S.docPcBatches || []).find((b) => b.id === st.importBatchId);
+      const step = (st.importBatchId && st.wbSyncSummary) ? (applied || (batch && batch.status === 'Applied') ? 5 : 4)
+        : st.importBatchId ? 3
+        : st.builderOpen ? 2 : 1;
+      const items = [[1, 'Create'], [2, 'Upload to Connect / Download'], [3, 'Import from Connect / Upload'], [4, 'Match &amp; Sync'], [5, 'Apply']];
+      const pill = ([n, label]) => {
+        const on = n === step, done = n < step;
+        const dot = on ? 'bg-light-primary text-light-on-primary' : done ? 'bg-light-primary-container text-light-primary' : 'bg-light-surface-strong text-light-on-surface';
+        return `<span class="inline-flex items-center gap-1 ${on ? 'font-semibold text-light-on-surface' : ''}" ${on ? 'aria-current="step"' : ''}><span class="w-4 h-4 rounded-full ${dot} inline-flex items-center justify-center text-label-sm">${n}</span>${label}</span>`;
+      };
+      return `<div class="flex flex-wrap items-center gap-x-sm gap-y-1 px-md py-xs rounded-sm bg-light-surface-subtle border border-light-outline-subtle text-label-sm text-light-on-surface-variant" aria-label="Proposed change steps">
+              <span class="font-semibold text-light-on-surface">Flow:</span>${items.map((it, i) => `${i ? '<span class="text-light-on-surface-muted">›</span>' : ''}${pill(it)}`).join('')}
+            </div>`;
+    }
+    /* Each paint replaces the screen, so remember the focused control (by id or data attribute) and its caret, then put them back */
+    function focusKeyOf(a) {
+      if (!a || a === document.body || !main.contains(a)) return null;
+      if (a.id) return { sel: `#${CSS.escape(a.id)}`, start: a.selectionStart, end: a.selectionEnd };
+      const d = [...a.attributes].find((x) => x.name.startsWith('data-'));
+      return d ? { sel: `${a.tagName.toLowerCase()}[${d.name}="${CSS.escape(d.value)}"]`, start: a.selectionStart, end: a.selectionEnd } : null;
+    }
+    function restoreFocus(k) {
+      if (!k) return;
+      const n = main.querySelector(k.sel); if (!n) return;
+      n.focus({ preventScroll: true });
+      if (k.start != null && n.setSelectionRange) n.setSelectionRange(k.start, k.end);
+    }
     function paint() {
+      const keepFocus = focusKeyOf(document.activeElement);
       const c = counts();
       const docs = S.docPcBatches || [];
       const lone = ungrouped().filter(matchesFilters);
@@ -1014,7 +1076,7 @@
           <div class="px-xl py-md border-b border-light-outline-subtle shrink-0 bg-light-surface space-y-sm">
             <div class="flex flex-wrap items-center justify-between gap-md">
               <div class="flex flex-wrap items-center gap-md min-w-0">
-                <a href="${esc(DOC.editor)}" class="inline-flex items-center gap-xs h-8 px-sm rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface hover:bg-light-surface-subtle shrink-0">${icon('arrow_back', 16)}Back to Editor</a>
+                <a href="${esc(DOC.editor)}" class="inline-flex items-center gap-xs px-sm py-xs rounded-sm border border-light-outline text-label-md text-light-on-surface hover:bg-light-surface-subtle shrink-0">${icon('arrow_back', 16)}Back to Editor</a>
                 <div class="min-w-0">
                   <h1 class="font-headline text-title-lg whitespace-nowrap">Proposed changes</h1>
                   <p class="text-body-sm text-light-on-surface-variant truncate">${esc(DOC.name)}</p>
@@ -1025,18 +1087,7 @@
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-x-sm gap-y-1 px-md py-xs rounded-sm bg-light-surface-subtle border border-light-outline-subtle text-label-sm text-light-on-surface-variant">
-              <span class="font-semibold text-light-on-surface">Flow:</span>
-              <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded-full bg-light-primary text-light-on-primary inline-flex items-center justify-center text-[10px]">1</span>Create</span>
-              <span class="text-light-on-surface-muted">›</span>
-              <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded-full bg-light-surface-strong text-light-on-surface inline-flex items-center justify-center text-[10px]">2</span>Upload to Connect <span class="text-light-on-surface-muted">/ Download</span></span>
-              <span class="text-light-on-surface-muted">›</span>
-              <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded-full bg-light-surface-strong text-light-on-surface inline-flex items-center justify-center text-[10px]">3</span>Import from Connect <span class="text-light-on-surface-muted">/ Upload</span></span>
-              <span class="text-light-on-surface-muted">›</span>
-              <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded-full bg-light-surface-strong text-light-on-surface inline-flex items-center justify-center text-[10px]">4</span>Match &amp; Sync</span>
-              <span class="text-light-on-surface-muted">›</span>
-              <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded-full bg-light-surface-strong text-light-on-surface inline-flex items-center justify-center text-[10px]">5</span>Apply</span>
-            </div>
+            ${flowBar()}
 
             <div class="flex flex-wrap items-center gap-sm">
               <div class="flex flex-wrap items-center gap-xs">
@@ -1100,7 +1151,7 @@
         batch.wordDownloadedAt = stamp();
         triggerWordFileDownload(fileName, batch.title || batch.name, childrenOf(batch));
         persist();
-        KS.toast(`Downloaded ${fileName} — edit in Word, then use Upload Word to resync & apply.`);
+        toast(`Downloaded ${fileName} — edit in Word, then use Upload Word to resync & apply.`);
       }));
       main.querySelectorAll('[data-word-ul]').forEach((b) => b.addEventListener('click', () => {
         const batch = (S.docPcBatches || []).find((x) => x.id === b.dataset.wordUl);
@@ -1126,7 +1177,8 @@
       main.querySelector('#wbPcName')?.addEventListener('input', (e) => { st.wbProposalName = e.target.value; });
       main.querySelector('#wbSchedDate')?.addEventListener('change', (e) => { st.wbScheduleDate = e.target.value; });
       main.querySelector('#wbDupImg')?.addEventListener('change', (e) => { st.wbDupImages = e.target.checked; });
-      main.querySelector('#wbToggleExpandBtn')?.addEventListener('click', () => { st.wbExpandAll = !st.wbExpandAll; paint(); });
+      main.querySelector('#wbToggleExpandBtn')?.addEventListener('click', () => { st.wbExpandAll = !st.wbExpandAll; st.wbOpenSecs = new Set(st.wbExpandAll ? wbStruct().sections.map((x) => x.id) : []); paint(); });
+      main.querySelectorAll('[data-wb-secopen]').forEach((b) => b.addEventListener('click', () => { const id = b.dataset.wbSecopen; if (st.wbOpenSecs.has(id)) st.wbOpenSecs.delete(id); else st.wbOpenSecs.add(id); paint(); }));
       main.querySelector('#wbSecSearch')?.addEventListener('input', (e) => { st.wbSecSearch = e.target.value; clearTimeout(paint._st); paint._st = setTimeout(paint, 120); });
       main.querySelectorAll('[data-wb-all]').forEach((b) => b.addEventListener('click', () => {
         const mode = b.dataset.wbAll;
@@ -1153,23 +1205,27 @@
         const linkId = b.dataset.wbApplyRow;
         const row = st.wbMatchResult && st.wbMatchResult.rows.find((r) => r.linkId === linkId);
         if (!row) return;
-        st.wbRowStatus[linkId] = 'applied';
         const p = row.proposalId ? (S.proposedChanges || []).find((x) => x.id === row.proposalId) : null;
-        if (p && p.status !== 'Applied') {
-          p.status = 'Applied';
-          p.modifiedBy = ME;
-          p.modifiedAt = stamp();
-        }
-        const batch = (S.docPcBatches || []).find((x) => x.id === st.importBatchId);
-        if (batch) {
-          const remaining = childrenOf(batch).filter((k) => !isCancelledPc(k) && k.status !== 'Applied');
-          batch.status = remaining.length ? 'Partially applied' : 'Applied';
-          batch.modifiedBy = ME;
-          batch.modifiedAt = stamp();
-        }
-        persist();
-        paint();
-        KS.toast(`Applied “${p ? p.title : row.name}”.`);
+        const applyRow = () => {
+          st.wbRowStatus[linkId] = 'applied';
+          if (p && p.status !== 'Applied') {
+            p.status = 'Applied';
+            p.modifiedBy = ME;
+            p.modifiedAt = stamp();
+          }
+          const batch = (S.docPcBatches || []).find((x) => x.id === st.importBatchId);
+          if (batch) {
+            const remaining = childrenOf(batch).filter((k) => !isCancelledPc(k) && k.status !== 'Applied');
+            batch.status = remaining.length ? 'Partially applied' : 'Applied';
+            batch.modifiedBy = ME;
+            batch.modifiedAt = stamp();
+          }
+          persist();
+          paint();
+          toast(`Applied “${p ? p.title : row.name}”.`);
+        };
+        /* Same master-drift check as Apply All, so a single row cannot overwrite a changed master silently */
+        if (p) runWithDriftGuardrail([p], p.title, applyRow); else applyRow();
       }));
       main.querySelector('#wbMatchFilter')?.addEventListener('change', (e) => { st.wbMatchFilter = e.target.value; paint(); });
       main.querySelectorAll('[data-wb-sync-row]').forEach((b) => b.addEventListener('click', () => wbSyncRow(b.dataset.wbSyncRow)));
@@ -1185,17 +1241,17 @@
           const pc = row && row.proposalId ? (S.proposedChanges || []).find((p) => p.id === row.proposalId) : null;
           if (pc) { pc.status = 'Withdrawn'; pc.connectSyncStatus = 'cancelled'; pc.modifiedBy = ME; pc.modifiedAt = stamp(); }
           st.wbRowStatus[id] = 'cancelled';
-          KS.toast('Withdrew missing Proposed Change.');
+          toast('Withdrew missing Proposed Change.');
         } else {
           st.wbRowStatus[id] = 'kept';
-          KS.toast('Kept existing Proposed Change.');
+          toast('Kept existing Proposed Change.');
         }
         persist(); paint();
       }));
       main.querySelectorAll('[data-wb-orphan]').forEach((b) => b.addEventListener('click', () => {
         const id = b.dataset.wbOrphan, act = b.dataset.act;
         st.wbRowStatus[id] = act === 'note' ? 'review_note' : 'dismissed';
-        KS.toast(act === 'note' ? 'Created Review Note from unmapped Word content.' : 'Dismissed orphan Word control.');
+        toast(act === 'note' ? 'Created Review Note from unmapped Word content.' : 'Dismissed orphan Word control.');
         paint();
       }));
 
@@ -1240,7 +1296,7 @@
         if (target && window.KSEditorConnect) {
           KSEditorConnect.importFromConnect(target, { ME, NOW });
           KSEditorDocPc.connectImportContent(target, { ME, NOW });
-          persist(); paint(); KS.toast(`Download from Connect complete for “${target.title}”.`);
+          persist(); paint(); toast(`Download from Connect complete for “${target.title}”.`);
         }
       }));
       function runWithDriftGuardrail(items, label, proceed) {
@@ -1269,7 +1325,7 @@
           batch.modifiedAt = stamp();
           if (typeof after === 'function') after();
           persist(); paint();
-          KS.toast(`Applied ${kids.length} proposed ${kids.length === 1 ? 'change' : 'changes'} for “${batch.title || batch.name}”.`);
+          toast(`Applied ${kids.length} proposed ${kids.length === 1 ? 'change' : 'changes'} for “${batch.title || batch.name}”.`);
         });
       }
 
@@ -1292,13 +1348,14 @@
             if (!rem.length) { batch.status = 'Applied'; batch.modifiedBy = ME; batch.modifiedAt = stamp(); }
           }
           persist(); paint();
-          KS.toast(`Applied proposed change “${p.title}”.`);
+          toast(`Applied proposed change “${p.title}”.`);
         });
       }));
       main.querySelectorAll('[data-apply-all]').forEach((b) => b.addEventListener('click', () => {
         const batch = (S.docPcBatches || []).find((x) => x.id === b.dataset.applyAll);
         if (batch) applyBatchWithGuardrail(batch);
       }));
+      restoreFocus(keepFocus);
     }
 
     paint();
