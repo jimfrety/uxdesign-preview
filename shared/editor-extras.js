@@ -452,8 +452,27 @@
       const xbtn = (act, label, ic, kind = 'secondary', dis = '') => `<button type="button" data-x="${act}" ${dis} class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm text-label-md disabled:opacity-40 disabled:cursor-not-allowed ${kind === 'primary' ? 'bg-light-primary text-light-on-primary hover:bg-light-primary-hover' : kind === 'danger' ? 'border border-light-error text-light-error hover:bg-light-error-container' : 'border border-light-outline text-light-on-surface hover:bg-light-surface-subtle'}">${icon(ic, 18)}${label}</button>`;
       const lockNote = (can, sec) => (can ? '' : `<p class="rounded-sm bg-light-info-container text-light-on-info-container p-sm text-body-sm mb-md">${ctx.lockedByOther(sec) ? `${esc(sec.dataset.lock)} is editing this content item.` : 'Choose Edit on this content item to change this.'}</p>`);
 
+      const SNODE_TYPES = [
+        ['', 'Standard'],
+        ['zone', 'Zone'],
+        ['hide-full', 'Hide full section'],
+        ['hide-title', 'Hide Title'],
+        ['read-only', 'Read-Only'],
+      ];
+
       function propsBody(s) {
-        const el = s.el; if (!el || !el.isConnected) return null; const sec = secOf(el), can = ctx.isEditing(sec), dis = can ? '' : 'disabled';
+        const el = s.el; if (!el || !el.isConnected) return null;
+        if (s.kind === 'snode') {
+          const d = el.dataset, title = d.title || el.querySelector('.t')?.textContent || 'Section';
+          const level = d.level || '1', num = el.querySelector('.n')?.textContent || '—';
+          const typeVal = d.snodeType || '';
+          const typeLabel = (SNODE_TYPES.find((x) => x[0] === typeVal) || SNODE_TYPES[0])[1];
+          return `${ctx.head('segment', esc(title), level === '1' ? 'Section / Region' : 'Section')}
+            <dl class="mb-md">${ctx.kv('Level', `Level ${esc(level)}`)}${ctx.kv('Number', esc(num))}${ctx.kv('Type', esc(typeLabel))}</dl>
+            ${field('snType', 'Type', optSel('snType', 'snode:type', SNODE_TYPES, typeVal, ''))}
+            <p class="text-body-sm text-light-on-surface-muted mb-md">Controls how this section or region behaves in the editor and published output.</p>`;
+        }
+        const sec = secOf(el), can = ctx.isEditing(sec), dis = can ? '' : 'disabled';
         if (s.kind === 'box') {
           const d = el.dataset, name = el.querySelector('.ks-box-name').textContent, skips = (d.skips || '').split(',');
           return `${ctx.head('check_box_outline_blank', esc(name || 'Box'), `${TYPES[d.type]} box · ${esc(el.querySelector('.ks-box-num').textContent || 'no number')}`)}${lockNote(can, sec)}
@@ -523,6 +542,27 @@
       const panel = $('panel');
       function onField(e) {
         const f = e.target.closest('[data-xi]'); if (!f) return; const [kind, key] = f.dataset.xi.split(':'), el = S.sel.el; if (kind === 'form' || !el || !el.isConnected) return;
+        if (kind === 'snode') {
+          if (key === 'type') {
+            el.dataset.snodeType = f.value;
+            let badge = el.querySelector('.ks-snode-type-badge');
+            const label = (SNODE_TYPES.find((x) => x[0] === f.value) || SNODE_TYPES[0])[1];
+            if (f.value) {
+              if (!badge) {
+                badge = document.createElement('span');
+                badge.className = 'ks-snode-type-badge inline-flex items-center px-1.5 py-0.5 rounded-sm bg-light-surface-subtle border border-light-outline-subtle text-label-sm text-light-on-surface-variant font-normal ml-xs';
+                const tEl = el.querySelector('.t');
+                if (tEl) tEl.after(badge); else el.appendChild(badge);
+              }
+              badge.textContent = label;
+            } else if (badge) {
+              badge.remove();
+            }
+            ctx.renderPanel();
+            KS.toast(`Section type set to ${label}`);
+          }
+          return;
+        }
         const sec = secOf(el); if (!sec || !ctx.isEditing(sec)) return; let rerender = false;
         if (kind === 'box') {
           if (key === 'name') el.querySelector('.ks-box-name').textContent = f.value;

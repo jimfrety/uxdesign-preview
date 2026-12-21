@@ -1551,7 +1551,7 @@
       btns.addEventListener('mousedown', (e) => e.preventDefault());
       btns.addEventListener('click', (e) => { e.stopPropagation(); const b = e.target.closest('[data-rn]'); if (b) b.dataset.rn === 'save' ? save() : cancel(); });
     }
-    page.addEventListener('click', (e) => { const b = e.target.closest('[data-rename-node]'); if (b) { const sn = b.closest('.ks-snode'); startRename(sn, sn.querySelector('.t')); } });
+    page.addEventListener('click', (e) => { const b = e.target.closest('[data-rename-node]'); if (b) { const sn = b.closest('.ks-snode'); startRename(sn, sn.querySelector('.t')); return; } const sn = e.target.closest('.ks-snode'); if (sn && !e.target.closest('button, input')) setSel({ kind: 'snode', el: sn }); });
     page.addEventListener('dblclick', (e) => { const t = e.target.closest('.ks-snode .t'); if (t) startRename(t.closest('.ks-snode'), t); });
     /* The save and discard options, and the message about the lock, sit where the change was made: under the section heading in the
        document and under its row in the contents, or on the added content item. */
@@ -1640,7 +1640,9 @@
       if (ng && S.nav.targets[+ng.dataset.navGo] && S.nav.targets[+ng.dataset.navGo].classList.contains('ks-snode') && e.detail > 1) return;
       if (ng) {
         const el = S.nav.targets[+ng.dataset.navGo]; if (!el) return;
-        const sec = el.closest('.ks-sec'); if (sec) setSel({ kind: 'section', id: sec.dataset.sec, secId: sec.dataset.sec });
+        const sec = el.closest('.ks-sec');
+        if (sec) setSel({ kind: 'section', id: sec.dataset.sec, secId: sec.dataset.sec });
+        else if (el.classList.contains('ks-snode')) setSel({ kind: 'snode', el });
         el.scrollIntoView({ block: 'start', behavior: 'smooth' }); el.classList.add('ks-flash'); setTimeout(() => el.classList.remove('ks-flash'), 1400);
         S.nav.active = +ng.dataset.navGo; return paintNavActive(false);
       }
