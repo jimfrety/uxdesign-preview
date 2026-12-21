@@ -514,11 +514,9 @@
       }
 
       if (S.tab === 'roles') {
-        const COLS = [['edit', 'Edit'], ['publish', 'Publish'], ['verify', 'Verify'], ['admin', 'Admin'], ['sso', 'SSO']];
         const subTabs = [
           { id: 'roles',    label: `Roles (${D.roles.length})`,                 icon: 'admin_panel_settings' },
           { id: 'policies', label: `Policies (${D.accessPolicies.length})`,     icon: 'policy' },
-          { id: 'builder',  label: S.builder.editId ? 'Edit Policy' : 'Policy Builder', icon: 'tune' },
         ];
         const subNav = `
           <div class="flex flex-wrap items-center justify-between gap-md mb-md">
@@ -527,7 +525,10 @@
               <p class="text-body-sm text-light-on-surface-variant">Manage user roles, composable access policies, and build custom policies across the tenant.</p>
             </div>
             <div class="inline-flex rounded-sm border border-light-outline-subtle bg-light-surface p-0.5" role="tablist" aria-label="Roles and policies views">
-              ${subTabs.map((t) => `<button type="button" role="tab" aria-selected="${S.rolesSub === t.id}" data-roles-sub="${t.id}" class="inline-flex items-center gap-xs h-8 px-md rounded-sm text-label-md whitespace-nowrap ${S.rolesSub === t.id ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(t.icon, 16)}${t.label}</button>`).join('')}
+              ${subTabs.map((t) => {
+                const active = S.rolesSub === t.id || (t.id === 'policies' && S.rolesSub === 'builder');
+                return `<button type="button" role="tab" aria-selected="${active}" data-roles-sub="${t.id}" class="inline-flex items-center gap-xs h-8 px-md rounded-sm text-label-md whitespace-nowrap ${active ? 'bg-light-primary text-light-on-primary' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">${icon(t.icon, 16)}${t.label}</button>`;
+              }).join('')}
             </div>
           </div>`;
 
@@ -567,7 +568,6 @@
                           <th class="px-md py-sm">Role</th>
                           <th class="px-sm py-sm text-center">Users</th>
                           <th class="px-md py-sm">Role policies</th>
-                          ${COLS.map(([, l]) => `<th class="px-xs py-sm text-center">${l}</th>`).join('')}
                           <th class="px-md py-sm text-right">Actions</th>
                         </tr>
                       </thead>
@@ -588,12 +588,11 @@
                                 }).join('') || '<span class="text-label-sm text-light-on-surface-muted">None</span>'}
                               </div>
                             </td>
-                            ${COLS.map(([k]) => `<td class="px-xs py-sm text-center"><input type="checkbox" data-role-perm="${r.id}:${k}" ${r.perms && r.perms[k] ? 'checked' : ''} aria-label="${esc(r.name)} ${k}" class="rounded-xs"></td>`).join('')}
                             <td class="px-md py-sm text-right whitespace-nowrap">
                               <button type="button" data-edit-role="${r.id}" class="inline-flex items-center justify-center w-7 h-7 rounded-sm text-light-primary hover:bg-light-primary-container" title="Edit role" aria-label="Edit ${esc(r.name)}">${icon('edit', 16)}</button>
                               <button type="button" data-del-role="${r.id}" class="inline-flex items-center justify-center w-7 h-7 rounded-sm text-light-error hover:bg-light-error-container" title="Delete role" aria-label="Delete ${esc(r.name)}">${icon('delete', 16)}</button>
                             </td>
-                          </tr>`).join('') : `<tr><td colspan="10" class="px-lg py-xl text-center text-light-on-surface-muted">No roles match the current search and policy filters.</td></tr>`}
+                          </tr>`).join('') : `<tr><td colspan="5" class="px-lg py-xl text-center text-light-on-surface-muted">No roles match the current search and policy filters.</td></tr>`}
                       </tbody>
                     </table>
                   </div>

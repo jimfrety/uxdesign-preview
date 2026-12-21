@@ -280,8 +280,95 @@
       });
     }
 
-    /* Step 4: Download from Connect opens Match & sync from Word right inside this screen */
-    function startConnectImportMatch(batch) {
+    /* Trigger a local Word package download for offline review/editing */
+    function triggerWordFileDownload(fileName, batchName, items) {
+      const lines = [
+        `Objective Keystone — Document Proposed Change Word Package`,
+        `Package: ${batchName}`,
+        `Generated: ${stamp()} by ${ME}`,
+        ``,
+        `Content controls (${items.length}):`,
+        ...items.map((it, i) => `${i + 1}. [${it.linkId || 'ctrl'}] ${it.name || it.sec || 'Section'}`),
+      ];
+      const blob = new Blob([lines.join('\n')], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    /* Secondary flow: create Proposed Changes and download Word (.docx) locally for offline edit & upload */
+    function wbDownloadWord() {
+      const str = wbStruct();
+      const visibleItems = str.contentItems.filter((it) => {
+        const sec = str.sections.find((s) => s.id === it.sectionId);
+        return !(st.wbExcludeZones && sec && sec.isZones);
+      });
+      const editableItems = visibleItems.filter((it) => modeOf(`content:${it.id}`) === 'include');
+      const readonlyItems = visibleItems.filter((it) => modeOf(`content:${it.id}`) === 'readonly');
+      if (!editableItems.length) {
+        return KS.toast('Set at least one content item to Include (editable) to create Proposed Changes.');
+      }
+      const batchName = (st.wbProposalName || '').trim();
+      if (!batchName) {
+        return KS.toast('Enter a Proposed Change name first.');
+      }
+      const fileName = `${batchName.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'Word-Package'}.docx`;
+      S.docPcBatches = S.docPcBatches || [];
+      S.proposedChanges = S.proposedChanges || [];
+      const batchId = 'docpc-' + Date.now();
+      const batch = {
+        id: batchId,
+        title: batchName,
+        name: batchName,
+        fileName,
+        deliveryMode: 'word',
+        wordDownloadedAt: stamp(),
+        createdBy: ME,
+        createdAt: stamp(),
+        folder: st.wbFolder,
+        scheduleDate: st.wbScheduleDate,
+        duplicateImages: st.wbDupImages,
+        readonlyCount: readonlyItems.length,
+        readonlyLinkIds: readonlyItems.map((it) => it.linkId),
+        connect: null,
+      };
+      S.docPcBatches.unshift(batch);
+      st.open.add(batchId);
+      editableItems.forEach((it, idx) => {
+        S.proposedChanges.unshift({
+          id: `pc-wb-${Date.now()}-${idx}`,
+          batchId,
+          batchName,
+          title: `${batchName} · ${it.name}`,
+          sec: it.name,
+          linkId: it.linkId,
+          copyId: it.copyId,
+          status: 'Open',
+          baseVer: '1.0',
+          createdBy: ME,
+          modifiedBy: ME,
+          modifiedAt: stamp(),
+          effectiveFrom: st.wbScheduleDate ? st.wbScheduleDate.slice(0, 10) : '',
+          body: `Locked Word content control (${it.linkId}) downloaded as ${fileName} for offline review.`,
+          bodyHtml: `<p>Locked Word content control (${esc(it.linkId)}) downloaded as ${esc(fileName)} for offline review.</p>`,
+        });
+      });
+      triggerWordFileDownload(fileName, batchName, editableItems);
+      persist();
+      st.builderOpen = false;
+      st.wbProposalName = `Plan Change ${(S.docPcBatches || []).length + 1} — External Review`;
+      paint();
+      KS.toast(`Downloaded ${fileName} (${editableItems.length} Proposed ${editableItems.length === 1 ? 'Change' : 'Changes'}). Once edited, use Upload Word to resync & apply.`, { duration: 6000 });
+    }
+
+    /* Step 4: Download from Connect (or Upload Word) opens Match & sync from Word right inside this screen */
+    function startConnectImportMatch(batch, opts = {}) {
+      const isWordUpload = opts.source === 'word';
       const str = wbStruct();
       const kids = childrenOf(batch);
       const roSet = new Set(batch.readonlyLinkIds || []);
@@ -325,8 +412,9 @@
       st.importBatchId = batch.id;
       st.builderOpen = false;
       st.wbMatchResult = {
-        fileName: batch.wordFileName || `${(batch.title || batch.name).replace(/[^\w-]+/g, '_')}.docx`,
-        workspaceName: (batch.connect && batch.connect.workspaceName) || CONNECT_WORKSPACES[0].name,
+        source: isWordUpload ? 'word' : 'connect',
+        fileName: opts.fileName || batch.fileName || batch.wordFileName || `${(batch.title || batch.name).replace(/[^\w-]+/g, '_')}.docx`,
+        workspaceName: isWordUpload ? 'Uploaded Word file' : ((batch.connect && batch.connect.workspaceName) || CONNECT_WORKSPACES[0].name),
         rows,
         summary: {
           matchedCount: rows.filter((r) => r.status === 'matched').length,
@@ -342,7 +430,9 @@
       st.wbRowStatus = {};
       st.wbSyncSummary = null;
       paint();
-      KS.toast(`Loaded Word document from ${st.wbMatchResult.workspaceName} — review matched items and sync Proposed Changes.`);
+      KS.toast(isWordUpload
+        ? `Uploaded ${st.wbMatchResult.fileName} — review matched items and sync Proposed Changes.`
+        : `Loaded Word document from ${st.wbMatchResult.workspaceName} — review matched items and sync Proposed Changes.`);
     }
 
     function wbSyncRow(linkId) {
@@ -375,29 +465,50 @@
       if (!st.wbMatchResult) return;
       let updated = 0, cancelled = 0, missing = 0, processed = 0;
       st.wbMatchResult.rows.forEach((row) => {
-        if (row.status !== 'matched' || !row.proposalId) return;
+        if (row.status === 'orphan_in_word' || row.status === 'readonly') return;
         processed++;
-        const pc = (S.proposedChanges || []).find((p) => p.id === row.proposalId);
-        if (!pc) { st.wbRowStatus[row.linkId] = 'proposal_missing'; missing++; return; }
-        if (row.changedInWord) {
-          pc.body = row.wordPreview;
-          pc.connectSyncStatus = 'sync-success';
-          pc.modifiedBy = ME;
-          pc.modifiedAt = stamp();
-          st.wbRowStatus[row.linkId] = 'proposal';
-          updated++;
-        } else {
-          pc.status = 'Withdrawn';
-          pc.connectSyncStatus = 'cancelled';
-          pc.modifiedBy = ME;
-          pc.modifiedAt = stamp();
+        const pc = row.proposalId ? (S.proposedChanges || []).find((p) => p.id === row.proposalId) : null;
+        if (row.status === 'missing_from_word') {
+          if (pc) {
+            pc.status = 'Withdrawn';
+            pc.connectSyncStatus = 'cancelled';
+            pc.modifiedBy = ME;
+            pc.modifiedAt = stamp();
+          }
           st.wbRowStatus[row.linkId] = 'cancelled';
           cancelled++;
+          return;
+        }
+        if (row.status === 'matched') {
+          if (row.changedInWord) {
+            if (pc) {
+              pc.body = row.wordPreview;
+              pc.connectSyncStatus = 'sync-success';
+              pc.modifiedBy = ME;
+              pc.modifiedAt = stamp();
+            }
+            st.wbRowStatus[row.linkId] = 'proposal';
+            updated++;
+          } else {
+            if (pc) {
+              pc.status = 'Withdrawn';
+              pc.connectSyncStatus = 'cancelled';
+              pc.modifiedBy = ME;
+              pc.modifiedAt = stamp();
+            }
+            st.wbRowStatus[row.linkId] = 'cancelled';
+            cancelled++;
+          }
         }
       });
       const batch = (S.docPcBatches || []).find((b) => b.id === st.importBatchId);
       if (batch) {
-        if (window.KSEditorConnect) KSEditorConnect.importFromConnect(batch, { ME, NOW });
+        if (st.wbMatchResult.source === 'word') {
+          batch.wordUploadedAt = stamp();
+          batch.wordSynced = true;
+        } else if (window.KSEditorConnect) {
+          KSEditorConnect.importFromConnect(batch, { ME, NOW });
+        }
         const pendingAfterSync = childrenOf(batch).filter((k) => !isCancelledPc(k) && k.status !== 'Applied');
         batch.status = pendingAfterSync.length ? 'Ready to apply' : 'Applied';
         batch.modifiedBy = ME;
@@ -578,37 +689,69 @@
       const statusRollup = lc.label;
       const statusTone = lc.tone;
 
-      const stepIdx = lc.step;
+      const stepIdx = lc.label === 'Applied' ? 6 : (batchImported || docPc.wordSynced) ? 5 : (batchUploaded || docPc.deliveryMode === 'word') ? 3 : 2;
       const stepPill = (n, lbl) => `<span class="inline-flex items-center gap-1 text-[11px] ${n < stepIdx ? 'text-light-primary font-medium' : n === stepIdx ? 'text-light-on-surface font-semibold' : 'text-light-on-surface-muted'}">${n < stepIdx ? icon('check_circle', 13) : `<span class="w-4 h-4 rounded-full inline-flex items-center justify-center text-[10px] ${n === stepIdx ? 'bg-light-primary text-light-on-primary' : 'border border-light-outline-subtle'}">${n}</span>`}${lbl}</span>`;
       const progressRow = `<tr class="bg-light-surface-subtle/40 border-t border-light-outline-subtle"><td colspan="6" class="px-md py-1.5 pl-12">
-        <div class="flex flex-wrap items-center gap-sm">${stepPill(1, 'Package')}<span class="text-light-on-surface-muted">›</span>${stepPill(2, 'Connect review')}<span class="text-light-on-surface-muted">›</span>${stepPill(3, 'Sync from Word')}<span class="text-light-on-surface-muted">›</span>${stepPill(4, 'Apply')}</div>
+        <div class="flex flex-wrap items-center gap-sm">${stepPill(1, 'Create')}<span class="text-light-on-surface-muted">›</span>${stepPill(2, 'Send')}<span class="text-light-on-surface-muted">›</span>${stepPill(3, 'Return')}<span class="text-light-on-surface-muted">›</span>${stepPill(4, 'Match & Sync')}<span class="text-light-on-surface-muted">›</span>${stepPill(5, 'Apply')}</div>
       </td></tr>`;
 
       const idA = `data-kind="doc"`;
+      const moreMenu = (items) => `<details class="relative">
+        <summary class="list-none cursor-pointer inline-flex items-center justify-center w-8 h-8 rounded-sm border border-light-outline-subtle text-light-on-surface-variant hover:bg-light-surface-subtle" aria-label="More options" title="More options">${icon('more_horiz', 16)}</summary>
+        <div class="absolute right-0 mt-1 z-20 min-w-[12.5rem] rounded-md border border-light-outline bg-light-surface shadow-md py-xs flex flex-col">
+          ${items.join('')}
+        </div>
+      </details>`;
+      const menuBtn = (lbl, ic, attrs) => `<button type="button" ${attrs} class="w-full text-left px-sm py-xs text-label-sm text-light-on-surface hover:bg-light-surface-subtle inline-flex items-center gap-xs">${icon(ic, 15)}${lbl}</button>`;
+
       const primaryDocActions = (() => {
         const T = KS.TERMS;
         if (lc.label === 'Applied') {
-          return `<div class="flex flex-col items-start gap-0.5">
-            <span class="text-label-sm text-light-on-surface-muted">All changes applied</span>
-            ${KS.btn(T.manageConnect, { attrs: `data-cu="${esc(docPc.id)}" ${idA}`, kind: 'link', size: 'sm' })}
+          return `<div class="flex items-center gap-xs">
+            <span class="text-label-sm text-light-success font-medium">All applied</span>
+            ${moreMenu([
+              menuBtn('Download Word (.docx)', 'download', `data-word-dl="${esc(docPc.id)}"`),
+              menuBtn(T.manageConnect, 'hub', `data-cu="${esc(docPc.id)}" ${idA}`),
+            ])}
           </div>`;
         }
-        if (batchImported && pendingApplyKids.length) {
-          return `<div class="flex flex-col items-start gap-1">
+        if ((batchImported || docPc.wordSynced) && pendingApplyKids.length) {
+          return `<div class="flex items-center gap-xs">
             ${KS.btn(`${T.applyAll} (${pendingApplyKids.length})`, { attrs: `data-apply-all="${esc(docPc.id)}"`, kind: 'primary', size: 'sm', icon: 'done_all' })}
-            <div class="flex items-center gap-sm">
-              ${KS.btn('Re-download', { attrs: `data-ci="${esc(docPc.id)}" ${idA}`, kind: 'link', size: 'sm' })}
-              ${KS.btn(T.manageConnect, { attrs: `data-cu="${esc(docPc.id)}" ${idA}`, kind: 'link', size: 'sm' })}
-            </div>
+            ${moreMenu([
+              batchUploaded ? menuBtn('Import from Connect again', 'cloud_download', `data-ci="${esc(docPc.id)}" ${idA}`) : '',
+              menuBtn('Upload Word (.docx)', 'upload_file', `data-word-ul="${esc(docPc.id)}"`),
+              menuBtn('Download Word (.docx)', 'download', `data-word-dl="${esc(docPc.id)}"`),
+              menuBtn(T.manageConnect, 'hub', `data-cu="${esc(docPc.id)}" ${idA}`),
+            ].filter(Boolean))}
           </div>`;
         }
         if (batchUploaded) {
-          return `<div class="flex flex-col items-start gap-1">
-            ${KS.btn(T.connectDownload, { attrs: `data-ci="${esc(docPc.id)}" ${idA}`, kind: 'primary', size: 'sm', icon: 'cloud_download' })}
-            ${KS.btn(`${T.manageConnect} / re-upload`, { attrs: `data-cu="${esc(docPc.id)}" ${idA}`, kind: 'link', size: 'sm' })}
+          return `<div class="flex items-center gap-xs">
+            ${KS.btn('Import from Connect', { attrs: `data-ci="${esc(docPc.id)}" ${idA}`, kind: 'primary', size: 'sm', icon: 'cloud_download' })}
+            ${moreMenu([
+              menuBtn('Upload Word (.docx)', 'upload_file', `data-word-ul="${esc(docPc.id)}"`),
+              menuBtn('Download Word (.docx)', 'download', `data-word-dl="${esc(docPc.id)}"`),
+              menuBtn(`${T.manageConnect} / re-upload`, 'hub', `data-cu="${esc(docPc.id)}" ${idA}`),
+            ])}
           </div>`;
         }
-        return KS.btn(T.connectUpload, { attrs: `data-cu="${esc(docPc.id)}" ${idA}`, kind: 'primary', size: 'sm', icon: 'cloud_upload' });
+        if (docPc.deliveryMode === 'word') {
+          return `<div class="flex items-center gap-xs">
+            ${KS.btn('Upload Word (.docx)', { attrs: `data-word-ul="${esc(docPc.id)}"`, kind: 'primary', size: 'sm', icon: 'upload_file' })}
+            ${moreMenu([
+              menuBtn('Download Word (.docx)', 'download', `data-word-dl="${esc(docPc.id)}"`),
+              menuBtn(T.connectUpload, 'cloud_upload', `data-cu="${esc(docPc.id)}" ${idA}`),
+            ])}
+          </div>`;
+        }
+        return `<div class="flex items-center gap-xs">
+          ${KS.btn(T.connectUpload, { attrs: `data-cu="${esc(docPc.id)}" ${idA}`, kind: 'primary', size: 'sm', icon: 'cloud_upload' })}
+          ${moreMenu([
+            menuBtn('Download Word (.docx)', 'download', `data-word-dl="${esc(docPc.id)}"`),
+            menuBtn('Upload Word (.docx)', 'upload_file', `data-word-ul="${esc(docPc.id)}"`),
+          ])}
+        </div>`;
       })();
 
       if (st.status !== 'all' && !kids.length && statusRollup !== st.status) return '';
@@ -740,6 +883,7 @@
             <span class="text-light-on-surface-muted">Choose a workspace &amp; invite reviewers in the next step.</span>
           </div>
           <div class="flex flex-wrap items-center gap-xs">
+            <button type="button" id="wbDownloadWordBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline bg-light-surface text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('download', 16)}Download Word (.docx)</button>
             <button type="button" id="wbUploadConnectBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('cloud_upload', 16)}Upload to Connect (${nInc} PCs)</button>
           </div>
         </div>
@@ -753,25 +897,30 @@
       const STATUS_LABELS = { matched: 'Matched', readonly: 'Read-only', missing_from_word: 'Missing from Word', orphan_in_word: 'Orphan in Word' };
       const STATUS_TONE = { matched: 'success', readonly: 'info', missing_from_word: 'warning', orphan_in_word: 'error' };
       const ROW_STATUS_BADGE = {
-        proposal: ['Proposed change updated', 'success'],
-        cancelled: ['Proposed change cancelled', 'warning'],
+        proposal: ['Proposed Change Updated', 'success'],
+        cancelled: ['Proposed Change Cancelled', 'warning'],
         proposal_missing: ['Missing Proposed Change', 'error'],
-        success: ['Updated', 'success'],
+        success: ['Proposed Change Updated', 'success'],
       };
+      const importBatch = (S.docPcBatches || []).find((b) => b.id === st.importBatchId);
+      const pendingApplyCount = importBatch ? childrenOf(importBatch).filter((k) => !isCancelledPc(k) && k.status !== 'Applied').length : 0;
+      const syncedAndReady = !!(st.wbSyncSummary && pendingApplyCount > 0);
       return `<section class="rounded-md border-2 border-light-primary/40 bg-light-surface p-lg flex flex-col gap-md mb-md">
         <div class="flex flex-wrap items-start justify-between gap-md">
           <div>
-            <h2 class="text-title-md">Download from Connect · Match &amp; sync from Word</h2>
-            <p class="text-body-sm text-light-on-surface-variant">Comparing <strong>${esc(mr.fileName)}</strong> from <strong>${esc(mr.workspaceName)}</strong> against Keystone content controls and Proposed Changes.</p>
+            <h2 class="text-title-md">${mr.source === 'word' ? 'Upload Word · Match &amp; sync from Word' : 'Import from Connect · Match &amp; sync from Word'}</h2>
+            <p class="text-body-sm text-light-on-surface-variant">Comparing <strong>${esc(mr.fileName)}</strong> ${mr.source === 'word' ? '(uploaded Word document)' : `from <strong>${esc(mr.workspaceName)}</strong>`} against Keystone content controls and Proposed Changes.</p>
           </div>
           <div class="flex items-center gap-xs">
-            <button type="button" id="wbSyncAllBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('sync', 16)}Sync All Proposed Changes</button>
-            <button type="button" id="closeImportBtn" class="px-sm py-xs rounded-sm border border-light-outline text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle inline-flex items-center gap-1">${icon('close', 15)}Done</button>
+            ${syncedAndReady
+              ? `<button type="button" data-apply-all="${esc(st.importBatchId)}" class="inline-flex items-center gap-xs h-9 px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('done_all', 16)}Apply All Changes (${pendingApplyCount})</button>`
+              : `<button type="button" id="wbSyncAllBtn" class="inline-flex items-center gap-xs h-9 px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('sync', 16)}Sync All Proposed Changes</button>`}
+            <button type="button" id="closeImportBtn" class="h-9 px-sm rounded-sm border border-light-outline text-label-sm text-light-on-surface-variant hover:bg-light-surface-subtle inline-flex items-center gap-1">${icon('close', 15)}Done</button>
           </div>
         </div>
 
         ${st.wbSyncSummary ? `<div class="rounded-sm border border-light-outline-subtle bg-light-success-container/50 px-md py-sm text-body-sm">
-          Sync from Connect: <strong>${st.wbSyncSummary.updated} updated</strong>, <strong>${st.wbSyncSummary.cancelled} cancelled</strong>${st.wbSyncSummary.missing ? `, ${st.wbSyncSummary.missing} missing` : ''} (${st.wbSyncSummary.processed} processed) — use <strong>Apply all</strong> or individual <strong>Apply</strong> in the proposed changes table below.
+          Sync complete: <strong>${st.wbSyncSummary.updated} updated</strong>, <strong>${st.wbSyncSummary.cancelled} cancelled</strong>${st.wbSyncSummary.missing ? `, ${st.wbSyncSummary.missing} missing` : ''} (${st.wbSyncSummary.processed} processed) — click <strong>Apply All Changes</strong> above to apply now, or <strong>Done</strong> to apply later.
         </div>` : ''}
 
         <div class="flex flex-wrap items-center justify-between gap-sm">
@@ -809,11 +958,16 @@
             <tbody class="divide-y divide-light-outline-subtle">
               ${rows.map((r) => {
                 const rs = st.wbRowStatus[r.linkId];
-                const badge = rs && ROW_STATUS_BADGE[rs] ? chip(ROW_STATUS_BADGE[rs][0], ROW_STATUS_BADGE[rs][1]) : (rs === 'dismissed' ? chip('Dismissed', 'neutral') : rs === 'review_note' ? chip('Review Note created', 'info') : rs === 'kept' ? chip('Kept existing PC', 'neutral') : '');
+                const linkedPc = r.proposalId ? (S.proposedChanges || []).find((p) => p.id === r.proposalId) : null;
+                const isAppliedRow = rs === 'applied' || !!(linkedPc && linkedPc.status === 'Applied');
+                const canApplyRow = !isAppliedRow && (rs === 'proposal' || rs === 'success');
+                const badge = isAppliedRow
+                  ? chip('Applied', 'success')
+                  : (rs && ROW_STATUS_BADGE[rs] ? chip(ROW_STATUS_BADGE[rs][0], ROW_STATUS_BADGE[rs][1]) : (rs === 'dismissed' ? chip('Dismissed', 'neutral') : rs === 'review_note' ? chip('Review Note created', 'info') : rs === 'kept' ? chip('Kept existing PC', 'neutral') : ''));
                 const diffOpen = st.wbExpandedDiffs.has(r.linkId);
                 const actionHtml = r.status === 'matched' && r.copyId
                   ? `<button type="button" data-wb-diff="${esc(r.linkId)}" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">${diffOpen ? 'Hide diff' : 'Diff'}</button>
-                     <button type="button" data-wb-sync-row="${esc(r.linkId)}" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${r.proposalId ? (r.changedInWord ? 'Update proposed change' : 'Cancel Unchanged') : 'Update Keystone'}</button>`
+                     ${!isAppliedRow ? `<button type="button" data-wb-sync-row="${esc(r.linkId)}" class="px-sm py-0.5 rounded-sm border border-light-outline text-label-sm hover:bg-light-surface-subtle">${r.proposalId ? (r.changedInWord ? 'Update proposed change' : 'Cancel Unchanged') : 'Update Keystone'}</button>` : ''}`
                   : r.status === 'missing_from_word'
                     ? `<button type="button" data-wb-missing="${esc(r.linkId)}" data-act="keep" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">Keep PC</button>
                        <button type="button" data-wb-missing="${esc(r.linkId)}" data-act="withdraw" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">Withdraw</button>`
@@ -821,6 +975,9 @@
                     ? `<button type="button" data-wb-orphan="${esc(r.linkId)}" data-act="note" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">Create Review Note</button>
                        <button type="button" data-wb-orphan="${esc(r.linkId)}" data-act="dismiss" class="px-sm py-0.5 rounded-sm border border-light-outline-subtle text-label-sm hover:bg-light-surface-subtle">Dismiss</button>`
                   : '—';
+                const applyBtn = canApplyRow
+                  ? `<button type="button" data-wb-apply-row="${esc(r.linkId)}" class="ml-auto px-sm py-0.5 rounded-sm bg-light-primary text-light-on-primary text-label-sm hover:bg-light-primary-hover">Apply</button>`
+                  : '';
                 return `<tr class="hover:bg-light-surface-subtle/40">
                   <td class="px-sm py-xs whitespace-nowrap">${chip(STATUS_LABELS[r.status] || r.status, STATUS_TONE[r.status] || 'neutral')}</td>
                   <td class="px-sm py-xs font-mono text-mono-sm whitespace-nowrap">${esc(r.linkId)}</td>
@@ -829,7 +986,7 @@
                   <td class="px-sm py-xs font-mono text-mono-sm whitespace-nowrap">${r.proposalId ? esc(r.proposalId) : '—'}</td>
                   <td class="px-sm py-xs text-light-on-surface-variant max-w-xs truncate" title="${esc(r.wordPreview)}">${esc(r.wordPreview)}</td>
                   <td class="px-sm py-xs whitespace-nowrap">
-                    <div class="flex items-center gap-xs">${actionHtml} ${badge}</div>
+                    <div class="flex items-center gap-xs">${actionHtml} ${badge}${applyBtn}</div>
                   </td>
                 </tr>${diffOpen ? `<tr class="bg-light-surface-subtle/40"><td colspan="7" class="px-md py-sm">
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-sm text-body-sm">
@@ -858,34 +1015,45 @@
 
       main.innerHTML = `
         <div class="flex-1 min-h-0 flex flex-col overflow-hidden">
-          <div class="px-xl pt-md pb-sm border-b border-light-outline-subtle shrink-0 bg-light-surface">
-            <div class="flex flex-wrap items-start justify-between gap-md mb-md">
-              <div class="min-w-0">
-                <h1 class="font-headline text-title-lg">Proposed changes</h1>
-                <p class="text-body-sm text-light-on-surface-variant mt-0.5">Build a Word package, upload to Objective Connect, download the reviewed document, then apply — all in one screen</p>
+          <div class="px-xl py-md border-b border-light-outline-subtle shrink-0 bg-light-surface space-y-sm">
+            <div class="flex flex-wrap items-center justify-between gap-md">
+              <div class="flex flex-wrap items-center gap-md min-w-0">
+                <h1 class="font-headline text-title-lg whitespace-nowrap">Proposed changes</h1>
+                <select id="docPick" aria-label="Document" class="h-9 max-w-md rounded-sm border border-light-outline-input bg-light-surface px-sm text-body-sm focus:border-light-primary focus:ring-0">
+                  ${DOCS.map((d) => `<option value="${esc(d.id)}" ${d.id === docId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
+                </select>
               </div>
-              <div class="flex flex-wrap items-center gap-xs">
-                <button type="button" id="newPcBtn" class="inline-flex items-center gap-xs px-md py-xs rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}New proposed change</button>
-                <a href="${esc(DOC.editor)}" class="inline-flex items-center gap-xs px-md py-xs rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface hover:bg-light-surface-subtle">${icon('edit_document', 16)}Open editor</a>
+              <div class="flex flex-wrap items-center gap-xs shrink-0">
+                <button type="button" id="newPcBtn" class="inline-flex items-center gap-xs h-9 px-md rounded-sm bg-light-primary text-light-on-primary text-label-md hover:bg-light-primary-hover">${icon('add', 16)}New proposed change</button>
+                <a href="${esc(DOC.editor)}" class="inline-flex items-center gap-xs h-9 px-md rounded-sm border border-light-outline-subtle text-label-md text-light-on-surface hover:bg-light-surface-subtle">${icon('edit_document', 16)}Open editor</a>
               </div>
             </div>
-            <label class="block max-w-xl mb-md"><span class="block text-label-md text-light-on-surface-variant mb-xs">Document</span>
-              <select id="docPick" class="w-full rounded-sm border border-light-outline px-sm py-xs text-body-md focus:border-light-primary focus:ring-0">
-                ${DOCS.map((d) => `<option value="${esc(d.id)}" ${d.id === docId ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}
-              </select>
-            </label>
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-sm mb-md">
-              ${[['Document PCs', c.docs, 'info'], ['Open', c.Open, 'warning'], ['Submitted', c.Submitted, 'info'], ['Applied', c.Applied, 'success'], ['Withdrawn', c.Withdrawn, 'neutral'], ['Master Resync Required', c.drift, 'warning']].map(([l, n, k]) =>
-                `<button type="button" data-card="${l === 'Master Resync Required' ? 'drift' : l === 'Document PCs' ? 'docs' : l}" class="text-left rounded-md border border-light-outline-subtle bg-light-surface p-sm hover:border-light-primary/40">
-                  <p class="text-headline-md tabular-nums">${n}</p>
-                  <p class="text-label-sm text-light-on-surface-variant">${l}</p>
-                </button>`).join('')}
+
+            <div class="flex flex-wrap items-center gap-x-sm gap-y-1 px-md py-xs rounded-sm bg-light-surface-subtle border border-light-outline-subtle text-label-sm text-light-on-surface-variant">
+              <span class="font-semibold text-light-on-surface">Flow:</span>
+              <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded-full bg-light-primary text-light-on-primary inline-flex items-center justify-center text-[10px]">1</span>Create</span>
+              <span class="text-light-on-surface-muted">›</span>
+              <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded-full bg-light-surface-strong text-light-on-surface inline-flex items-center justify-center text-[10px]">2</span>Upload to Connect <span class="text-light-on-surface-muted">/ Download</span></span>
+              <span class="text-light-on-surface-muted">›</span>
+              <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded-full bg-light-surface-strong text-light-on-surface inline-flex items-center justify-center text-[10px]">3</span>Import from Connect <span class="text-light-on-surface-muted">/ Upload</span></span>
+              <span class="text-light-on-surface-muted">›</span>
+              <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded-full bg-light-surface-strong text-light-on-surface inline-flex items-center justify-center text-[10px]">4</span>Match &amp; Sync</span>
+              <span class="text-light-on-surface-muted">›</span>
+              <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded-full bg-light-surface-strong text-light-on-surface inline-flex items-center justify-center text-[10px]">5</span>Apply</span>
             </div>
+
             <div class="flex flex-wrap items-center gap-sm">
-              <div class="flex flex-wrap items-center gap-xs">${flt('all', 'All content', c.all)}${STATUSES.map((s) => flt(s, s, c[s])).join('')}
-                <button type="button" data-flt-drift aria-pressed="${st.drift}" class="px-sm py-0.5 rounded-sm text-label-sm ${st.drift ? 'bg-light-warning-container text-light-on-warning-container font-semibold' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">Master Resync Required</button>
+              <div class="flex flex-wrap items-center gap-xs">
+                ${flt('all', 'All', c.all)}
+                ${flt('Open', 'Open', c.Open)}
+                ${flt('Submitted', 'Submitted', c.Submitted)}
+                ${flt('Applied', 'Applied', c.Applied)}
+                ${c.drift || st.drift ? `<button type="button" data-flt-drift aria-pressed="${st.drift}" class="px-sm py-0.5 rounded-sm text-label-sm ${st.drift ? 'bg-light-warning-container text-light-on-warning-container font-semibold' : 'text-light-on-surface-variant hover:bg-light-surface-subtle'}">Master Resync (${c.drift})</button>` : ''}
               </div>
-              <input id="pcSearch" type="search" value="${esc(st.q)}" placeholder="Search…" class="ml-auto min-w-[12rem] max-w-xs flex-1 rounded-sm border border-light-outline px-sm py-xs text-body-sm focus:border-light-primary focus:ring-0">
+              <div class="relative ml-auto min-w-[13rem] max-w-xs flex-1">
+                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-muted pointer-events-none leading-none">${icon('search', 16)}</span>
+                <input id="pcSearch" type="search" value="${esc(st.q)}" placeholder="Search proposed changes…" class="w-full h-8 pl-9 pr-sm rounded-sm border border-light-outline-input bg-light-surface text-body-sm focus:border-light-primary focus:ring-0">
+              </div>
             </div>
           </div>
 
@@ -930,6 +1098,37 @@
 
       /* Builder panel events */
       main.querySelector('#wbUploadConnectBtn')?.addEventListener('click', wbUploadToConnect);
+      main.querySelector('#wbDownloadWordBtn')?.addEventListener('click', wbDownloadWord);
+      main.querySelectorAll('[data-word-dl]').forEach((b) => b.addEventListener('click', () => {
+        const batch = (S.docPcBatches || []).find((x) => x.id === b.dataset.wordDl);
+        if (!batch) return;
+        const fileName = batch.fileName || `${(batch.title || batch.name).replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'Word-Package'}.docx`;
+        batch.fileName = fileName;
+        batch.wordDownloadedAt = stamp();
+        triggerWordFileDownload(fileName, batch.title || batch.name, childrenOf(batch));
+        persist();
+        KS.toast(`Downloaded ${fileName} — edit in Word, then use Upload Word to resync & apply.`);
+      }));
+      main.querySelectorAll('[data-word-ul]').forEach((b) => b.addEventListener('click', () => {
+        const batch = (S.docPcBatches || []).find((x) => x.id === b.dataset.wordUl);
+        if (!batch) return;
+        let inp = document.getElementById('wordUploadInput');
+        if (!inp) {
+          inp = document.createElement('input');
+          inp.type = 'file';
+          inp.id = 'wordUploadInput';
+          inp.accept = '.docx,.doc';
+          inp.className = 'hidden';
+          document.body.appendChild(inp);
+        }
+        inp.value = '';
+        inp.onchange = () => {
+          const file = inp.files && inp.files[0];
+          if (!file) return;
+          startConnectImportMatch(batch, { source: 'word', fileName: file.name });
+        };
+        inp.click();
+      }));
       main.querySelector('#wbExclZones')?.addEventListener('change', (e) => { st.wbExcludeZones = e.target.checked; paint(); });
       main.querySelector('#wbPcName')?.addEventListener('input', (e) => { st.wbProposalName = e.target.value; });
       main.querySelector('#wbSchedDate')?.addEventListener('change', (e) => { st.wbScheduleDate = e.target.value; });
@@ -961,6 +1160,28 @@
 
       /* Import Match & Sync events */
       main.querySelector('#wbSyncAllBtn')?.addEventListener('click', wbSyncAllProposals);
+      main.querySelectorAll('[data-wb-apply-row]').forEach((b) => b.addEventListener('click', () => {
+        const linkId = b.dataset.wbApplyRow;
+        const row = st.wbMatchResult && st.wbMatchResult.rows.find((r) => r.linkId === linkId);
+        if (!row) return;
+        st.wbRowStatus[linkId] = 'applied';
+        const p = row.proposalId ? (S.proposedChanges || []).find((x) => x.id === row.proposalId) : null;
+        if (p && p.status !== 'Applied') {
+          p.status = 'Applied';
+          p.modifiedBy = ME;
+          p.modifiedAt = stamp();
+        }
+        const batch = (S.docPcBatches || []).find((x) => x.id === st.importBatchId);
+        if (batch) {
+          const remaining = childrenOf(batch).filter((k) => !isCancelledPc(k) && k.status !== 'Applied');
+          batch.status = remaining.length ? 'Partially applied' : 'Applied';
+          batch.modifiedBy = ME;
+          batch.modifiedAt = stamp();
+        }
+        persist();
+        paint();
+        KS.toast(`Applied “${p ? p.title : row.name}”.`);
+      }));
       main.querySelector('#wbMatchFilter')?.addEventListener('change', (e) => { st.wbMatchFilter = e.target.value; paint(); });
       main.querySelectorAll('[data-wb-sync-row]').forEach((b) => b.addEventListener('click', () => wbSyncRow(b.dataset.wbSyncRow)));
       main.querySelectorAll('[data-wb-diff]').forEach((b) => b.addEventListener('click', () => {

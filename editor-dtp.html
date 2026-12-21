@@ -969,11 +969,10 @@
           ${window.KSPublishData ? KSPublishData.renderDocStakeholdersCard('dtp') : ''}
           <div class="rounded-md border border-[#C9A5EE] bg-[#F0E4FD]/40 p-sm mb-md">
             <p class="text-title-sm text-[#5B1E96] mb-xs">Document proposed changes</p>
-            <p class="text-body-sm text-light-on-surface-variant mb-sm">Create a Proposed Change for every content item and export a Word package for review (WordBuilder flow).</p>
+            <p class="text-body-sm text-light-on-surface-variant mb-sm">Create a Word package, send via Connect or download, import back to sync, and apply changes.</p>
             <div class="flex flex-col gap-xs">
-              ${pbtn('docpc-propose', 'Propose for Word review', 'description')}
-              ${pbtn('docpc-match', 'Match & sync Word', 'sync')}
-              ${pbtn('docpc-manage', 'Proposed change dashboard', 'dashboard')}
+              ${pbtn('docpc-manage', 'Manage proposed changes', 'rate_review')}
+              ${pbtn('docpc-propose', 'New Word package', 'add')}
             </div>
           </div>
           <div class="flex flex-col gap-sm"><a href="structure.html?doc=dtp" class="w-full inline-flex items-center justify-center gap-xs px-md py-xs rounded-sm border border-light-outline text-light-on-surface text-label-md hover:bg-light-surface-subtle">${icon('account_tree', 16)}Structure editor</a>${pbtn('goto-versions', 'Document versions', 'history')}${pbtn('goto-proposed', 'Proposed changes panel', 'change_circle')}</div>`;
